@@ -1,28 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Page, Icon, PRICES, copyText, useToast, reduceMotion } from './components.jsx';
+import { Page, Icon, PRICES } from './components.jsx';
 import { qrPath } from './qr.js';
 
-const REFS = [['دعوة فرح', 'سلمى وآدم', 153], ['دعوة خطوبة وإرسال واتساب', 'مريم ويوسف', 203], ['موقع لشغلك', 'حلويات نور', 677], ['دعوة سبوع', 'يونس', 153], ['دعوة فرح ووضع الباب', 'نور وعمر', 213], ['موقع شخصي', 'زياد', 440]];
 
 function Dash() {
-  const [refs, setRefs] = useState(REFS.slice(0, 3).map((r, i) => ({ r, id: i })));
-  const [earn, setEarn] = useState(4860);
-  const [toast, show] = useToast();
-  const qr = qrPath('https://talla-ochre.vercel.app/?ref=OMAR20');
-  useEffect(() => { if (reduceMotion()) return undefined; let id = 3; const t = setInterval(() => { const r = REFS[id % REFS.length]; setRefs((x) => [{ r, id }, ...x].slice(0, 4)); setEarn((e) => (e > 14000 ? 4860 : e + r[2])); id++; }, 3200); return () => clearInterval(t); }, []);
-  const ready = Math.round(earn * 0.64);
+  const qr = qrPath('https://talla-ochre.vercel.app/?ref=TALLA');
+  const rows = [['eye', 'الزيارات اللي جت من لينكك، يوم بيوم'], ['users', 'الطلبات اللي جت بكودك، ومين منهم دفع'], ['spark', 'نصيبك المحجوز لحد المناسبة، والجاهز للسحب'], ['copy', 'لينكك وكودك جاهزين تنسخهم في أي وقت']];
   return (
     <div className="pt-dash">
-      <div className="pt-dash__head"><div><small>لوحة الشريك</small><b>عمر للتصوير</b></div>
-        <button type="button" className="pt-code" onClick={async () => { await copyText('OMAR20'); show('اتنسخ الكود'); }}><span dir="ltr">OMAR20</span><Icon n="copy" size={16} /></button></div>
-      <div className="pt-bal"><small>رصيدك</small><p><b>{earn.toLocaleString('en-US')}</b> ج.م</p>
-        <div><span>جاهز للسحب<b>{ready.toLocaleString('en-US')} ج.م</b></span><span>محجوز لحد المناسبة<b>{(earn - ready).toLocaleString('en-US')} ج.م</b></span></div></div>
-      <small className="pt-k">آخر طلبات بكودك</small>
-      {refs.map(({ r, id }, i) => <div key={id} className="pt-ref" style={i === 0 ? { animation: 'rise .5s ease both' } : undefined}><span><b>{r[0]}</b><small>{r[1]}</small></span><em>+{r[2]} ج.م</em></div>)}
-      <div className="pt-qr"><svg viewBox={`0 0 ${qr.size} ${qr.size}`} shapeRendering="crispEdges" role="img" aria-label="كارت QR"><path d={qr.d} fill="#140A33" /></svg><span><b>كارت QR للترابيزة</b><small>اطبعه وحطه في مكانك. أي حد يمسحه يدخل بكودك.</small></span></div>
-      <p className="pt-note">الأرقام دي مثال.</p>
-      {toast}
+      <div className="pt-dash__head"><div><small>لوحة الشريك</small><b>كل أرقامك في مكان واحد</b></div></div>
+      <ul className="pt-feats">{rows.map(([ic, x]) => <li key={x}><Icon n={ic} size={20} />{x}</li>)}</ul>
+      <div className="pt-qr"><svg viewBox={`0 0 ${qr.size} ${qr.size}`} shapeRendering="crispEdges" role="img" aria-label="كارت QR"><path d={qr.d} fill="#140A33" /></svg><span><b>كارت QR لمكانك</b><small>اطبعه وحطه على الترابيزة أو في الاستوديو. أي حد يمسحه بيدخل بكودك.</small></span></div>
     </div>
   );
 }

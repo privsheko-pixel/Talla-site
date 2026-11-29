@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Invitation, PhoneScreen, Icon, Mark, HelpButton, HELP_URL, useToast, copyText, ADDONS, INCLUDED, PRICES, money, useCur, CurrencyPicker } from './components.jsx';
+import { Invitation, PhoneScreen, Icon, Mark, HelpButton, HELP_URL, useToast, copyText, ADDONS, INCLUDED, PRICES, money, useCur } from './components.jsx';
 import { OCCASIONS, DESIGNS, OPENERS, MUSIC, FAQ_IDEAS, designsFor, occById, designById, musicFor, musicUrl } from './designs.js';
 import { blankInvite, getInvite, saveInvite, submitInvite, pushContent, setPreview, newId } from './store.js';
 import { api, getConfig, initPixels, track, shrinkImage, errText, savedRef, saveRef, clearRef } from './api.js';
@@ -19,6 +19,9 @@ function initial() {
   if (q.get('design')) { b.design = q.get('design'); b.opener = designById(b.design).opener; }
   if (q.get('n1')) b.n1 = q.get('n1');
   if (q.get('n2')) b.n2 = q.get('n2');
+  const PKG = { vip: ['vip'], royal: ['custom', 'vip', 'video', 'domain'] };
+  const add = PKG[q.get('pkg')] || (q.get('add') || '').split(',').filter((x) => ADDONS.some((a) => a.id === x));
+  if (add.length) b.addons = add;
   return [b, q.get('design') || q.get('occ') ? 1 : 0];
 }
 
@@ -380,7 +383,6 @@ function App() {
               <div className="cr-pay panel">
                 <div className="cr-pay__head">
                   <div><p className="dim" style={{ margin: 0, fontSize: 14 }}>باقة طلّة الكاملة، دفعة واحدة</p><p className="kpi" style={{ margin: '4px 0 0' }}>{m.str(m.val(PRICES.inv))}</p></div>
-                  <CurrencyPicker cur={cur} setCur={setCur} />
                 </div>
                 <ul className="cr-incl">{(showAll ? INCLUDED : INCLUDED.slice(0, 6)).map(([ic, t]) => <li key={t}><Icon n={ic} size={18} />{t}</li>)}</ul>
                 {!showAll && <button type="button" className="ig-link" onClick={() => setShowAll(true)}>وكمان {INCLUDED.length - 6} حاجات تانية جوه الباقة</button>}

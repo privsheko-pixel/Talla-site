@@ -839,3 +839,23 @@ html[lang=en] .h1,html[lang=en] .h2,html[lang=en] .h3{letter-spacing:-.01em}
 .ad-prt h3{margin:0 0 4px;font-size:18px}
 .ad-prt .ad-kv{margin-top:8px}
 @media (max-width:760px){.ad-pt{grid-template-columns:1fr 1fr;padding:10px;border:1px solid var(--line);border-radius:12px}.ad-pt__head{display:none}}
+
+/* ---------- where we work ---------- */
+.hm-where{background:radial-gradient(900px 500px at 85% 20%,rgba(56,224,194,.07),transparent 70%),var(--night)}
+.hm-where__list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:28px}
+.hm-where__i{display:flex;flex-direction:column;gap:2px;padding:16px 18px;border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--text);text-decoration:none;transition:border-color .2s}
+.hm-where__i:hover{border-color:var(--gold)}
+.hm-where__f{font-size:28px;line-height:1.2}
+.hm-where__i b{font-size:17px}
+.hm-where__i small{color:var(--dim);font-size:13px}
+@media (max-width:760px){.hm-where__list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.grid2.hm-plans{max-width:860px}
+
+.db-empty{max-width:720px}
+.db-empty__list{list-style:none;padding:0;margin:40px 0 0;display:grid;gap:14px}
+.db-empty__list li{display:flex;gap:12px;align-items:center;color:var(--dim)}
+.db-empty__list svg{color:var(--gold);flex:none}
+
+.pt-feats{list-style:none;margin:18px 0;padding:0;display:grid;gap:14px}
+.pt-feats li{display:flex;gap:12px;align-items:center;font-size:15px;color:var(--night)}
+.pt-feats svg{color:#8F6200;flex:none}

@@ -21,6 +21,7 @@ const PAGES = [
   { file: 'om.html', entry: 'home', market: 'om', locale: 'ar_OM', title: 'طلّة عُمان | دعوات أعراس إلكترونية فاخرة', desc: GULF_DESC },
   { file: 'ae.html', entry: 'home', market: 'ae', locale: 'ar_AE', title: 'طلّة الإمارات | دعوات زواج إلكترونية فاخرة', desc: GULF_DESC },
   { file: 'qa.html', entry: 'home', market: 'qa', locale: 'ar_QA', title: 'طلّة قطر | دعوات زواج إلكترونية فاخرة', desc: GULF_DESC },
+  { file: 'bh.html', entry: 'home', market: 'bh', locale: 'ar_BH', title: 'طلّة البحرين | دعوات زواج إلكترونية فاخرة', desc: GULF_DESC },
   { file: 'create.html', entry: 'create', title: 'اعمل دعوتك | طلّة', desc: 'اختار المناسبة والتصميم والموسيقى واكتب أساميكم، وشوفوا دعوتكم كاملة زي ما الضيوف هيشوفوها.' },
   { file: 'i.html', entry: 'invite', title: 'دعوة | طلّة', desc: 'افتح الدعوة.', noindex: true },
   { file: 'dashboard.html', entry: 'dashboard', title: 'دعواتي | طلّة', desc: 'تابع ضيوفك وردودهم وابعتلهم الدعوة.', noindex: true },

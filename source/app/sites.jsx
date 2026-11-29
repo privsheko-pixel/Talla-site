@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { t } from './i18n.js';
-import { Page, Icon, wa, PRICES, money, useCur, CurrencyPicker } from './components.jsx';
+import { Page, Icon, wa, PRICES, money, useCur } from './components.jsx';
 
 const THEMES = [
   { id: 'warm', ar: 'دافي', bg: '#FFFBF5', ink: '#2B1A0E', soft: '#7A6A58', acc: '#C2185B', bar: '#EFE6DA', font: 'var(--ui)' },
@@ -78,7 +78,7 @@ function App() {
 
       <section className="section">
         <div className="wrap">
-          <div className="hm-split" style={{ alignItems: 'flex-end' }}><div><h2 className="h2">باقتين، وتجربة ببلاش.</h2><p className="lead">ابنيه وشوفه قبل ما تدفع. والسعر بيظهر بعملة بلدك.</p></div><CurrencyPicker cur={cur} setCur={setCur} /></div>
+          <div className="hm-split" style={{ alignItems: 'flex-end' }}><div><h2 className="h2">باقتين للمواقع، وتجربة ببلاش.</h2><p className="lead">موقع شخصي أو موقع لشغلك. ابنيه وشوفه قبل ما تدفع، والسعر بيظهر بعملة بلدك.</p></div></div>
           <div className="grid2" style={{ marginTop: 40 }}>
             {[['موقع شخصي', 'عرّف بنفسك وبشغلك، بلينك واحد.', PRICES.per, ['معرض شغلك وسيرتك', 'يتبني من إنستجرام أو تيك توك', 'لينك باسمك', 'عربي وإنجليزي']], ['موقع لشغلك', 'مكان واحد عملاءك يلاقوك فيه ويطلبوا منه.', PRICES.biz, ['خدماتك وأسعارك ومواعيدك', 'زرار طلب على واتساب', 'نموذج استفسارات وصندوق وارد', 'إحصائيات الزيارات', 'دومين باسم شغلك مع السنوي']]].map(([t, d, p, f], i) => (
               <div key={t} className={'hm-plan' + (i ? ' hl' : '')}>

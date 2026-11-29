@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Page, Invitation, Icon, useToast, copyText, useNow, HELP_URL } from './components.jsx';
 import { occById, fmtDate, fmtTime, arNum, MUSIC } from './designs.js';
-import { listInvites, saveInvite, deleteInvite, demoInvite, addGuests, inviteUrl, entryUrl, doorUrl, wallUrl, pullHost, pushGuests, pushContent, newId } from './store.js';
+import { listInvites, saveInvite, deleteInvite, addGuests, inviteUrl, entryUrl, doorUrl, wallUrl, pullHost, pushGuests, pushContent, newId } from './store.js';
 import { api, errText, blobToB64, getConfig } from './api.js';
 import { qrPath } from './qr.js';
 import { EN, LANG } from './i18n.js';
@@ -402,17 +402,18 @@ function Report({ inv, gs, host }) {
 
 function App() {
   const [list, setList] = useState([]);
+  const [loaded, setLoaded] = useState(false);
   const [sel, setSel] = useState(null);
   const [tab, setTab] = useState('ov');
   const [host, setHost] = useState(null);
   const [toast, show] = useToast();
   const pushT = useRef();
   useEffect(() => {
-    const l = listInvites();
-    const all = l.length ? l : [demoInvite()];
+    const all = listInvites();
     setList(all);
+    setLoaded(true);
     const q = new URLSearchParams(location.search).get('id');
-    setSel((all.find((x) => x.id === q || x.sid === q) || all[0]).id);
+    if (all.length) setSel((all.find((x) => x.id === q || x.sid === q) || all[0]).id);
   }, []);
   const inv = list.find((x) => x.id === sel);
   const invRef = useRef(inv);
@@ -440,6 +441,22 @@ function App() {
     saveInvite(next);
     if (next.sid && next.key) { clearTimeout(pushT.current); pushT.current = setTimeout(() => pushGuests(next).catch(() => show('مقدرناش نحفظ على السيرفر. هنحاول تاني.')), 1200); }
   };
+  if (!inv && loaded && !list.length) {
+    return (
+      <Page>
+        <div className="wrap section db-empty">
+          <h1 className="h2">لسه معملتش دعوة<br />من الجهاز ده.</h1>
+          <p className="lead">دعواتك بتتحفظ على الجهاز اللي عملتها منه. لو عملتها من جهاز تاني، افتح «لينك الإدارة» اللي نسخته من هناك، وهتلاقيها هنا.</p>
+          <div className="hm-ctas"><a className="btn btn--gold" href="/create">ابدأ دعوتك</a><a className="btn btn--ghost" href="/#designs">شوف التصاميم</a></div>
+          <ul className="db-empty__list">
+            <li><Icon n="users" size={20} />ضيوفك كلهم في قايمة واحدة، وكل واحد بلينكه</li>
+            <li><Icon n="check" size={20} />الردود بتوصلك لايف بعدد الأفراد</li>
+            <li><Icon n="qr" size={20} />وضع الباب يوم المناسبة، وتقرير الحضور بعدها</li>
+          </ul>
+        </div>
+      </Page>
+    );
+  }
   if (!inv) return <Page><div className="wrap section"><p className="dim">بنحمّل…</p></div></Page>;
   const live = inv.status === 'live' && !!inv.sid;
   const gs = derive(inv, inv.demo ? null : host);

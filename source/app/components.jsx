@@ -262,7 +262,9 @@ export const CUR = [
   { id: 'QAR', label: t('ر.ق', 'QAR'), name: t('ر.ق', 'QAR'), aria: t('ريال قطري', 'Qatari riyal'), rate: 3.64 },
   { id: 'OMR', label: t('ر.ع', 'OMR'), name: t('ر.ع', 'OMR'), aria: t('ريال عماني', 'Omani rial'), rate: 0.3845 },
   { id: 'BHD', label: t('د.ب', 'BHD'), name: t('د.ب', 'BHD'), aria: t('دينار بحريني', 'Bahraini dinar'), rate: 0.376 },
-  { id: 'USD', label: '$', name: '', aria: t('دولار أمريكي', 'US dollar'), rate: 1 }
+  { id: 'EUR', label: '€', name: '', sym: '€', aria: t('يورو', 'Euro'), rate: 0.86 },
+  { id: 'GBP', label: '£', name: '', sym: '£', aria: t('جنيه إسترليني', 'British pound'), rate: 0.75 },
+  { id: 'USD', label: '$', name: '', sym: '$', aria: t('دولار أمريكي', 'US dollar'), rate: 1 }
 ];
 export const PRICES = { inv: [765, 29.5], per: [2199, 195], biz: [3385, 485] };
 export const ADDONS = [
@@ -292,10 +294,12 @@ export const INCLUDED = [
 export function detectCur() {
   try {
     const saved = localStorage.getItem('talla.cur');
-    if (saved) return saved;
+    if (saved && CUR.some((c) => c.id === saved)) return saved;
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-    const map = { 'Africa/Cairo': 'EGP', 'Asia/Riyadh': 'SAR', 'Asia/Dubai': 'AED', 'Asia/Kuwait': 'KWD', 'Asia/Qatar': 'QAR', 'Asia/Muscat': 'OMR', 'Asia/Bahrain': 'BHD' };
-    return map[tz] || (tz ? 'USD' : 'EGP');
+    const map = { 'Africa/Cairo': 'EGP', 'Asia/Riyadh': 'SAR', 'Asia/Dubai': 'AED', 'Asia/Kuwait': 'KWD', 'Asia/Qatar': 'QAR', 'Asia/Muscat': 'OMR', 'Asia/Bahrain': 'BHD', 'Europe/London': 'GBP' };
+    if (map[tz]) return map[tz];
+    if (tz.startsWith('Europe/') && !/Istanbul|Moscow|Minsk|Kiev|Kyiv/.test(tz)) return 'EUR';
+    return tz ? 'USD' : 'EGP';
   } catch (e) { return 'EGP'; }
 }
 export function useCur() {
@@ -308,8 +312,8 @@ export function money(cur) {
   const C = CUR.find((c) => c.id === cur) || CUR[0];
   const val = (p) => { if (C.id === 'EGP') return p[0]; if (C.id === 'USD') return p[1]; const v = p[1] * C.rate; return v >= 20 ? Math.round(v) : Math.round(v * 10) / 10; };
   const fmt = (n) => (Math.round(n * 10) / 10).toLocaleString('en-US');
-  const str = (n) => (C.id === 'USD' ? '$' + fmt(n) : fmt(n) + ' ' + C.name);
-  return { C, val, fmt, str, big: (p) => (C.id === 'USD' ? '$' + fmt(val(p)) : fmt(val(p))), unit: C.id === 'USD' ? '' : C.name };
+  const str = (n) => (C.sym ? C.sym + fmt(n) : fmt(n) + ' ' + C.name);
+  return { C, val, fmt, str, big: (p) => (C.sym ? C.sym + fmt(val(p)) : fmt(val(p))), unit: C.sym ? '' : C.name };
 }
 export function CurrencyPicker({ cur, setCur }) {
   return (

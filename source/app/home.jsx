@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Page, Invitation, Opener, PhoneScreen, Icon, useNow, reduceMotion, ADDONS, INCLUDED, PRICES, money, useCur, CurrencyPicker, useToast } from './components.jsx';
+import { Page, Invitation, Opener, PhoneScreen, Icon, useNow, reduceMotion, ADDONS, INCLUDED, PRICES, money, useCur, useToast } from './components.jsx';
 import { track } from './api.js';
 import { OCCASIONS, DESIGNS, designsFor, occById, arNum } from './designs.js';
 import { qrPath } from './qr.js';
@@ -12,7 +12,8 @@ const MARKETS = {
   kw: { cur: 'KWD', h: <>حياكم الله،<br />الفرحة تبدي من الدعوة.</>, lead: 'دعوة تنفتح مثل الهدية، توصل لكل ضيف باسمه، وتعد الردود لين يوصلون الباب. سوّوها كاملة ببلاش، وادفعوا بس لما تنشرونها.', tick: 'بالدينار الكويتي، وتاريخ هجري' },
   om: { cur: 'OMR', h: <>الفرحة تبدأ<br />من الدعوة.</>, lead: 'دعوة تنفتح مثل الهدية، توصل كل ضيف باسمه، وتحسب الردود لين يوصلون الباب. سوّوها كاملة ببلاش، وادفعوا بس لما تنشرونها.', tick: 'بالريال العماني، وتاريخ هجري' },
   ae: { cur: 'AED', h: <>الفرحة تبدأ<br />من الدعوة.</>, lead: 'دعوة تنفتح مثل الهدية، توصل كل ضيف باسمه، وتحسب الردود لين يوصلون الباب. سوّها كاملة ببلاش، وادفع بس لما تنشرها.', tick: 'بالدرهم، وتاريخ هجري' },
-  qa: { cur: 'QAR', h: <>الفرحة تبدأ<br />من الدعوة.</>, lead: 'دعوة تنفتح مثل الهدية، توصل كل ضيف باسمه، وتحسب الردود لين يوصلون الباب. سوّها كاملة ببلاش، وادفع بس لما تنشرها.', tick: 'بالريال القطري، وتاريخ هجري' }
+  qa: { cur: 'QAR', h: <>الفرحة تبدأ<br />من الدعوة.</>, lead: 'دعوة تنفتح مثل الهدية، توصل كل ضيف باسمه، وتحسب الردود لين يوصلون الباب. سوّها كاملة ببلاش، وادفع بس لما تنشرها.', tick: 'بالريال القطري، وتاريخ هجري' },
+  bh: { cur: 'BHD', h: <>الفرحة تبدأ<br />من الدعوة.</>, lead: 'دعوة تنفتح مثل الهدية، توصل كل ضيف باسمه، وتحسب الردود لين يوصلون الباب. سوّها كاملة ببلاش، وادفع بس لما تنشرها.', tick: 'بالدينار البحريني، وتاريخ هجري' }
 };
 const MARKET = MARKETS[(typeof document !== 'undefined' && document.body.dataset.market) || (GULF.includes(tzCountry()) ? tzCountry().toLowerCase() : '')] || null;
 if (MARKET) { try { if (!localStorage.getItem('talla.cur')) localStorage.setItem('talla.cur', MARKET.cur); } catch (e) { /* ignore */ } }
@@ -78,7 +79,7 @@ function Hero() {
           <ul className="hm-ticks" style={{ animation: `rise .9s ease ${d + 0.85}s both` }}>
             <li><Icon n="check" size={18} color="var(--gold)" sw={2.4} />{MARKET ? 'تدفع بس لما تنشر' : 'بتدفع بس لما تنشر'}</li>
             <li><Icon n="check" size={18} color="var(--gold)" sw={2.4} />{MARKET ? 'الضيف ما يحتاج تطبيق' : 'الضيف مش محتاج أبلكيشن'}</li>
-            <li><Icon n="check" size={18} color="var(--gold)" sw={2.4} />{MARKET ? MARKET.tick : 'من مصر للخليج، وبعملة بلدك'}</li>
+            <li><Icon n="check" size={18} color="var(--gold)" sw={2.4} />{MARKET ? MARKET.tick : 'في مصر والخليج وأوروبا، وبعملة بلدك'}</li>
           </ul>
         </div>
         <div className="hm-hero__phone" style={{ animation: `rise 1s ease ${d + 0.3}s both` }}><HeroPhone /></div>
@@ -123,7 +124,7 @@ function Designs() {
         <div className="hm-rail">
           {list.map((d) => (
             <div key={d.id} className="hm-card">
-              <button type="button" className="hm-card__inv" onClick={() => { setEx(d); track('view', { content_type: 'design', content_name: d.id }); }} aria-label={`شوف مثال كامل بتصميم ${d.ar}`}><Invitation design={d} occ={occ} n1={a || tr(o.d1)} n2={b || tr(o.d2)} lang={LANG} small /><span className="hm-card__play"><Icon n="play" size={18} />شوف مثال</span></button>
+              <button type="button" className="hm-card__inv" onClick={() => { setEx(d); track('view', { content_type: 'design', content_name: d.id }); }} aria-label={`شوف مثال كامل بتصميم ${d.ar}`}><Invitation design={d} occ={occ} n1={a || tr(o.d1)} n2={b || tr(o.d2)} lang={LANG} small /><span className="hm-card__play"><Icon n="play" size={18} />شوف الدعوة كاملة</span></button>
               <span className="hm-card__cap"><b>{d.ar}</b><a href={href(d)}>ابدأ بيه</a></span>
             </div>
           ))}
@@ -138,10 +139,10 @@ function Example({ d, occ, a, b, href, onClose }) {
   useEffect(() => { const k = (e) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); document.body.style.overflow = 'hidden'; return () => { window.removeEventListener('keydown', k); document.body.style.overflow = ''; }; }, []);
   const src = `/i?demo=${d.id}&occ=${occ}${a ? '&n1=' + encodeURIComponent(a) : ''}${b ? '&n2=' + encodeURIComponent(b) : ''}${EN ? '&lang=en' : ''}`;
   return (
-    <div className="cr-fullpv" role="dialog" aria-modal="true" aria-label={'مثال ' + d.ar}>
-      <div className="cr-fullpv__frame"><iframe src={src} title={'مثال ' + d.ar} allow="autoplay" /></div>
+    <div className="cr-fullpv" role="dialog" aria-modal="true" aria-label={'دعوة بتصميم ' + d.ar}>
+      <div className="cr-fullpv__frame"><iframe src={src} title={'دعوة بتصميم ' + d.ar} allow="autoplay" /></div>
       <div className="hm-exbar"><a className="btn btn--gold" href={href}>اعمل دعوتك بالتصميم ده</a></div>
-      <button type="button" className="cr-close cr-close--pv" aria-label="اقفل المثال" onClick={onClose}><Icon n="close" size={22} /></button>
+      <button type="button" className="cr-close cr-close--pv" aria-label="اقفل الدعوة" onClick={onClose}><Icon n="close" size={22} /></button>
     </div>
   );
 }
@@ -185,7 +186,7 @@ function LiveDemo() {
           <ul className="hm-feats">{feats.map(([ic, t, s]) => <li key={t}><Icon n={ic} size={24} color="var(--gold)" sw={1.8} /><span><b>{t}</b>{s}</span></li>)}</ul>
           <a className="btn btn--ghost" href="/i" target="_blank" rel="noopener" style={{ marginTop: 26 }}><Icon n="eye" size={18} />افتحها في صفحة لوحدها</a>
         </div>
-        <div className="hm-demo"><div className="phone"><div className="phone__scr">{vis ? <iframe title="دعوة تجريبية" src={'/i?demo=velvet' + (EN ? '&lang=en' : '')} loading="lazy" allow="autoplay" /> : null}</div></div></div>
+        <div className="hm-demo"><div className="phone"><div className="phone__scr">{vis ? <iframe title="دعوة تقدروا تجربوها" src={'/i?demo=velvet' + (EN ? '&lang=en' : '')} loading="lazy" allow="autoplay" /> : null}</div></div></div>
       </div>
     </section>
   );
@@ -306,40 +307,62 @@ function Sites() {
 }
 
 /* ---------- pricing ---------- */
+export const PACKAGES = [
+  { id: 'full', name: 'الكاملة', sub: 'كل مزايا طلّة في دعوة واحدة', add: [] },
+  { id: 'vip', name: 'المميّزة', sub: 'الكاملة، وفريقنا بيكلّم ضيوفكم', add: ['vip'], hl: true },
+  { id: 'royal', name: 'الملكية', sub: 'كل حاجة، ومصمم بيرسم دعوتكم مخصوص', add: ['custom', 'vip', 'video', 'domain'] }
+];
+
 function Pricing() {
-  const [cur, setCur] = useCur();
+  const [cur] = useCur();
   const [add, setAdd] = useState([]);
   const m = money(cur);
+  const sum = (ids) => m.val(PRICES.inv) + ADDONS.filter((a) => ids.includes(a.id)).reduce((t, a) => t + m.val(a.p), 0);
   const chosen = ADDONS.filter((a) => add.includes(a.id));
-  const total = m.val(PRICES.inv) + chosen.reduce((t, a) => t + m.val(a.p), 0);
-  const plans = [
-    ['باقة طلّة الكاملة', 'فرح، خطوبة، كتب كتاب، حنّة، سبوع، عيد ميلاد، أو تخرّج.', PRICES.inv, 'لكل مناسبة، دفعة واحدة، ضيوف من غير حد', INCLUDED.map(([, t]) => t), '/create', 'ابدأ دعوتك', true],
-    ['موقع شخصي', 'عرّف بنفسك وبشغلك، بلينك واحد.', PRICES.per, 'في السنة', ['معرض شغلك وسيرتك', 'يتبني من إنستجرام أو تيك توك', 'لينك باسمك', 'عربي وإنجليزي'], '/sites', 'ابني موقعك'],
-    ['موقع لشغلك', 'مكان واحد عملاءك يلاقوك فيه ويطلبوا منه.', PRICES.biz, 'في السنة، والدومين علينا', ['خدماتك وأسعارك ومواعيدك', 'زرار طلب على واتساب', 'نموذج استفسارات وصندوق وارد', 'إحصائيات الزيارات', 'دومين باسم شغلك'], '/sites', 'ابني موقع شغلك']
+  const total = sum(add);
+  const feats = {
+    full: [...INCLUDED.slice(0, 5).map(([, x]) => x), 'و10 مزايا تانية جوه الباقة'],
+    vip: ['كل اللي في الكاملة', 'فريق بيتصل باللي مردّوش ويأكد حضورهم', 'تقرير الحضور بيوصلكم من الفريق', 'متابعة لحد يوم المناسبة'],
+    royal: ['كل اللي في المميّزة', 'تصميم مخصوص من مصمم، على ذوقكم', 'فيديو دعوة للستوري بالموسيقى', 'لينك باسمكم لمدة سنة']
+  };
+  const sites = [
+    ['موقع شخصي', 'عرّف بنفسك وبشغلك، بلينك واحد.', PRICES.per, ['معرض صورك وفيديوهاتك', 'فيديوهاتك من تيك توك وإنستجرام جوه الموقع', 'زرار واتساب ولينك باسمك']],
+    ['موقع لشغلك', 'مكان واحد عملاءك يلاقوك فيه ويطلبوا منه.', PRICES.biz, ['خدماتك وأسعارك ومواعيدك', 'زرار طلب على واتساب', 'صور وفيديوهات شغلك، ودومين باسمك']]
   ];
   return (
     <section className="section" id="pricing" style={{ background: 'linear-gradient(180deg,var(--night2),var(--night))' }}>
       <div className="wrap">
-        <div className="hm-split" style={{ alignItems: 'flex-end' }}>
-          <div><h2 className="h2">السعر اللي تشوفه،<br />هو اللي تدفعه.</h2><p className="lead">الدعوة بدفعة واحدة من غير اشتراك، والمواقع بالسنة. وكله تبنوه وتشوفوه ببلاش الأول.</p></div>
-          <CurrencyPicker cur={cur} setCur={setCur} />
-        </div>
+        <h2 className="h2">باقات الدعوات.</h2>
+        <p className="lead">تلات باقات بدفعة واحدة لكل مناسبة، والضيوف من غير حد في كلهم. السعر بيظهر بعملة بلدك.</p>
         <div className="grid3 hm-plans">
-          {plans.map(([t, s, p, u, f, href, cta, hl]) => (
-            <div key={t} className={'hm-plan' + (hl ? ' hl' : '')}>
-              {hl && <span className="badge" style={{ background: 'var(--gold)', color: 'var(--night)' }}>كل حاجة في باقة واحدة</span>}
-              <h3>{t}</h3><p className="dim">{s}</p>
-              <p className="hm-price" key={cur}><b>{m.big(p)}</b><span>{m.unit}</span></p>
-              <p className="dim" style={{ fontSize: 14, margin: 0 }}>{u}</p>
-              <ul>{f.map((x) => <li key={x}><Icon n="check" size={18} sw={2.4} color={hl ? 'var(--gold)' : 'var(--mint)'} />{x}</li>)}</ul>
-              <a className={'btn btn--block ' + (hl ? 'btn--gold' : 'btn--ghost')} href={href}>{cta}</a>
+          {PACKAGES.map((k) => (
+            <div key={k.id} className={'hm-plan' + (k.hl ? ' hl' : '')}>
+              {k.hl && <span className="badge" style={{ background: 'var(--gold)', color: 'var(--night)' }}>الأكتر طلبًا</span>}
+              <h3>{k.name}</h3><p className="dim">{k.sub}</p>
+              <p className="hm-price" key={cur}><b>{(m.C.sym || '') + m.fmt(sum(k.add))}</b><span>{m.unit}</span></p>
+              <p className="dim" style={{ fontSize: 14, margin: 0 }}>للمناسبة، دفعة واحدة</p>
+              <ul>{feats[k.id].map((x) => <li key={x}><Icon n="check" size={18} sw={2.4} color={k.hl ? 'var(--gold)' : 'var(--mint)'} />{x}</li>)}</ul>
+              <a className={'btn btn--block ' + (k.hl ? 'btn--gold' : 'btn--ghost')} href={'/create' + (k.id === 'full' ? '' : '?pkg=' + k.id)}>ابدأ بالباقة دي</a>
+            </div>
+          ))}
+        </div>
+        <h2 className="h2" style={{ marginTop: 72 }}>باقات المواقع.</h2>
+        <p className="lead">موقعك بفيديوهاتك وصورك، باشتراك سنوي وتبنيه ببلاش الأول.</p>
+        <div className="grid2 hm-plans">
+          {sites.map(([t2, s2, p2, f2]) => (
+            <div key={t2} className="hm-plan">
+              <h3>{t2}</h3><p className="dim">{s2}</p>
+              <p className="hm-price" key={cur}><b>{m.big(p2)}</b><span>{m.unit}</span></p>
+              <p className="dim" style={{ fontSize: 14, margin: 0 }}>في السنة</p>
+              <ul>{f2.map((x) => <li key={x}><Icon n="check" size={18} sw={2.4} color="var(--mint)" />{x}</li>)}</ul>
+              <a className="btn btn--block btn--ghost" href="/sites">ابني موقعك</a>
             </div>
           ))}
         </div>
         <div className="hm-addwrap">
           <div>
-            <h3 className="h3">خدمات زيادة،<br />لو حابين.</h3>
-            <p className="lead">الباقة فيها كل حاجة. ودي خدمات بإيد فريقنا لو عايزين حد يشيل عنكم.</p>
+            <h3 className="h3">أو ركّبوا باقتكم<br />بنفسكم.</h3>
+            <p className="lead">ابدأوا بالكاملة، وضيفوا اللي محتاجينه بس.</p>
             <div className="hm-addons">
               {ADDONS.map((a) => { const on = add.includes(a.id); return (
                 <button key={a.id} type="button" className={'cr-addon' + (on ? ' on' : '')} aria-pressed={on} onClick={() => setAdd(on ? add.filter((x) => x !== a.id) : [...add, a.id])}>
@@ -352,9 +375,25 @@ function Pricing() {
             <div className="hm-line"><span>الباقة الكاملة</span><b>{m.str(m.val(PRICES.inv))}</b></div>
             {chosen.map((a) => <div className="hm-line" key={a.id} style={{ animation: 'rise .35s ease both' }}><span>{a.title}</span><b>{m.str(m.val(a.p))}</b></div>)}
             <div className="hm-line hm-line--total"><span>الإجمالي</span><b key={total}>{m.str(total)}</b></div>
-            <a className="btn btn--dark btn--block" href="/create">ابدأ دعوتك</a>
+            <a className="btn btn--dark btn--block" href={'/create' + (add.length ? '?add=' + add.join(',') : '')}>ابدأ دعوتك</a>
             <p style={{ fontSize: 13, margin: '10px 0 0', color: '#5B4A8B' }}>بتبنوا الدعوة الأول ببلاش، والدفع لما تنشروا.</p>
           </aside>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ---------- where we work ---------- */
+const WHERE = [['🇪🇬', 'مصر', 'بالجنيه', '/'], ['🇸🇦', 'السعودية', 'بالريال', '/sa'], ['🇦🇪', 'الإمارات', 'بالدرهم', '/ae'], ['🇰🇼', 'الكويت', 'بالدينار', '/kw'], ['🇶🇦', 'قطر', 'بالريال', '/qa'], ['🇴🇲', 'عُمان', 'بالريال', '/om'], ['🇧🇭', 'البحرين', 'بالدينار', '/bh'], ['🇪🇺', 'أوروبا', 'باليورو والإسترليني', '/?lang=en']];
+function Markets() {
+  return (
+    <section className="section hm-where" id="where">
+      <div className="wrap">
+        <h2 className="h2">من مصر للخليج وأوروبا.</h2>
+        <p className="lead">بنشتغل مع عملاء في كل البلاد دي. السعر بيظهرلك بعملة بلدك، والدعوة بالعربي أو بالإنجليزي، والدفع من أي بلد. وضيوفك يفتحوا الدعوة من أي حتة في العالم.</p>
+        <div className="hm-where__list">
+          {WHERE.map(([f, n, c, h]) => <a key={n} className="hm-where__i" href={h}><span className="hm-where__f" aria-hidden="true">{f}</span><b>{n}</b><small>{c}</small></a>)}
         </div>
       </div>
     </section>
@@ -465,6 +504,7 @@ function App() {
       <Everything />
       <Journey />
       <Sites />
+      <Markets />
       <Pricing />
       <Partners />
       <Faq />
