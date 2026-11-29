@@ -882,7 +882,177 @@ A.dzimg = async (req, q, b, res) => {
 };
 
 // ------------------------------------------------------------------ handler
-const WRITE = new Set(['submit', 'rsvp', 'gift', 'media', 'save', 'mdel', 'checkin', 'decide', 'setconfig', 'songput', 'wasend', 'setup', 'login', 'logout', 'passwd', 'useradd', 'userdel', 'partnerput', 'partnerdel', 'payout', 'hit', 'aedit', 'adel', 'dzput', 'dzdel', 'gput', 'gdel']);
+/* ================================================================== websites (/s/<handle>) */
+const SITE_RX = /^[a-z0-9][a-z0-9._-]{2,29}$/;
+const SITE_RESERVED = new Set(['admin', 'api', 'www', 'talla', 'support', 'help', 'login', 'partner', 'partners', 'sites', 'mysite', 'about', 'contact', 'terms', 'privacy', 'refund']);
+const SK = { site: (h) => 't:site:' + h, all: 't:sites', proof: (h) => 't:sproof:' + h, inbox: (h) => 't:sinb:' + h, views: (h) => 't:sviews:' + h };
+const handleOf = (v) => { const h = str(v, 40).trim().toLowerCase().replace(/^@/, ''); if (!SITE_RX.test(h) || SITE_RESERVED.has(h)) fail(400, 'handle'); return h; };
+const SITE_THEMES = ['warm', 'bold', 'calm', 'rose', 'gulf', 'mono'];
+function cleanSite(b, old) {
+  const s = { ...(old || {}) };
+  s.type = b.type === 'me' ? 'me' : 'biz';
+  s.theme = SITE_THEMES.includes(b.theme) ? b.theme : 'warm';
+  s.lang = b.lang === 'en' ? 'en' : 'ar';
+  s.name = str(b.name, 60); s.bio = str(b.bio, 400); s.about = str(b.about, 1500);
+  s.phone = str(b.phone, 30); s.hours = str(b.hours, 200); s.address = str(b.address, 200); s.map = str(b.map, 400);
+  const L = b.links || {};
+  s.links = {};
+  for (const k of ['instagram', 'tiktok', 'facebook', 'snapchat', 'x', 'youtube', 'website']) if (L[k]) s.links[k] = str(L[k], 200);
+  s.videos = (Array.isArray(b.videos) ? b.videos : []).map((v) => str(v, 300)).filter((v) => /^https:\/\/(www\.|m\.|vm\.)?(tiktok\.com|instagram\.com|youtube\.com|youtu\.be)\//.test(v)).slice(0, 12);
+  s.services = (Array.isArray(b.services) ? b.services : []).map((x) => ({ t: str(x && x.t, 80), p: str(x && x.p, 40), d: str(x && x.d, 200) })).filter((x) => x.t).slice(0, 30);
+  return s;
+}
+async function siteOwned(req, h) {
+  const u = await sessionUser(req);
+  if (!u) fail(403, 'login');
+  const s = jparse(await db(['GET', SK.site(h)]));
+  if (!s) fail(404, 'nf');
+  if (s.owner !== u.email && !['owner', 'staff'].includes(u.role)) fail(403, 'not yours');
+  return { u, s };
+}
+const siteLive = (s) => s && s.status === 'live' && (!s.until || s.until > Date.now());
+A.signup = async (req, q, b) => {
+  await limit(req, 'login', 8);
+  const email = emailOf(b.email);
+  const pw = str(b.password, 200);
+  if (pw.length < 8) fail(400, 'password');
+  if (await db(['EXISTS', K.user(email)])) fail(409, 'exists');
+  const salt = rid(16);
+  const u = { email, name: str(b.name, 60) || email.split('@')[0], role: 'customer', salt, ph: hashPw(pw, salt), created: Date.now(), off: false, sites: [] };
+  await db(['ZADD', K.users, u.created, email]);
+  return startSession(u);
+};
+A.smine = async (req) => {
+  const u = await sessionUser(req);
+  if (!u) fail(403, 'login');
+  const hs = u.sites || [];
+  const rows = hs.length ? await dbp(hs.map((h) => ['GET', SK.site(h)])) : [];
+  return { user: pubUser(u), sites: rows.map(jparse).filter(Boolean) };
+};
+A.shandle = async (req, q) => {
+  let h;
+  try { h = handleOf(q.h); } catch (e) { return { ok: false, why: 'format' }; }
+  return { ok: !(await db(['EXISTS', SK.site(h)])) };
+};
+A.ssave = async (req, q, b) => {
+  const u = await sessionUser(req);
+  if (!u) fail(403, 'login');
+  const h = handleOf(b.h);
+  let s = jparse(await db(['GET', SK.site(h)]));
+  if (s && s.owner !== u.email && !['owner', 'staff'].includes(u.role)) fail(409, 'taken');
+  if (!s) {
+    if ((u.sites || []).length >= 3) fail(409, 'max sites');
+    const ok = await db(['SET', SK.site(h), '{}', 'NX']);
+    if (!ok) fail(409, 'taken');
+    s = { handle: h, owner: u.email, status: 'draft', created: Date.now(), photos: [], avatar: '' };
+    u.sites = [...(u.sites || []), h];
+    await dbp([['SET', K.user(u.email), JSON.stringify(u)], ['ZADD', SK.all, s.created, h]]);
+  }
+  s = cleanSite(b.site || {}, s);
+  s.updated = Date.now();
+  await db(['SET', SK.site(h), JSON.stringify(s)]);
+  return s;
+};
+A.sphoto = async (req, q, b) => {
+  await limit(req, 'media', 40);
+  const h = handleOf(b.h);
+  const { s } = await siteOwned(req, h);
+  const mime = str(b.mime, 40);
+  if (!/^image\/(jpeg|png|webp)$/.test(mime)) fail(400, 'mime');
+  const data = typeof b.data === 'string' ? b.data : '';
+  if (!data || data.length > MAX_MEDIA || !/^[A-Za-z0-9+/=]+$/.test(data.slice(0, 200))) fail(413, 'size');
+  if (b.kind !== 'avatar' && (s.photos || []).length >= 12) fail(409, 'photos full');
+  const mid = 's' + rid(14);
+  const ops = [['SET', K.media(mid), JSON.stringify({ mime, d: data })]];
+  if (b.kind === 'avatar') { if (s.avatar) ops.push(['DEL', K.media(s.avatar)]); s.avatar = mid; } else s.photos = [...(s.photos || []), mid];
+  s.updated = Date.now();
+  ops.push(['SET', SK.site(h), JSON.stringify(s)]);
+  await dbp(ops);
+  return s;
+};
+A.sphdel = async (req, q, b) => {
+  const h = handleOf(b.h);
+  const { s } = await siteOwned(req, h);
+  const mid = str(b.mid, 40);
+  s.photos = (s.photos || []).filter((x) => x !== mid);
+  if (s.avatar === mid) s.avatar = '';
+  await dbp([['DEL', K.media(mid)], ['SET', SK.site(h), JSON.stringify(s)]]);
+  return s;
+};
+A.spay = async (req, q, b) => {
+  await limit(req, 'submit', 10);
+  const h = handleOf(b.h);
+  const { s } = await siteOwned(req, h);
+  const proof = typeof b.proof === 'string' ? b.proof : '';
+  if (!/^data:image\/(png|jpeg|webp);base64,/.test(proof) || proof.length > MAX_PROOF) fail(400, 'proof');
+  const p = b.pay || {};
+  s.plan = s.type === 'me' ? 'per' : 'biz';
+  s.pay = { method: str(p.method, 20), payer: str(p.payer, 60), phone: str(p.phone, 30), amount: Number(p.amount) || 0, cur: str(p.cur, 5) || 'EGP', at: Date.now(), country: str(req.headers['x-vercel-ip-country'], 2) };
+  s.status = 'pending'; s.note = '';
+  const cfg = jparse(await db(['GET', K.config]), {}) || {};
+  if (cfg.auto) { s.status = 'live'; s.until = Date.now() + 365 * DAY * 1000; s.auto = true; }
+  await dbp([['SET', SK.proof(h), proof, 'EX', 120 * DAY], ['SET', SK.site(h), JSON.stringify(s)]]);
+  return s;
+};
+A.sget = async (req, q) => {
+  const h = handleOf(q.h);
+  const s = jparse(await db(['GET', SK.site(h)]));
+  if (!s || !s.handle) fail(404, 'nf');
+  if (!siteLive(s)) {
+    const u = await sessionUser(req).catch(() => null);
+    if (!u || (u.email !== s.owner && !['owner', 'staff'].includes(u.role))) return { status: s.status === 'live' ? 'expired' : 'soon', name: s.name || '' };
+    return { status: 'preview', site: s };
+  }
+  const day = cairoDay();
+  db(['HINCRBY', SK.views(h), day, 1]).catch(() => {});
+  const { owner, pay, note, ...pub } = s;
+  return { status: 'live', site: pub };
+};
+A.smsg = async (req, q, b) => {
+  await limit(req, 'rsvp', 10);
+  const h = handleOf(b.h);
+  const s = jparse(await db(['GET', SK.site(h)]));
+  if (!siteLive(s)) fail(404, 'nf');
+  const m = { n: str(b.name, 60), p: str(b.phone, 30), t: str(b.text, 800), at: Date.now() };
+  if (!m.t || !(m.n || m.p)) fail(400, 'empty');
+  await dbp([['LPUSH', SK.inbox(h), JSON.stringify(m)], ['LTRIM', SK.inbox(h), 0, 299]]);
+  return { ok: true };
+};
+A.sinbox = async (req, q) => {
+  const h = handleOf(q.h);
+  await siteOwned(req, h);
+  const [msgs, views] = await dbp([['LRANGE', SK.inbox(h), 0, 99], ['HGETALL', SK.views(h)]]);
+  const v = {};
+  for (let i = 0; i + 1 < (views || []).length; i += 2) v[views[i]] = Number(views[i + 1]);
+  return { msgs: (msgs || []).map(jparse).filter(Boolean), views: v };
+};
+// admin
+A.asites = async (req) => {
+  await adminOk(req);
+  const hs = (await db(['ZRANGE', SK.all, 0, 499, 'REV'])) || [];
+  const rows = hs.length ? await dbp(hs.map((h) => ['GET', SK.site(h)])) : [];
+  return { sites: rows.map(jparse).filter((s) => s && s.handle).map(({ about, services, videos, links, ...x }) => ({ ...x, nvid: (videos || []).length, nsvc: (services || []).length })) };
+};
+A.sproof = async (req, q) => {
+  await adminOk(req);
+  return { proof: await db(['GET', SK.proof(handleOf(q.h))]) };
+};
+A.sdecide = async (req, q, b) => {
+  await adminOk(req);
+  const h = handleOf(b.h);
+  const s = jparse(await db(['GET', SK.site(h)]));
+  if (!s) fail(404, 'nf');
+  const a = b.action;
+  if (a === 'approve') { s.status = 'live'; s.until = Math.max(Date.now(), s.until || 0) + (s.auto ? 0 : 365 * DAY * 1000); s.auto = false; s.note = ''; }
+  else if (a === 'reject') { s.status = 'rejected'; s.note = str(b.note, 300); }
+  else if (a === 'off') { s.status = 'off'; s.note = str(b.note, 300); }
+  else if (a === 'on') { s.status = 'live'; if (!s.until || s.until < Date.now()) s.until = Date.now() + 365 * DAY * 1000; }
+  else fail(400, 'action');
+  await db(['SET', SK.site(h), JSON.stringify(s)]);
+  return s;
+};
+
+const WRITE = new Set(['submit', 'rsvp', 'gift', 'media', 'save', 'mdel', 'checkin', 'decide', 'setconfig', 'songput', 'wasend', 'setup', 'login', 'logout', 'passwd', 'useradd', 'userdel', 'partnerput', 'partnerdel', 'payout', 'hit', 'aedit', 'adel', 'dzput', 'dzdel', 'gput', 'gdel', 'signup', 'ssave', 'sphoto', 'sphdel', 'spay', 'smsg', 'sdecide']);
 
 module.exports = async function handler(req, res) {
   const q = req.query || {};

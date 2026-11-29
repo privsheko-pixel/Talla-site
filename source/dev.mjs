@@ -27,6 +27,7 @@ function run(cmd) {
   switch (c) {
     case 'PING': return 'PONG';
     case 'GET': { const e = get(a[0]); return e ? e.v : null; }
+    case 'EXISTS': return a.filter((k) => get(k)).length;
     case 'SET': {
       const [k, v, ...opt] = a; const o = opt.map((x) => String(x).toUpperCase());
       if (o.includes('NX') && get(k)) return null;

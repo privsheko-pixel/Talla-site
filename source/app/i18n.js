@@ -15,7 +15,7 @@ export const GULF = ['SA', 'AE', 'KW', 'QA', 'OM', 'BH'];
 const BOT = /bot|crawl|spider|slurp|facebookexternalhit|whatsapp|telegram|preview|lighthouse|headless/i;
 const hasDoc = typeof document !== 'undefined';
 const ENTRY = hasDoc && document.body ? document.body.dataset.entry || '' : '';
-const FIXED = ENTRY === 'invite' || ENTRY === 'admin' || ENTRY === 'partner';
+const FIXED = ENTRY === 'invite' || ENTRY === 'admin' || ENTRY === 'partner' || ENTRY === 'site';
 
 export function tzCountry() {
   try { return TZ[Intl.DateTimeFormat().resolvedOptions().timeZone] || ''; } catch (e) { return ''; }

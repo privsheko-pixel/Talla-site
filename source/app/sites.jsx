@@ -1,77 +1,46 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { t } from './i18n.js';
 import { Page, Icon, wa, PRICES, money, useCur } from './components.jsx';
+import { SiteView, SITE_THEMES } from './sitekit.jsx';
 
-const THEMES = [
-  { id: 'warm', ar: 'دافي', bg: '#FFFBF5', ink: '#2B1A0E', soft: '#7A6A58', acc: '#C2185B', bar: '#EFE6DA', font: 'var(--ui)' },
-  { id: 'bold', ar: 'جريء', bg: '#121018', ink: '#FFF4E6', soft: '#B9B1C9', acc: '#FFC53D', bar: '#1E1B27', font: 'var(--ui)' },
-  { id: 'calm', ar: 'هادي', bg: '#F3F6F4', ink: '#1F2A26', soft: '#5E6B66', acc: '#2E7D64', bar: '#E2E9E5', font: 'var(--serif)' }
-];
-const TILE = ['#F8C8D8', '#F3D9B1', '#FFE6C7', '#E7D3F5', '#FCE1E4', '#E3F2DA'];
-
-function SitePreview({ s, photos }) {
-  const t = THEMES.find((x) => x.id === s.theme) || THEMES[0];
-  const handle = (s.handle || 'noor.bakes').replace(/^@/, '').replace(/^https?:\/\/(www\.)?(instagram|tiktok)\.com\/@?/, '').replace(/\/.*$/, '') || 'noor.bakes';
-  return (
-    <div className="st-site" style={{ background: t.bg, color: t.ink, fontFamily: t.font }}>
-      <div className="st-bar" style={{ background: t.bar }}><i /><i /><i /><em style={{ background: t.bg, color: t.soft }}>talla › {handle}</em></div>
-      <div className="st-hero">
-        <span className="st-av" style={{ background: `linear-gradient(135deg,${t.acc},#FF9A62)` }}>{(s.name || 'ن').trim().charAt(0)}</span>
-        <div><h3 style={{ margin: 0, fontSize: 24 }}>{s.name || 'حلويات نور'}</h3><p style={{ margin: '4px 0 0', color: t.soft, fontSize: 14, lineHeight: 1.7 }}>{s.bio || 'تورت وحلويات بيتي في مدينة نصر. الأوردرات قبلها بيومين.'}</p></div>
-      </div>
-      <div className="st-grid">
-        {(photos.length ? photos : TILE).slice(0, 6).map((p, i) => <span key={i} style={photos.length ? { backgroundImage: `url(${p})`, backgroundSize: 'cover', backgroundPosition: 'center' } : { background: `radial-gradient(circle at 50% 56%,${t.acc} 0 14%,transparent 15%),radial-gradient(circle at 50% 60%,#fff 0 27%,transparent 28%),linear-gradient(160deg,${p},#fff)` }} />)}
-      </div>
-      {s.type === 'biz' && (
-        <div className="st-services">
-          {(s.services || '').split('\n').filter(Boolean).slice(0, 4).map((x) => <div key={x} style={{ borderColor: t.bar }}><span>{x.split('-')[0].trim()}</span><b style={{ color: t.acc }}>{(x.split('-')[1] || '').trim()}</b></div>)}
-        </div>
-      )}
-      <div className="st-cta"><span style={{ background: '#17985A' }}><Icon n="chat" size={18} />{s.type === 'biz' ? 'اطلب على واتساب' : 'كلّمني'}</span>{s.type === 'biz' && <span style={{ border: `1.5px solid ${t.bar}`, color: t.ink }}>المواعيد والعنوان</span>}</div>
-    </div>
-  );
-}
+const DEMO = {
+  type: 'biz', theme: 'warm', lang: 'ar', name: 'حلويات نور', bio: 'تورت وحلويات بيتي في مدينة نصر. الأوردرات قبلها بيومين.', phone: '01090858139',
+  links: { instagram: 'noor.bakes', tiktok: 'noor.bakes' }, photos: [], videos: [],
+  services: [{ t: 'تورتة عيد ميلاد', p: 'من 650 ج.م' }, { t: 'بوكس حلويات', p: '320 ج.م' }, { t: 'كب كيك (12 قطعة)', p: '280 ج.م' }],
+  hours: 'كل يوم من 12 الظهر لـ 10 بالليل', address: 'مدينة نصر، القاهرة'
+};
 
 function App() {
-  const [s, setS] = useState({ handle: '', name: '', bio: '', type: 'biz', theme: 'warm', services: t('تورتة عيد ميلاد - من 650 ج.م\nبوكس حلويات - 320 ج.م\nكب كيك (12 قطعة) - 280 ج.م', 'Birthday cake - from 650 EGP\nSweets box - 320 EGP\nCupcakes (12 pieces) - 280 EGP') });
-  const [photos, setPhotos] = useState([]);
-  const [cur, setCur] = useCur();
+  const [theme, setTheme] = useState('warm');
+  const [type, setType] = useState('biz');
+  const [cur] = useCur();
   const m = money(cur);
-  const upd = (p) => setS((v) => ({ ...v, ...p }));
-  const onFiles = (e) => setPhotos(Array.from(e.target.files || []).slice(0, 6).map((f) => URL.createObjectURL(f)));
-  const helpText = useMemo(() => `عايز موقع على طلّة\nالحساب: ${s.handle || '-'}\nالاسم: ${s.name || '-'}\nالنوع: ${s.type === 'biz' ? 'موقع لشغلي' : 'موقع شخصي'}\nالشكل: ${(THEMES.find((x) => x.id === s.theme) || THEMES[0]).ar}`, [s]);
+  const demo = { ...DEMO, theme, type, name: type === 'biz' ? DEMO.name : 'عمر للتصوير', bio: type === 'biz' ? DEMO.bio : 'مصوّر أفراح وسيشنات في القاهرة والساحل.' };
   return (
     <Page current="/sites">
       <section className="section st-top">
         <div className="wrap hm-split">
           <div>
-            <h1 className="h1" style={{ fontSize: 'clamp(48px,7vw,96px)' }}>موقعك من حسابك،<br />في دقيقة.</h1>
-            <p className="lead">حط لينك حسابك على إنستجرام أو تيك توك، واختار الشكل، وطلّة تبني موقع بصورك وشغلك وزرار واتساب. ومش بننشر أي حاجة على حسابك.</p>
-            <div className="hm-ctas"><a className="btn btn--gold btn--lg" href="#builder">ابني موقعك</a><a className="btn btn--ghost btn--lg" href={wa('محتاج مساعدة في عمل موقع على طلّة')} target="_blank" rel="noopener"><Icon n="chat" size={18} />محتاج مساعدة؟</a></div>
+            <h1 className="h1" style={{ fontSize: 'clamp(44px,6.5vw,92px)' }}>موقعك بصورك<br />وفيديوهاتك.</h1>
+            <p className="lead">اعمل حساب، وارفع صورك، والزق لينكات فيديوهاتك من تيك توك وإنستجرام ويوتيوب، واختار الشكل. موقعك بيبقى جاهز بلينك باسمك، وفيه زرار واتساب وخدماتك وأسعارك.</p>
+            <div className="hm-ctas"><a className="btn btn--gold btn--lg" href="/mysite">ابني موقعك</a><a className="btn btn--ghost btn--lg" href={wa('محتاج مساعدة في عمل موقع على طلّة')} target="_blank" rel="noopener"><Icon n="chat" size={18} />محتاج مساعدة؟</a></div>
+            <p className="dim" style={{ fontSize: 14 }}>بتبنيه وتشوفه ببلاش، وبتدفع لما تحب تنشره.</p>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'center' }}><div style={{ width: 'min(520px,100%)' }}><SitePreview s={s} photos={photos} /></div></div>
+          <div className="st-demo">
+            <div className="chips" style={{ justifyContent: 'center' }}>{[['biz', 'موقع لشغلك'], ['me', 'موقع شخصي']].map(([k, l]) => <button key={k} type="button" className="chip chip--sm" aria-pressed={type === k} onClick={() => setType(k)}>{l}</button>)}</div>
+            <div className="ms-phone"><SiteView s={demo} preview /></div>
+            <div className="chips" style={{ justifyContent: 'center' }} role="group" aria-label="الشكل">{SITE_THEMES.map((x) => <button key={x.id} type="button" className="chip chip--sm" aria-pressed={theme === x.id} onClick={() => setTheme(x.id)}>{x.ar}</button>)}</div>
+          </div>
         </div>
       </section>
 
-      <section className="section" id="builder" style={{ background: 'var(--night2)' }}>
+      <section className="section" style={{ background: 'var(--night2)' }}>
         <div className="wrap">
-          <h2 className="h2">جرّب تبنيه دلوقتي.</h2>
-          <p className="lead">كل حاجة بتكتبها بتظهر في الموقع على طول. ارفع صورك لو عايز تشوفها مكانها.</p>
-          <div className="st-builder">
-            <div className="st-form panel">
-              <label className="field">لينك حسابك أو اسمه<input className="input" dir="ltr" placeholder="instagram.com/noor.bakes" value={s.handle} onChange={(e) => upd({ handle: e.target.value })} /></label>
-              <div className="chips">{[['biz', 'موقع لشغلك'], ['me', 'موقع شخصي']].map(([k, l]) => <button key={k} type="button" className="chip" aria-pressed={s.type === k} onClick={() => upd({ type: k })}>{l}</button>)}</div>
-              <label className="field">{s.type === 'biz' ? 'اسم الشغل' : 'اسمك'}<input className="input" placeholder={s.type === 'biz' ? 'حلويات نور' : 'عمر للتصوير'} value={s.name} onChange={(e) => upd({ name: e.target.value })} /></label>
-              <label className="field">نبذة قصيرة<textarea className="textarea" rows="2" placeholder="تورت وحلويات بيتي في مدينة نصر." value={s.bio} onChange={(e) => upd({ bio: e.target.value })} /></label>
-              {s.type === 'biz' && <label className="field">خدماتك وأسعارك (كل واحدة في سطر: الخدمة - السعر)<textarea className="textarea" rows="3" value={s.services} onChange={(e) => upd({ services: e.target.value })} /></label>}
-              <p className="cr-label" style={{ margin: '6px 0 0' }}>الشكل</p>
-              <div className="chips">{THEMES.map((x) => <button key={x.id} type="button" className="chip" aria-pressed={s.theme === x.id} onClick={() => upd({ theme: x.id })}>{x.ar}</button>)}</div>
-              <label className="btn btn--ghost" style={{ cursor: 'pointer' }}><Icon n="photo" size={18} />ارفع صورك (لحد 6)<input type="file" accept="image/*" multiple onChange={onFiles} className="sr" /></label>
-              <a className="btn btn--gold btn--block" href={wa(helpText)} target="_blank" rel="noopener">عايز موقعي يتعمل كده</a>
-              <p className="dim" style={{ fontSize: 13, margin: 0 }}>فريقنا بيكمّل معاك، ويساعدك لو محتاج أي حاجة في موقعك.</p>
-            </div>
-            <div className="st-live"><SitePreview s={s} photos={photos} /></div>
+          <h2 className="h2">إزاي بيتعمل.</h2>
+          <div className="grid3" style={{ marginTop: 32 }}>
+            {[['user', 'اعمل حسابك', 'بإيميلك وباسورد، واختار لينك موقعك. ممكن يكون نفس اسمك على إنستجرام.'], ['photo', 'ضيف صورك وفيديوهاتك', 'ارفع صور شغلك، والزق لينكات فيديوهاتك من تيك توك وإنستجرام ويوتيوب، وهتشتغل جوه الموقع.'], ['globe', 'انشره', 'ادفع اشتراك السنة بالتحويل، وموقعك يفتح للناس. وتقدر تعدّله في أي وقت.']].map(([ic, h, d]) => (
+              <div key={h} className="panel"><Icon n={ic} size={26} color="var(--gold)" /><h3 style={{ margin: '12px 0 6px' }}>{h}</h3><p className="dim" style={{ margin: 0 }}>{d}</p></div>
+            ))}
           </div>
         </div>
       </section>
@@ -80,12 +49,12 @@ function App() {
         <div className="wrap">
           <div className="hm-split" style={{ alignItems: 'flex-end' }}><div><h2 className="h2">باقتين للمواقع، وتجربة ببلاش.</h2><p className="lead">موقع شخصي أو موقع لشغلك. ابنيه وشوفه قبل ما تدفع، والسعر بيظهر بعملة بلدك.</p></div></div>
           <div className="grid2" style={{ marginTop: 40 }}>
-            {[['موقع شخصي', 'عرّف بنفسك وبشغلك، بلينك واحد.', PRICES.per, ['معرض شغلك وسيرتك', 'يتبني من إنستجرام أو تيك توك', 'لينك باسمك', 'عربي وإنجليزي']], ['موقع لشغلك', 'مكان واحد عملاءك يلاقوك فيه ويطلبوا منه.', PRICES.biz, ['خدماتك وأسعارك ومواعيدك', 'زرار طلب على واتساب', 'نموذج استفسارات وصندوق وارد', 'إحصائيات الزيارات', 'دومين باسم شغلك مع السنوي']]].map(([t, d, p, f], i) => (
-              <div key={t} className={'hm-plan' + (i ? ' hl' : '')}>
-                <h3 style={{ marginTop: 0 }}>{t}</h3><p className="dim">{d}</p>
+            {[['موقع شخصي', 'عرّف بنفسك وبشغلك، بلينك واحد.', PRICES.per, ['صورك وفيديوهاتك من تيك توك وإنستجرام ويوتيوب', 'لينكات كل حساباتك وزرار واتساب', 'لينك باسمك', '6 أشكال، عربي أو إنجليزي']], ['موقع لشغلك', 'مكان واحد عملاءك يلاقوك فيه ويطلبوا منه.', PRICES.biz, ['خدماتك وأسعارك، وزرار طلب على واتساب لكل خدمة', 'المواعيد والعنوان والخريطة', 'نموذج استفسارات ورسايل العملاء عندك', 'عدد زيارات موقعك']]].map(([tt, d, p, f], i) => (
+              <div key={tt} className={'hm-plan' + (i ? ' hl' : '')}>
+                <h3 style={{ marginTop: 0 }}>{tt}</h3><p className="dim">{d}</p>
                 <p className="hm-price" key={cur}><b>{m.big(p)}</b><span>{m.unit}</span></p><p className="dim" style={{ fontSize: 14, margin: 0 }}>في السنة</p>
                 <ul>{f.map((x) => <li key={x}><Icon n="check" size={18} sw={2.4} color="var(--mint)" />{x}</li>)}</ul>
-                <a className={'btn btn--block ' + (i ? 'btn--gold' : 'btn--ghost')} href="#builder">ابدأ</a>
+                <a className={'btn btn--block ' + (i ? 'btn--gold' : 'btn--ghost')} href="/mysite">ابدأ</a>
               </div>
             ))}
           </div>

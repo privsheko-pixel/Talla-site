@@ -1,0 +1,265 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { Page, Icon, useToast, copyText, PRICES, money, useCur } from './components.jsx';
+import { api, errText, shrinkImage, getConfig } from './api.js';
+import { SiteView, SITE_THEMES, LINKS, embedOf, photoUrl } from './sitekit.jsx';
+
+const TOK = 'talla.ctok';
+const getTok = () => { try { return JSON.parse(localStorage.getItem(TOK) || '""'); } catch (e) { return ''; } };
+const setTok = (v) => { try { if (v) localStorage.setItem(TOK, JSON.stringify(v)); else localStorage.removeItem(TOK); } catch (e) { /* storage blocked */ } };
+const call = (a, opts = {}) => api(a, { ...opts, admin: getTok() || undefined });
+const ERR = { exists: 'الإيميل ده عليه حساب. ادخل بيه.', password: 'الباسورد لازم 8 حروف أو أرقام على الأقل.', email: 'الإيميل مش صحيح.', 'wrong login': 'الإيميل أو الباسورد مش صح.', taken: 'الاسم ده متاخد. جرّب اسم تاني.', handle: 'اسم الموقع لازم 3 حروف إنجليزي أو أرقام على الأقل، ممكن فيه نقطة أو شرطة.', 'max sites': 'ليك 3 مواقع بالكتير.', 'photos full': 'وصلت لـ 12 صورة، ده الحد.', proof: 'ارفع صورة التحويل الأول.' };
+const msg = (e) => ERR[e.message] || errText(e);
+const day = (t) => new Date(t).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' });
+
+function Auth({ onIn }) {
+  const [mode, setMode] = useState('signup');
+  const [f, setF] = useState({ name: '', email: '', password: '' });
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const go = async (e) => {
+    e.preventDefault(); setBusy(true); setErr('');
+    try { const r = await api(mode, { body: f }); setTok(r.token); onIn(); } catch (x) { setErr(msg(x)); }
+    setBusy(false);
+  };
+  return (
+    <form className="panel ms-auth" onSubmit={go}>
+      <h2 style={{ margin: 0 }}>{mode === 'signup' ? 'اعمل حسابك' : 'ادخل حسابك'}</h2>
+      <p className="dim" style={{ margin: 0 }}>{mode === 'signup' ? 'بإيميلك وباسورد، عشان ترجع تعدّل موقعك من أي موبايل.' : 'بنفس الإيميل والباسورد اللي عملت بيهم موقعك.'}</p>
+      {mode === 'signup' && <label className="field">اسمك<input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="name" /></label>}
+      <label className="field">الإيميل<input className="input" type="email" dir="ltr" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} autoComplete="email" /></label>
+      <label className="field">الباسورد<input className="input" type="password" dir="ltr" required value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} placeholder={mode === 'signup' ? '8 حروف أو أرقام على الأقل' : ''} /></label>
+      {err && <p className="cr-err" role="alert">{err}</p>}
+      <button type="submit" className="btn btn--gold btn--block" disabled={busy}>{mode === 'signup' ? 'اعمل الحساب' : 'ادخل'}</button>
+      <button type="button" className="ak-link" onClick={() => { setMode(mode === 'signup' ? 'login' : 'signup'); setErr(''); }}>{mode === 'signup' ? 'عندك حساب؟ ادخل' : 'أول مرة؟ اعمل حساب'}</button>
+    </form>
+  );
+}
+
+function NewSite({ onMade, show }) {
+  const [h, setH] = useState('');
+  const [type, setType] = useState('biz');
+  const [ok, setOk] = useState(null);
+  const clean = h.trim().toLowerCase().replace(/^@/, '').replace(/^https?:\/\/(www\.)?(instagram|tiktok)\.com\/@?/, '').replace(/\/.*$/, '');
+  useEffect(() => {
+    if (clean.length < 3) { setOk(null); return undefined; }
+    const tm = setTimeout(() => api('shandle', { q: { h: clean } }).then((r) => setOk(r.ok ? 'ok' : r.why === 'format' ? 'format' : 'taken')).catch(() => setOk(null)), 350);
+    return () => clearTimeout(tm);
+  }, [clean]);
+  const make = async () => {
+    try { const s = await call('ssave', { body: { h: clean, site: { type, name: '' } } }); onMade(s); } catch (e) { show(msg(e)); }
+  };
+  return (
+    <div className="panel ms-new">
+      <h2 style={{ margin: 0 }}>اختار لينك موقعك</h2>
+      <p className="dim" style={{ margin: 0 }}>ممكن يكون نفس اسم حسابك على إنستجرام أو تيك توك.</p>
+      <label className="field">اسم الموقع (حروف إنجليزي)<div className="ms-handle"><span dir="ltr">{location.host}/s/</span><input className="input" dir="ltr" value={h} onChange={(e) => setH(e.target.value)} placeholder="noor.bakes" /></div></label>
+      {ok === 'ok' && <p className="ms-ok"><Icon n="check" size={16} />الاسم متاح</p>}
+      {ok === 'taken' && <p className="cr-err">الاسم ده متاخد. جرّب اسم تاني.</p>}
+      {ok === 'format' && <p className="cr-err">{ERR.handle}</p>}
+      <div className="chips">{[['biz', 'موقع لشغلك'], ['me', 'موقع شخصي']].map(([k, l]) => <button key={k} type="button" className="chip" aria-pressed={type === k} onClick={() => setType(k)}>{l}</button>)}</div>
+      <button type="button" className="btn btn--gold btn--block" disabled={ok !== 'ok'} onClick={make}>ابدأ</button>
+    </div>
+  );
+}
+
+function Pay({ s, onDone, show }) {
+  const [cur] = useCur();
+  const m = money(cur);
+  const [cfg, setCfg] = useState(null);
+  const [method, setMethod] = useState('instapay');
+  const [f, setF] = useState({ payer: '', phone: '' });
+  const [proof, setProof] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { getConfig().then((c) => { setCfg(c); if (cur !== 'EGP' && c.pay.intl) setMethod('intl'); }); }, []);
+  const price = s.type === 'me' ? PRICES.per : PRICES.biz;
+  const amount = method === 'intl' || cur === 'EGP' ? m.val(price) : price[0];
+  const shownCur = method === 'intl' ? cur : 'EGP';
+  const send = async () => {
+    if (!proof) { show(ERR.proof); return; }
+    setBusy(true);
+    try { const r = await call('spay', { body: { h: s.handle, proof, pay: { method, ...f, amount, cur: shownCur } } }); onDone(r); show(r.status === 'live' ? 'موقعك اتفعّل!' : 'وصلنا التحويل. هنراجعه ونفعّل موقعك.'); } catch (e) { show(msg(e)); }
+    setBusy(false);
+  };
+  const number = cfg ? (method === 'vf' ? cfg.pay.vf : cfg.pay.instapay) : '';
+  return (
+    <div className="panel ms-pay">
+      <h3 style={{ margin: 0 }}>انشر موقعك</h3>
+      <p className="dim" style={{ margin: 0 }}>{s.type === 'me' ? 'موقع شخصي' : 'موقع لشغلك'}، اشتراك سنة: <b className="ms-price">{method === 'intl' || cur === 'EGP' ? m.str(m.val(price)) : price[0].toLocaleString('en-US') + ' ج.م'}</b></p>
+      <div className="chips">{[['instapay', 'إنستاباي'], ['vf', 'فودافون كاش']].concat(cfg && cfg.pay.intl ? [['intl', 'من برّه مصر']] : []).map(([k, l]) => <button key={k} type="button" className="chip" aria-pressed={method === k} onClick={() => setMethod(k)}>{l}</button>)}</div>
+      {method === 'intl' ? <p className="ms-num" style={{ whiteSpace: 'pre-wrap' }}>{cfg && cfg.pay.intl}</p> : <p className="ms-num">حوّل على <b dir="ltr">{number}</b> {cfg && cfg.pay.name ? '(' + cfg.pay.name + ')' : ''} <button type="button" className="ak-link" onClick={async () => { await copyText(number); show('اتنسخ الرقم'); }}>انسخ</button></p>}
+      <div className="cr-fields ak-fields">
+        <label className="field">اسم اللي حوّل<input className="input" value={f.payer} onChange={(e) => setF({ ...f, payer: e.target.value })} /></label>
+        <label className="field">رقم موبايله<input className="input" dir="ltr" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></label>
+      </div>
+      <label className="btn btn--ghost btn--block" style={{ cursor: 'pointer' }}><Icon n="photo" size={18} />{proof ? 'غيّر صورة التحويل' : 'ارفع صورة التحويل'}<input type="file" accept="image/*" className="sr" onChange={async (e) => { const fl = e.target.files[0]; if (!fl) return; try { const im = await shrinkImage(fl, 1400, 0.8, 1300000); setProof(im.url); } catch (x) { show('الصورة دي مش راضية تفتح.'); } }} /></label>
+      {proof && <img className="ms-proof" src={proof} alt="صورة التحويل" />}
+      <button type="button" className="btn btn--gold btn--block" disabled={busy} onClick={send}>{busy ? 'بنبعت…' : 'ابعت التحويل وانشر'}</button>
+    </div>
+  );
+}
+
+function Inbox({ s }) {
+  const [r, setR] = useState(null);
+  useEffect(() => { call('sinbox', { q: { h: s.handle } }).then(setR).catch(() => setR({ msgs: [], views: {} })); }, [s.handle]);
+  if (!r) return null;
+  const total = Object.values(r.views).reduce((a, b) => a + b, 0);
+  return (
+    <div className="panel">
+      <h3 style={{ marginTop: 0 }}>زيارات موقعك: {total.toLocaleString('ar-EG')}</h3>
+      {s.type !== 'me' && (<><h3>رسايل العملاء ({r.msgs.length.toLocaleString('ar-EG')})</h3>
+        {!r.msgs.length && <p className="dim">لسه مفيش رسايل. أي حد يبعت استفسار من موقعك هيظهر هنا.</p>}
+        <ul className="ak-rows">{r.msgs.map((x, i) => <li key={i}><span><b>{x.n || 'من غير اسم'}{x.p && <> · <a dir="ltr" href={'https://wa.me/' + x.p.replace(/\D/g, '').replace(/^0/, '20')} target="_blank" rel="noopener">{x.p}</a></>}</b><small>{x.t}</small><small>{day(x.at)}</small></span></li>)}</ul></>)}
+    </div>
+  );
+}
+
+function Editor({ site, setSite, show }) {
+  const [s, setS] = useState(site);
+  const [dirty, setDirty] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [vtext, setVtext] = useState((site.videos || []).join('\n'));
+  const [tab, setTab] = useState('edit');
+  const ref = useRef();
+  const avRef = useRef();
+  useEffect(() => { setS(site); setVtext((site.videos || []).join('\n')); setDirty(false); }, [site.handle]);
+  const upd = (p) => { setS((v) => ({ ...v, ...p })); setDirty(true); };
+  const vids = vtext.split('\n').map((x) => x.trim()).filter(Boolean);
+  const view = { ...s, videos: vids.filter((u) => /^https:\/\//.test(u)) };
+  const save = async () => {
+    setBusy(true);
+    try { const r = await call('ssave', { body: { h: s.handle, site: view } }); setS(r); setSite(r); setDirty(false); show('اتحفظ'); } catch (e) { show(msg(e)); }
+    setBusy(false);
+  };
+  const up = async (files, kind) => {
+    for (const f of Array.from(files).slice(0, kind === 'avatar' ? 1 : 12 - (s.photos || []).length)) {
+      try {
+        const im = await shrinkImage(f, 1600, 0.82, 580000);
+        const r = await call('sphoto', { body: { h: s.handle, kind, mime: im.mime, data: im.data } });
+        setS((v) => ({ ...v, photos: r.photos, avatar: r.avatar })); setSite({ ...site, ...r });
+      } catch (e) { show(msg(e)); break; }
+    }
+  };
+  const del = async (mid) => { try { const r = await call('sphdel', { body: { h: s.handle, mid } }); setS((v) => ({ ...v, photos: r.photos, avatar: r.avatar })); } catch (e) { show(msg(e)); } };
+  const link = location.origin + '/s/' + s.handle;
+  const biz = s.type !== 'me';
+  const svc = s.services || [];
+  const setSvc = (i, p) => upd({ services: svc.map((x, j) => (j === i ? { ...x, ...p } : x)) });
+  return (
+    <div className="ms-ed">
+      <div className="ms-form">
+        <div className="panel ms-status">
+          <div><b dir="ltr">{location.host}/s/{s.handle}</b><small className="dim">{{ draft: 'لسه مش منشور', pending: 'مستنيين نراجع التحويل', live: 'منشور' + (s.until ? ' لحد ' + day(s.until) : ''), rejected: 'التحويل اترفض' + (s.note ? ': ' + s.note : ''), off: 'الموقع واقف' + (s.note ? ': ' + s.note : '') }[s.status] || ''}</small></div>
+          <div className="chips">
+            <a className="btn btn--ghost btn--sm" href={'/s/' + s.handle} target="_blank" rel="noopener"><Icon n="eye" size={16} />افتح الموقع</a>
+            {s.status === 'live' && <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { await copyText(link); show('اتنسخ اللينك'); }}><Icon n="copy" size={16} />انسخ اللينك</button>}
+          </div>
+        </div>
+        <div className="chips ms-tabs">{[['edit', 'عدّل موقعك'], ['stats', 'الزيارات والرسايل']].map(([k, l]) => <button key={k} type="button" className="chip" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
+        {tab === 'stats' ? <Inbox s={s} /> : (
+          <>
+            <div className="panel">
+              <h3 className="ms-h">الأساسيات</h3>
+              <div className="chips">{[['biz', 'موقع لشغلك'], ['me', 'موقع شخصي']].map(([k, l]) => <button key={k} type="button" className="chip" aria-pressed={s.type === k} onClick={() => upd({ type: k })}>{l}</button>)}</div>
+              <div className="cr-fields ak-fields">
+                <label className="field">{biz ? 'اسم الشغل' : 'اسمك'}<input className="input" value={s.name || ''} onChange={(e) => upd({ name: e.target.value })} placeholder={biz ? 'حلويات نور' : 'عمر للتصوير'} /></label>
+                <label className="field">رقم واتساب (بكود البلد لو برّه مصر)<input className="input" dir="ltr" value={s.phone || ''} onChange={(e) => upd({ phone: e.target.value })} placeholder="01xxxxxxxxx / +9665xxxxxxxx" /></label>
+                <label className="field cr-wide">نبذة قصيرة<textarea className="textarea" rows="2" maxLength={400} value={s.bio || ''} onChange={(e) => upd({ bio: e.target.value })} placeholder="تورت وحلويات بيتي في مدينة نصر. الأوردرات قبلها بيومين." /></label>
+                <label className="field cr-wide">{biz ? 'عن الشغل' : 'عنّي'} (اختياري)<textarea className="textarea" rows="3" maxLength={1500} value={s.about || ''} onChange={(e) => upd({ about: e.target.value })} /></label>
+              </div>
+              <p className="cr-label">الشكل</p>
+              <div className="ms-themes">{SITE_THEMES.map((t) => <button key={t.id} type="button" className={'ms-theme' + (s.theme === t.id ? ' on' : '')} aria-pressed={s.theme === t.id} onClick={() => upd({ theme: t.id })}><i style={{ background: t.hero }}><em style={{ background: t.acc }} /></i>{t.ar}</button>)}</div>
+              <p className="cr-label">لغة الموقع</p>
+              <div className="chips">{[['ar', 'عربي'], ['en', 'English']].map(([k, l]) => <button key={k} type="button" className="chip" aria-pressed={(s.lang || 'ar') === k} onClick={() => upd({ lang: k })}>{l}</button>)}</div>
+            </div>
+            <div className="panel">
+              <h3 className="ms-h">الصور</h3>
+              <div className="ms-photos">
+                <button type="button" className="ms-av" onClick={() => avRef.current.click()} aria-label="صورة البروفايل">{s.avatar ? <img src={photoUrl(s.avatar)} alt="" /> : <Icon n="camera" size={22} />}<small>صورة البروفايل</small></button>
+                {(s.photos || []).map((mid) => <span key={mid} className="db-gal__i"><img src={photoUrl(mid)} alt="" loading="lazy" /><button type="button" aria-label="شيل الصورة" onClick={() => del(mid)}><Icon n="close" size={14} /></button></span>)}
+                {(s.photos || []).length < 12 && <button type="button" className="ms-add" onClick={() => ref.current.click()}><Icon n="plus" size={22} /><small>صور شغلك</small></button>}
+              </div>
+              <input ref={avRef} type="file" accept="image/*" hidden onChange={(e) => { up(e.target.files, 'avatar'); e.target.value = ''; }} />
+              <input ref={ref} type="file" accept="image/*" multiple hidden onChange={(e) => { up(e.target.files, 'photo'); e.target.value = ''; }} />
+              <p className="dim ms-hint">لحد 12 صورة. الصور بتترفع على طول.</p>
+            </div>
+            <div className="panel">
+              <h3 className="ms-h">فيديوهاتك من تيك توك وإنستجرام ويوتيوب</h3>
+              <p className="dim ms-hint">افتح الفيديو، ودوس «مشاركة» ثم «نسخ الرابط»، والزقه هنا. كل فيديو في سطر. الفيديو بيشتغل جوه موقعك.</p>
+              <textarea className="textarea" dir="ltr" rows="4" value={vtext} onChange={(e) => { setVtext(e.target.value); setDirty(true); }} placeholder={'https://www.tiktok.com/@noor/video/...\nhttps://www.instagram.com/reel/...'} />
+              {vids.length > 0 && <p className="dim ms-hint">{vids.filter((u) => embedOf(u)).length} فيديو هيشتغل جوه الموقع{vids.some((u) => !embedOf(u)) ? '، والباقي هيظهر كلينك' : ''}.</p>}
+            </div>
+            <div className="panel">
+              <h3 className="ms-h">حساباتك</h3>
+              <div className="cr-fields ak-fields">{LINKS.map(([k, ar]) => <label key={k} className="field">{ar}<input className="input" dir="ltr" value={(s.links && s.links[k]) || ''} onChange={(e) => upd({ links: { ...(s.links || {}), [k]: e.target.value } })} placeholder={k === 'website' ? 'example.com' : '@username'} /></label>)}</div>
+            </div>
+            {biz && (
+              <div className="panel">
+                <h3 className="ms-h">خدماتك وأسعارك</h3>
+                {svc.map((x, i) => (
+                  <div key={i} className="ms-svc">
+                    <input className="input" value={x.t} placeholder="الخدمة" aria-label="الخدمة" onChange={(e) => setSvc(i, { t: e.target.value })} />
+                    <input className="input" value={x.p} placeholder="السعر" aria-label="السعر" onChange={(e) => setSvc(i, { p: e.target.value })} />
+                    <button type="button" className="ak-x-btn" aria-label="امسح الخدمة" onClick={() => upd({ services: svc.filter((_, j) => j !== i) })}><Icon n="trash" size={16} /></button>
+                    <input className="input ms-svc__d" value={x.d || ''} placeholder="وصف قصير (اختياري)" aria-label="الوصف" onChange={(e) => setSvc(i, { d: e.target.value })} />
+                  </div>
+                ))}
+                <button type="button" className="btn btn--ghost btn--sm" onClick={() => upd({ services: [...svc, { t: '', p: '', d: '' }] })}><Icon n="plus" size={16} />ضيف خدمة</button>
+                <div className="cr-fields ak-fields">
+                  <label className="field">المواعيد<input className="input" value={s.hours || ''} onChange={(e) => upd({ hours: e.target.value })} placeholder="كل يوم من 12 الظهر لـ 10 بالليل" /></label>
+                  <label className="field">العنوان<input className="input" value={s.address || ''} onChange={(e) => upd({ address: e.target.value })} /></label>
+                  <label className="field cr-wide">لينك الخريطة (اختياري)<input className="input" dir="ltr" value={s.map || ''} onChange={(e) => upd({ map: e.target.value })} /></label>
+                </div>
+              </div>
+            )}
+            {['draft', 'rejected'].includes(s.status) && <Pay s={s} show={show} onDone={(r) => { setS(r); setSite(r); }} />}
+          </>
+        )}
+      </div>
+      <div className="ms-pv">
+        <div className="ms-phone"><SiteView s={view} preview /></div>
+      </div>
+      {dirty && tab === 'edit' && <div className="ms-savebar"><span>فيه تعديلات لسه متحفظتش</span><button type="button" className="btn btn--gold btn--sm" disabled={busy} onClick={save}>{busy ? 'بنحفظ…' : 'احفظ'}</button></div>}
+    </div>
+  );
+}
+
+function App() {
+  const [state, setState] = useState(getTok() ? 'loading' : 'out');
+  const [sites, setSites] = useState([]);
+  const [cur, setCur] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [toast, show] = useToast();
+  const load = async () => {
+    try { const r = await call('smine'); setSites(r.sites); setCur((c) => c || (r.sites[0] && r.sites[0].handle) || ''); setState('in'); }
+    catch (e) { setTok(''); setState('out'); }
+  };
+  useEffect(() => { if (state === 'loading') load(); }, [state]);
+  const site = sites.find((x) => x.handle === cur);
+  const out = () => { call('logout', { body: {} }).catch(() => {}); setTok(''); setState('out'); setSites([]); setCur(''); };
+  return (
+    <Page current="/sites" help={false}>
+      <section className="section ms">
+        <div className="wrap">
+          <div className="ms-top">
+            <div><h1 className="h2" style={{ margin: 0 }}>موقعي</h1><p className="dim" style={{ margin: '6px 0 0' }}>ابني موقعك بصورك وفيديوهاتك، وشوفه وانت بتعدّل.</p></div>
+            {state === 'in' && <button type="button" className="ak-link" onClick={out}>اخرج</button>}
+          </div>
+          {state === 'loading' && <p className="dim">بنحمّل…</p>}
+          {state === 'out' && <Auth onIn={() => setState('loading')} />}
+          {state === 'in' && (
+            <>
+              {(sites.length > 1 || (sites.length > 0 && sites.length < 3)) && (
+                <div className="chips ms-sites">{sites.map((x) => <button key={x.handle} type="button" className="chip" aria-pressed={!adding && cur === x.handle} onClick={() => { setAdding(false); setCur(x.handle); }}>{x.name || x.handle}</button>)}{sites.length < 3 && <button type="button" className="chip" aria-pressed={adding} onClick={() => setAdding(true)}><Icon n="plus" size={14} />موقع جديد</button>}</div>
+              )}
+              {(!sites.length || adding) ? <NewSite show={show} onMade={(s) => { setSites((v) => [...v, s]); setCur(s.handle); setAdding(false); }} /> : site && <Editor key={site.handle} site={site} show={show} setSite={(s) => setSites((v) => v.map((x) => (x.handle === s.handle ? { ...x, ...s } : x)))} />}
+            </>
+          )}
+        </div>
+      </section>
+      {toast}
+    </Page>
+  );
+}
+
+createRoot(document.getElementById('app')).render(<App />);

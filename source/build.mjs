@@ -29,7 +29,9 @@ const PAGES = [
   { file: 'partner.html', entry: 'partner', title: 'لوحة الشريك | طلّة', desc: 'تابع زيارات لينكك وطلباتك وعمولتك من طلّة.', noindex: true },
   { file: 'wall.html', entry: 'wall', title: 'شاشة الصور | طلّة', desc: 'صور الضيوف لايف.', noindex: true },
   { file: 'door.html', entry: 'door', title: 'الباب | طلّة', desc: 'تسجيل وصول الضيوف.', noindex: true },
-  { file: 'sites.html', entry: 'sites', title: 'موقعك من حسابك في دقيقة | طلّة', desc: 'موقع شخصي أو موقع لشغلك بيتبني من حسابك على إنستجرام أو تيك توك، بزرار واتساب ونموذج استفسارات.' },
+  { file: 'sites.html', entry: 'sites', title: 'موقعك بصورك وفيديوهاتك في دقايق | طلّة', desc: 'موقع شخصي أو موقع لشغلك بصورك وفيديوهاتك من تيك توك وإنستجرام، بزرار واتساب ونموذج استفسارات ولينك باسمك.' },
+  { file: 'mysite.html', entry: 'mysite', title: 'موقعي | طلّة', desc: 'ابني موقعك على طلّة وعدّله من أي موبايل.', noindex: true },
+  { file: 'site.html', entry: 'site', title: 'طلّة', desc: 'موقع على طلّة.', noindex: true },
   { file: 'partners.html', entry: 'partners', title: 'برنامج شركاء طلّة', desc: 'لمنظمي الأفراح والمصورين والقاعات وصنّاع المحتوى: كود ولينك باسمك ونسبة من كل طلب.' },
   { file: 'about.html', entry: 'legal', doc: 'about', title: 'عن طلّة | دعوات ديجيتال من مصر للخليج', desc: 'طلّة منصة مصرية للدعوات الديجيتال والمواقع، لعملاء في مصر والخليج وكل الدول.' },
   { file: 'contact.html', entry: 'legal', doc: 'contact', title: 'تواصل معانا | طلّة', desc: 'كلّم طلّة على واتساب أو الإيميل.' },
@@ -104,6 +106,7 @@ fs.writeFileSync(path.join(root, 'vercel.json'), JSON.stringify({
   cleanUrls: true,
   rewrites: [
     { source: '/i/:id', destination: '/api/t?a=page&id=:id' },
+    { source: '/s/:h', destination: '/site.html' },
     { source: '/w/:id', destination: '/wall.html' },
     { source: '/q/:id/:gid', destination: '/door.html' },
     { source: '/health', destination: '/api/t?a=health' }
