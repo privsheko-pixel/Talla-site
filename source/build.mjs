@@ -101,7 +101,8 @@ fs.writeFileSync(path.join(root, 'vercel.json'), JSON.stringify({
   rewrites: [
     { source: '/i/:id', destination: '/api/t?a=page&id=:id' },
     { source: '/w/:id', destination: '/wall.html' },
-    { source: '/q/:id/:gid', destination: '/door.html' }
+    { source: '/q/:id/:gid', destination: '/door.html' },
+    { source: '/health', destination: '/api/t?a=health' }
   ],
   headers: [
     { source: '/assets/js/(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },

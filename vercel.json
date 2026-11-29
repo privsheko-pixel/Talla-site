@@ -12,6 +12,10 @@
     {
       "source": "/q/:id/:gid",
       "destination": "/door.html"
+    },
+    {
+      "source": "/health",
+      "destination": "/api/t?a=health"
     }
   ],
   "headers": [
