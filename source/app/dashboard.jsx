@@ -1,42 +1,186 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Page, Invitation, Icon, useToast, copyText, useNow } from './components.jsx';
-import { occById, fmtDate, arNum } from './designs.js';
-import { listInvites, saveInvite, deleteInvite, demoInvite, shareUrl, addGuests } from './store.js';
+import { Page, Invitation, Icon, useToast, copyText, useNow, HELP_URL } from './components.jsx';
+import { occById, fmtDate, fmtTime, arNum, MUSIC } from './designs.js';
+import { listInvites, saveInvite, deleteInvite, demoInvite, addGuests, inviteUrl, entryUrl, doorUrl, wallUrl, pullHost, pushGuests, pushContent, newId } from './store.js';
+import { api, errText, blobToB64, getConfig } from './api.js';
 import { qrPath } from './qr.js';
 
 const ST = { pending: ['لسه ماتبعتش', '#8F80BF'], sent: ['اتبعت', '#7FB2FF'], opened: ['فتح الدعوة', '#B79CFF'], yes: ['جاي', '#FFC53D'], maybe: ['يمكن', '#FF9AC4'], no: ['مش جاي', '#8E8AA8'] };
+const SRC = [['wa', 'واتساب'], ['ig', 'إنستجرام'], ['tt', 'تيك توك'], ['fb', 'فيسبوك'], ['sms', 'رسالة SMS'], ['qr', 'QR مطبوع'], ['link', 'لينك مباشر']];
 const normPhone = (p) => { let d = (p || '').replace(/[^\d+]/g, ''); if (d.startsWith('+')) d = d.slice(1); if (d.startsWith('00')) d = d.slice(2); if (d.startsWith('0')) d = '20' + d.slice(1); return d; };
-const title = (inv) => { const o = occById(inv.occ); return `${o.ar} ${inv.n1 || o.d1}${o.two ? ' و' + (inv.n2 || o.d2) : ''}`; };
+const title = (inv) => { const o = occById(inv.occ); return `${o.ar} ${inv.hideBride && o.two ? inv.n2 || o.d2 : inv.n1 || o.d1}${o.two && !inv.hideBride ? ' و' + (inv.n2 || o.d2) : ''}`; };
+const DEF_MSG = 'أهلًا {name} 🤍\nيسعدنا ندعوك لـ{title}.\nافتح دعوتك وأكّد حضورك من هنا:\n{link}';
+const DEF_REMIND = 'أهلًا {name} 🤍\nمستنيين ردّك على دعوة {title}، عشان نعمل حسابك.\nلينك دعوتك:\n{link}';
+
+function derive(inv, host) {
+  const gs = inv.guests || [];
+  if (!host) return gs.map((g) => ({ ...g, opens: 0 }));
+  return gs.map((g) => {
+    const r = host.rsvps && host.rsvps[g.id];
+    const opens = (host.opens && host.opens['g:' + g.id]) || 0;
+    const status = r ? r.s : host.openAt && host.openAt[g.id] ? 'opened' : g.sentAt ? 'sent' : ['yes', 'no', 'maybe'].includes(g.status) ? g.status : 'pending';
+    return { ...g, status, count: r ? r.c : g.status === 'yes' ? g.count || 1 : 0, note: r ? r.note : '', replied: r ? r.at : 0, opens, checkedIn: !!(host.checkins && host.checkins[g.id]) };
+  });
+}
 
 function Stat({ n, l, c }) { return <div className="db-stat"><b style={{ color: c }}>{n}</b><span>{l}</span></div>; }
 
-function QrModal({ inv, g, onClose }) {
-  const { d, size } = useMemo(() => qrPath(`T:${inv.id}:${g.id}`), [inv.id, g.id]);
+function QrBox({ text, size = 220 }) {
+  const { d, size: s } = useMemo(() => qrPath(text), [text]);
+  return <svg viewBox={`0 0 ${s} ${s}`} style={{ width: size, height: size, background: '#fff', borderRadius: 14 }} shapeRendering="crispEdges" role="img" aria-label="QR"><path d={d} fill="#140A33" /></svg>;
+}
+
+function Modal({ label, onClose, children, wide }) {
+  useEffect(() => { const k = (e) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
   return (
-    <div className="modal" role="dialog" aria-modal="true" aria-label={'كود ' + g.name} onClick={onClose}>
-      <div className="modal__box" style={{ textAlign: 'center', maxWidth: 380 }} onClick={(e) => e.stopPropagation()}>
-        <p className="dim" style={{ margin: 0 }}>كود الدخول</p>
-        <h3 style={{ margin: '4px 0 16px', fontSize: 24 }}>{g.name}</h3>
-        <svg viewBox={`0 0 ${size} ${size}`} style={{ width: 240, height: 240, background: '#fff', borderRadius: 16 }} shapeRendering="crispEdges" role="img" aria-label="QR"><path d={d} fill="#140A33" /></svg>
-        <p className="dim" style={{ fontSize: 13 }}>الضيف بيوري الكود ده على الباب، واللي على الباب بيمسحه من «وضع الباب».</p>
-        <button type="button" className="btn btn--ghost btn--sm" onClick={onClose}>اقفل</button>
+    <div className="modal" role="dialog" aria-modal="true" aria-label={label} onClick={onClose}>
+      <div className="modal__box" style={{ maxWidth: wide ? 560 : 400, textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
+        {children}
+        <button type="button" className="btn btn--ghost btn--sm" style={{ marginTop: 14 }} onClick={onClose}>اقفل</button>
       </div>
     </div>
   );
 }
 
-function Door({ inv, setInv, show }) {
+function Queue({ inv, list, kind, onSent, onClose }) {
+  const [i, setI] = useState(0);
+  const g = list[i];
+  if (!g) return <Modal label="خلصنا" onClose={onClose}><span className="ig-check" style={{ margin: '0 auto' }}><Icon n="check" size={28} /></span><h3>خلصت القايمة</h3><p className="dim">بعتّ لـ{arNum(list.length)} ضيف.</p></Modal>;
+  return (
+    <Modal label="إرسال واتساب" onClose={onClose}>
+      <p className="dim" style={{ margin: 0 }}>{arNum(i + 1)} من {arNum(list.length)}</p>
+      <h3 style={{ margin: '6px 0 4px', fontSize: 26 }}>{g.name}</h3>
+      <p className="dim" style={{ margin: '0 0 16px', direction: 'ltr' }}>{g.phone || 'من غير رقم: هتختار الشات بنفسك'}</p>
+      <div className="chips" style={{ justifyContent: 'center' }}>
+        <button type="button" className="btn btn--gold" onClick={() => { onSent(g, kind); setI(i + 1); }}><Icon n="send" size={18} />{kind === 'remind' ? 'ابعت التذكير' : 'ابعت الدعوة'}</button>
+        <button type="button" className="btn btn--ghost" onClick={() => setI(i + 1)}>تخطّي</button>
+      </div>
+      <p className="dim" style={{ fontSize: 13, marginTop: 14 }}>بعد ما تبعت ارجع هنا، والضيف اللي بعده هيكون جاهز.</p>
+    </Modal>
+  );
+}
+
+function Guests({ inv, setInv, gs, live, show }) {
+  const [waOn, setWaOn] = useState(false);
+  const [auto, setAuto] = useState('');
+  useEffect(() => { getConfig().then((c) => setWaOn(!!c.wa)); }, []);
+  const [txt, setTxt] = useState('');
+  const [qr, setQr] = useState(null);
+  const [filter, setFilter] = useState('all');
+  const [q, setQ] = useState('');
+  const [queue, setQueue] = useState(null);
+  const [tplOpen, setTplOpen] = useState(false);
+  const fileRef = useRef();
+  const add = (text) => { const next = addGuests(inv, text); const n = next.guests.length - inv.guests.length; setInv(next); setTxt(''); show(n ? `اتضاف ${arNum(n)} ضيف` : 'مفيش أسامي جديدة'); };
+  const msgFor = (g, kind) => (kind === 'remind' ? inv.waRemind || DEF_REMIND : inv.waMsg || DEF_MSG).replace(/\{name\}/g, g.name).replace(/\{title\}/g, title(inv)).replace(/\{link\}/g, inviteUrl(inv, g, 'wa'));
+  const send = (g, kind = 'invite') => {
+    if (!live) { show('الإرسال بيشتغل أول ما الدعوة تتفعّل.'); return; }
+    const ph = normPhone(g.phone);
+    window.open(ph ? `https://wa.me/${ph}?text=${encodeURIComponent(msgFor(g, kind))}` : `https://wa.me/?text=${encodeURIComponent(msgFor(g, kind))}`, '_blank');
+    setInv({ ...inv, guests: inv.guests.map((x) => (x.id === g.id ? { ...x, sentAt: x.sentAt || Date.now() } : x)) });
+  };
+  const setG = (g, p) => setInv({ ...inv, guests: inv.guests.map((x) => (x.id === g.id ? { ...x, ...p } : x)) });
+  const remove = (g) => setInv({ ...inv, guests: inv.guests.filter((x) => x.id !== g.id) });
+  const waiting = gs.filter((g) => ['pending', 'sent', 'opened'].includes(g.status));
+  const unsent = gs.filter((g) => g.status === 'pending');
+  const shown = gs.filter((g) => (filter === 'all' || (filter === 'waiting' ? ['pending', 'sent', 'opened'].includes(g.status) : g.status === filter)) && (!q || g.name.includes(q) || (g.group || '').includes(q)));
+  const exportCsv = () => {
+    const rows = [['الاسم', 'الموبايل', 'المجموعة', 'الترابيزة', 'الحالة', 'العدد', 'وصل', 'كلمة', 'اللينك']].concat(gs.map((g) => [g.name, g.phone, g.group, g.table, ST[g.status][0], g.status === 'yes' ? g.count || 1 : '', g.checkedIn ? 'أيوه' : '', g.note || '', live ? inviteUrl(inv, g) : '']));
+    const csv = '﻿' + rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = `ضيوف-${title(inv)}.csv`; a.click();
+  };
+  return (
+    <div>
+      {!live && <div className="db-note"><Icon n="clock" size={18} />تقدر تجهّز قايمتك دلوقتي. الإرسال واللينكات الشخصية بتشتغل أول ما الدعوة تتفعّل.</div>}
+      <div className="panel">
+        <label className="field" style={{ color: 'var(--text)', fontSize: 15, fontWeight: 700 }}>ضيف ضيوفك
+          <textarea className="textarea" rows="4" placeholder={'كل ضيف في سطر، والرقم جنبه:\nخالتو منى 01012345678\nأو الصق من Excel: الاسم، الرقم، المجموعة، الترابيزة'} value={txt} onChange={(e) => setTxt(e.target.value)} />
+        </label>
+        <div className="chips" style={{ marginTop: 12 }}>
+          <button type="button" className="btn btn--gold btn--sm" disabled={!txt.trim()} onClick={() => add(txt)}><Icon n="plus" size={16} />ضيفهم</button>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => fileRef.current.click()}><Icon n="copy" size={16} />من ملف Excel (CSV)</button>
+          <input ref={fileRef} type="file" accept=".csv,.txt,text/csv,text/plain" hidden onChange={async (e) => { const f = e.target.files[0]; if (f) add(await f.text()); e.target.value = ''; }} />
+          {gs.length > 0 && <button type="button" className="btn btn--ghost btn--sm" onClick={exportCsv}><Icon n="card" size={16} />نزّل القايمة Excel</button>}
+        </div>
+      </div>
+
+      <div className="db-bulk">
+        <button type="button" className="btn btn--gold btn--sm" disabled={!unsent.length} onClick={() => (live ? setQueue({ list: unsent, kind: 'invite' }) : show('الإرسال بيشتغل أول ما الدعوة تتفعّل.'))}><Icon n="send" size={16} />ابعت للي لسه ماتبعتلهمش ({arNum(unsent.length)})</button>
+        <button type="button" className="btn btn--ghost btn--sm" disabled={!waiting.length} onClick={() => (live ? setQueue({ list: waiting, kind: 'remind' }) : show('التذكير بيشتغل أول ما الدعوة تتفعّل.'))}><Icon n="bell" size={16} />ذكّر اللي مردّوش ({arNum(waiting.length)})</button>
+        <button type="button" className="btn btn--ghost btn--sm" onClick={() => setTplOpen(!tplOpen)} aria-expanded={tplOpen}><Icon n="edit" size={16} />نص الرسالة</button>
+        {waOn && live && !inv.demo && <button type="button" className="btn btn--gold btn--sm" disabled={!!auto || !unsent.filter((g) => g.phone).length} onClick={async () => {
+          const list = unsent.filter((g) => g.phone); const ok = new Set();
+          try {
+            for (let i = 0; i < list.length; i += 20) {
+              setAuto(`بيتبعت ${arNum(ok.size)} من ${arNum(list.length)}…`);
+              const r = await api('wasend', { body: { id: inv.sid, key: inv.key, gids: list.slice(i, i + 20).map((g) => g.id) } });
+              r.sent.filter((x) => x.ok).forEach((x) => ok.add(x.gid));
+            }
+            show(`اتبعت أوتوماتيك لـ${arNum(ok.size)} ضيف`);
+          } catch (e) { show(errText(e)); }
+          if (ok.size) setInv({ ...inv, guests: inv.guests.map((g) => (ok.has(g.id) ? { ...g, sentAt: g.sentAt || Date.now() } : g)) });
+          setAuto('');
+        }}><Icon n="spark" size={16} />{auto || 'ابعت للكل أوتوماتيك'}</button>}
+      </div>
+      {tplOpen && (
+        <div className="panel" style={{ marginBottom: 14 }}>
+          <label className="field">رسالة الدعوة<textarea className="textarea" rows="4" value={inv.waMsg || DEF_MSG} onChange={(e) => setInv({ ...inv, waMsg: e.target.value })} /></label>
+          <label className="field" style={{ marginTop: 10 }}>رسالة التذكير<textarea className="textarea" rows="3" value={inv.waRemind || DEF_REMIND} onChange={(e) => setInv({ ...inv, waRemind: e.target.value })} /></label>
+          <p className="dim" style={{ fontSize: 13, margin: '8px 0 0' }}>{'{name}'} اسم الضيف، {'{link}'} لينكه الشخصي، {'{title}'} اسم المناسبة.</p>
+        </div>
+      )}
+
+      <div className="chips" style={{ margin: '8px 0 12px' }}>
+        {[['all', 'الكل'], ['yes', 'جايين'], ['maybe', 'يمكن'], ['no', 'مش جايين'], ['waiting', 'لسه مردّوش']].map(([k, l]) => <button key={k} type="button" className="chip" aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>)}
+        <input className="input db-search" placeholder="دوّر باسم أو مجموعة" value={q} onChange={(e) => setQ(e.target.value)} aria-label="دوّر" />
+      </div>
+      <div className="scrollx">
+        <table className="tbl">
+          <thead><tr><th>الضيف</th><th>الحالة</th><th>المقاعد</th><th>الترابيزة</th><th>إرسال</th><th><span className="sr">خيارات</span></th></tr></thead>
+          <tbody>
+            {shown.map((g) => (
+              <tr key={g.id}>
+                <td><b>{g.name}</b><small className="dim" style={{ display: 'block' }}>{[g.group, g.phone].filter(Boolean).join(' · ')}{g.opens ? ` · فتحها ${arNum(g.opens)}×` : ''}</small>{g.note && <small style={{ display: 'block', color: 'var(--gold)' }}>«{g.note}»</small>}</td>
+                <td><span className="db-pill" style={{ color: ST[g.status][1], borderColor: ST[g.status][1] }}>{ST[g.status][0]}{g.status === 'yes' && g.count > 1 ? ` · ${arNum(g.count)}` : ''}</span>
+                  {!g.replied && <select className="db-st" value={['yes', 'no', 'maybe'].includes(g.status) ? g.status : ''} onChange={(e) => setG(g, { status: e.target.value || 'pending' })} aria-label={'سجّل رد ' + g.name + ' بنفسك'}><option value="">سجّل الرد بنفسك</option><option value="yes">جاي</option><option value="maybe">يمكن</option><option value="no">مش جاي</option></select>}
+                </td>
+                <td className="db-cnt"><span className="db-num"><span className="dim db-cnt__l">المقاعد</span><button type="button" aria-label="أقل" onClick={() => setG(g, { max: Math.max(0, (g.max || 0) - 1) })}>−</button>{g.max ? arNum(g.max) : '—'}<button type="button" aria-label="أكتر" onClick={() => setG(g, { max: Math.min(20, (g.max || 0) + 1) })}>+</button></span></td>
+                <td><input className="input db-table" value={g.table || ''} placeholder="—" aria-label={'ترابيزة ' + g.name} onChange={(e) => setG(g, { table: e.target.value.slice(0, 12) })} /></td>
+                <td><button type="button" className="btn btn--ghost btn--sm" onClick={() => send(g, ['sent', 'opened'].includes(g.status) ? 'remind' : 'invite')}><Icon n="send" size={16} />{['sent', 'opened'].includes(g.status) ? 'ذكّره' : 'واتساب'}</button></td>
+                <td><div className="db-acts">
+                  <button type="button" aria-label="انسخ لينك الضيف" title="انسخ اللينك" onClick={async () => { if (!live) { show('اللينك بيشتغل بعد التفعيل'); return; } await copyText(inviteUrl(inv, g)); show('اتنسخ لينك ' + g.name); }}><Icon n="link" size={18} /></button>
+                  <button type="button" aria-label="كود الدخول" title="كود الدخول" onClick={() => (live ? setQr(g) : show('الكود بيشتغل بعد التفعيل'))}><Icon n="qr" size={18} /></button>
+                  <button type="button" aria-label="امسح الضيف" title="امسح" onClick={() => remove(g)}><Icon n="trash" size={18} /></button>
+                </div></td>
+              </tr>
+            ))}
+            {!shown.length && <tr><td colSpan="6" className="dim">{gs.length ? 'مفيش ضيوف بالفلتر ده.' : 'مفيش ضيوف لسه. ضيفهم من فوق.'}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <p className="dim" style={{ fontSize: 13 }}>المقاعد: أقصى عدد يقدر الضيف يأكده (معاه كام فرد). الترابيزة بتظهر للضيف جوه دعوته وعلى كود الدخول.</p>
+      {qr && <Modal label={'كود ' + qr.name} onClose={() => setQr(null)}><p className="dim" style={{ margin: 0 }}>كود الدخول</p><h3 style={{ margin: '4px 0 16px', fontSize: 24 }}>{qr.name}</h3><QrBox text={entryUrl(inv, qr)} /><p className="dim" style={{ fontSize: 13 }}>الكود ده بيظهر للضيف جوه دعوته بعد ما يأكد. اللي على الباب بيمسحه بكاميرا الموبايل.</p></Modal>}
+      {queue && <Queue inv={inv} list={queue.list} kind={queue.kind} onSent={send} onClose={() => setQueue(null)} />}
+    </div>
+  );
+}
+
+function Door({ inv, gs, host, refresh, live, show }) {
   const [q, setQ] = useState('');
   const [scan, setScan] = useState(false);
   const vid = useRef();
   const stop = useRef(false);
-  const confirmed = inv.guests.filter((g) => g.status === 'yes');
+  const confirmed = gs.filter((g) => g.status === 'yes');
   const expected = confirmed.reduce((t, g) => t + Math.max(1, g.count || 1), 0);
-  const arrived = confirmed.filter((g) => g.checkedIn).reduce((t, g) => t + Math.max(1, g.count || 1), 0);
-  const toggle = (id, v) => setInv({ ...inv, guests: inv.guests.map((g) => (g.id === id ? { ...g, checkedIn: v ?? !g.checkedIn } : g)) });
+  const arrived = gs.filter((g) => g.checkedIn).reduce((t, g) => t + Math.max(1, g.count || 1), 0);
+  const toggle = async (g, v) => {
+    if (!live) { show('وضع الباب بيشتغل بعد التفعيل'); return; }
+    try { await api('checkin', { body: { id: inv.sid, key: inv.key, gid: g.id, v: v ?? !g.checkedIn } }); refresh(); show(v === false || g.checkedIn ? `اتلغى وصول ${g.name}` : `${g.name} وصل`); } catch (e) { show(errText(e)); }
+  };
+  useEffect(() => () => { stop.current = true; }, []);
   const startScan = async () => {
-    if (!('BarcodeDetector' in window) || !navigator.mediaDevices) { show('المتصفح ده مش بيدعم المسح. استخدم البحث بالاسم.'); return; }
+    if (!('BarcodeDetector' in window) || !navigator.mediaDevices) { show('على الآيفون: امسح الكود بكاميرا الموبايل العادية من «لينك الباب».'); return; }
     try {
       const det = new window.BarcodeDetector({ formats: ['qr_code'] });
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
@@ -44,38 +188,38 @@ function Door({ inv, setInv, show }) {
       setTimeout(async () => {
         const v = vid.current; if (!v) return;
         v.srcObject = stream; await v.play();
+        let last = '';
         const tick = async () => {
           if (stop.current) { stream.getTracks().forEach((t) => t.stop()); return; }
           try {
             const r = await det.detect(v);
             const raw = r[0] && r[0].rawValue;
-            if (raw && raw.startsWith('T:' + inv.id + ':')) {
-              const gid = raw.split(':')[2];
-              const g = inv.guests.find((x) => x.id === gid);
-              if (g) { toggle(gid, true); show(`${g.name} وصل${g.count > 1 ? ' ومعاه ' + (g.count - 1) : ''}`); }
-            }
+            const m = raw && raw.match(/\/q\/([a-z0-9]+)\/([a-z0-9]+)/);
+            if (m && m[1] === inv.sid && raw !== last) { last = raw; const g = gs.find((x) => x.id === m[2]); if (g) await toggle(g, true); }
           } catch (e) { /* keep scanning */ }
-          setTimeout(tick, 350);
+          setTimeout(tick, 400);
         };
         tick();
       }, 50);
     } catch (e) { show('محتاجين إذن الكاميرا عشان نمسح.'); }
   };
-  useEffect(() => () => { stop.current = true; }, []);
-  const list = confirmed.filter((g) => !q || g.name.includes(q));
+  const list = gs.filter((g) => (g.status === 'yes' || g.checkedIn) && (!q || g.name.includes(q)));
   return (
     <div className="db-door">
       <div className="db-door__top panel">
         <div><p className="dim" style={{ margin: 0 }}>في القاعة دلوقتي</p><p className="kpi" style={{ margin: 0 }}>{arrived} <span className="dim" style={{ fontSize: 20 }}>من {expected}</span></p></div>
-        <div className="db-bar"><span style={{ width: (expected ? (arrived / expected) * 100 : 0) + '%' }} /></div>
-        <button type="button" className="btn btn--gold" onClick={() => (scan ? (stop.current = true, setScan(false)) : startScan())}><Icon n="qr" size={18} />{scan ? 'وقّف المسح' : 'امسح كود ضيف'}</button>
+        <div className="db-bar"><span style={{ width: (expected ? Math.min(100, (arrived / expected) * 100) : 0) + '%' }} /></div>
+        <div className="chips">
+          <button type="button" className="btn btn--gold" onClick={() => (scan ? (stop.current = true, setScan(false)) : startScan())}><Icon n="qr" size={18} />{scan ? 'وقّف المسح' : 'امسح كود ضيف'}</button>
+          {live && <button type="button" className="btn btn--ghost" onClick={async () => { await copyText(doorUrl(inv)); show('اتنسخ لينك الباب. ابعته للي واقف على الباب.'); }}><Icon n="link" size={18} />لينك الباب</button>}
+        </div>
       </div>
       {scan && <video ref={vid} className="db-video" playsInline muted />}
       <input className="input" placeholder="دوّر باسم الضيف" value={q} onChange={(e) => setQ(e.target.value)} style={{ marginTop: 16 }} aria-label="دوّر باسم الضيف" />
       <ul className="db-list">
         {list.map((g) => (
-          <li key={g.id}><span><b>{g.name}</b><small>{g.count > 1 ? `ومعاه ${g.count - 1}` : 'لوحده'}</small></span>
-            <button type="button" className={'btn btn--sm ' + (g.checkedIn ? 'btn--gold' : 'btn--ghost')} aria-pressed={!!g.checkedIn} onClick={() => toggle(g.id)}>{g.checkedIn ? 'وصل' : 'سجّل وصوله'}</button></li>
+          <li key={g.id}><span><b>{g.name}</b><small>{g.count > 1 ? `ومعاه ${arNum(g.count - 1)}` : 'لوحده'}{g.table ? ` · ترابيزة ${arNum(g.table)}` : ''}</small></span>
+            <button type="button" className={'btn btn--sm ' + (g.checkedIn ? 'btn--gold' : 'btn--ghost')} aria-pressed={!!g.checkedIn} onClick={() => toggle(g)}>{g.checkedIn ? 'وصل' : 'سجّل وصوله'}</button></li>
         ))}
         {!list.length && <li className="dim">مفيش ضيوف أكدوا لسه.</li>}
       </ul>
@@ -83,84 +227,166 @@ function Door({ inv, setInv, show }) {
   );
 }
 
-function Guests({ inv, setInv, show }) {
-  const [txt, setTxt] = useState('');
-  const [qr, setQr] = useState(null);
-  const [filter, setFilter] = useState('all');
-  const o = occById(inv.occ);
-  const add = () => { const lines = txt.split(/\n/); setInv(addGuests(inv, lines)); setTxt(''); show('اتضافوا'); };
-  const link = (g) => shareUrl(inv, g.name);
-  const send = async (g) => {
-    const url = await link(g);
-    const msg = `أهلًا يا ${g.name}، دي دعوة ${title(inv)}. افتحها من هنا:\n${url}`;
-    const ph = normPhone(g.phone);
-    window.open(ph ? `https://wa.me/${ph}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
-    if (g.status === 'pending') setInv({ ...inv, guests: inv.guests.map((x) => (x.id === g.id ? { ...x, status: 'sent' } : x)) });
-  };
-  const setStatus = (g, s) => setInv({ ...inv, guests: inv.guests.map((x) => (x.id === g.id ? { ...x, status: s, count: s === 'yes' ? Math.max(1, x.count || 1) : 0 } : x)) });
-  const setCount = (g, c) => setInv({ ...inv, guests: inv.guests.map((x) => (x.id === g.id ? { ...x, count: Math.max(1, c) } : x)) });
-  const remove = (g) => setInv({ ...inv, guests: inv.guests.filter((x) => x.id !== g.id) });
-  const shown = inv.guests.filter((g) => filter === 'all' || (filter === 'waiting' ? ['pending', 'sent', 'opened'].includes(g.status) : g.status === filter));
+function CityMap({ cities }) {
+  const pts = cities.filter((c) => isFinite(c.lat) && isFinite(c.lon));
+  if (!pts.length) return null;
+  const lons = pts.map((p) => p.lon); const lats = pts.map((p) => p.lat);
+  const pad = 3;
+  const x0 = Math.min(...lons) - pad; const x1 = Math.max(...lons) + pad; const y0 = Math.min(...lats) - pad; const y1 = Math.max(...lats) + pad;
+  const W = 600; const H = Math.max(220, Math.min(380, (W * (y1 - y0)) / Math.max(1, x1 - x0)));
+  const X = (lon) => ((lon - x0) / Math.max(1, x1 - x0)) * W; const Y = (lat) => H - ((lat - y0) / Math.max(1, y1 - y0)) * H;
+  const max = Math.max(...pts.map((p) => p.n));
   return (
-    <div>
-      <div className="panel">
-        <label className="field" style={{ color: 'var(--text)', fontSize: 15, fontWeight: 700 }}>ضيف ضيوفك
-          <textarea className="textarea" rows="4" placeholder={'اكتب كل ضيف في سطر، والرقم جنبه لو عايز تبعتله واتساب:\nخالتو منى 01012345678\nعمرو وهبة 01198765432'} value={txt} onChange={(e) => setTxt(e.target.value)} />
-        </label>
-        <div className="chips" style={{ marginTop: 12 }}>
-          <button type="button" className="btn btn--gold btn--sm" disabled={!txt.trim()} onClick={add}><Icon n="plus" size={16} />ضيفهم</button>
-          <span className="dim" style={{ fontSize: 13, alignSelf: 'center' }}>كل ضيف هيبقاله لينك باسمه، وكود دخول للباب.</span>
-        </div>
+    <svg viewBox={`0 0 ${W} ${H}`} className="db-map" role="img" aria-label="أماكن الضيوف">
+      {Array.from({ length: 7 }, (_, i) => <line key={'v' + i} x1={(i * W) / 6} x2={(i * W) / 6} y1="0" y2={H} />)}
+      {Array.from({ length: 5 }, (_, i) => <line key={'h' + i} y1={(i * H) / 4} y2={(i * H) / 4} x1="0" x2={W} />)}
+      {pts.map((p) => <g key={p.name + p.lat}><circle cx={X(p.lon)} cy={Y(p.lat)} r={6 + 18 * Math.sqrt(p.n / max)} /><text x={X(p.lon)} y={Y(p.lat) - 10 - 18 * Math.sqrt(p.n / max)}>{p.name} · {arNum(p.n)}</text></g>)}
+    </svg>
+  );
+}
+
+function SongUpload({ inv, setInv, show }) {
+  const [busy, setBusy] = useState(false);
+  const ref = useRef();
+  const up = async (f) => {
+    if (!f) return;
+    if (f.size > 3.4 * 1024 * 1024) { show('الأغنية أكبر من 3.4 ميجا. قصّها أو اختار نسخة أصغر.'); return; }
+    setBusy(true);
+    try {
+      const b64 = await blobToB64(f);
+      const size = 600000; const n = Math.ceil(b64.length / size);
+      let v = null;
+      for (let i = 0; i < n; i++) { const r = await api('songput', { body: { id: inv.sid, key: inv.key, i, n, mime: f.type || 'audio/mpeg', data: b64.slice(i * size, (i + 1) * size) } }); if (r.v) v = r.v; }
+      const next = { ...inv, music: 'custom', songV: v || Date.now() };
+      await pushContent(next); setInv(next); show('الأغنية اترفعت، وبتشتغل للضيوف دلوقتي.');
+    } catch (e) { show(errText(e)); }
+    setBusy(false);
+  };
+  return (
+    <div className="panel db-song">
+      <h3 style={{ margin: '0 0 6px', fontSize: 18 }}><Icon n="music" size={18} /> الموسيقى</h3>
+      <p className="dim" style={{ margin: '0 0 12px', fontSize: 14 }}>دلوقتي: {inv.music === 'custom' ? 'أغنيتكم الخاصة' : (MUSIC.find((m) => m.id === inv.music) || {}).ar || 'سهرة رومانسية'}</p>
+      <div className="chips">
+        <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => ref.current.click()}><Icon n="plus" size={16} />{busy ? 'بيترفع…' : 'ارفع أغنيتكم'}</button>
+        <a className="btn btn--ghost btn--sm" href={'/create?id=' + inv.id + '&step=2'}>اختار من مكتبتنا</a>
       </div>
-      <div className="chips" style={{ margin: '20px 0 12px' }}>
-        {[['all', 'الكل'], ['yes', 'جايين'], ['maybe', 'يمكن'], ['no', 'مش جايين'], ['waiting', 'لسه مردّوش']].map(([k, l]) => <button key={k} type="button" className="chip" aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>)}
-      </div>
-      <div className="scrollx">
-        <table className="tbl">
-          <thead><tr><th>الضيف</th><th>الحالة</th><th>العدد</th><th>إرسال</th><th><span className="sr">خيارات</span></th></tr></thead>
-          <tbody>
-            {shown.map((g) => (
-              <tr key={g.id}>
-                <td><b>{g.name}</b>{g.group && <small className="dim" style={{ display: 'block' }}>{g.group}</small>}</td>
-                <td><select className="db-st" value={g.status} onChange={(e) => setStatus(g, e.target.value)} style={{ color: ST[g.status][1] }} aria-label={'حالة ' + g.name}>{Object.entries(ST).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select></td>
-                <td className={'db-cnt' + (g.status === 'yes' ? '' : ' db-cnt--none')}>{g.status === 'yes' ? <span className="db-num"><span className="dim db-cnt__l">العدد</span><button type="button" aria-label="أقل" onClick={() => setCount(g, (g.count || 1) - 1)}>−</button>{g.count || 1}<button type="button" aria-label="أكتر" onClick={() => setCount(g, (g.count || 1) + 1)}>+</button></span> : <span className="dim">—</span>}</td>
-                <td><button type="button" className="btn btn--ghost btn--sm" onClick={() => send(g)}><Icon n="send" size={16} />واتساب</button></td>
-                <td><div className="db-acts">
-                  <button type="button" aria-label="انسخ لينك الضيف" title="انسخ اللينك" onClick={async () => { await copyText(await link(g)); show('اتنسخ لينك ' + g.name); }}><Icon n="link" size={18} /></button>
-                  <button type="button" aria-label="كود الدخول" title="كود الدخول" onClick={() => setQr(g)}><Icon n="qr" size={18} /></button>
-                  <button type="button" aria-label="امسح الضيف" title="امسح" onClick={() => remove(g)}><Icon n="trash" size={18} /></button>
-                </div></td>
-              </tr>
-            ))}
-            {!shown.length && <tr><td colSpan="5" className="dim">مفيش ضيوف هنا لسه.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-      {qr && <QrModal inv={inv} g={qr} onClose={() => setQr(null)} />}
+      <input ref={ref} type="file" accept="audio/*" hidden onChange={(e) => { up(e.target.files[0]); e.target.value = ''; }} />
+      <p className="dim" style={{ fontSize: 12, margin: '10px 0 0' }}>ارفعوا بس أغنية من حقكم تستخدموها.</p>
     </div>
   );
 }
 
-function Overview({ inv, show }) {
+function Overview({ inv, setInv, gs, host, live, show }) {
   const now = useNow(60000);
-  const gs = inv.guests || [];
   const yes = gs.filter((g) => g.status === 'yes');
-  const people = yes.reduce((t, g) => t + Math.max(1, g.count || 1), 0);
+  const extra = host ? Object.entries(host.rsvps || {}).filter(([k]) => k.startsWith('x:')).map(([, r]) => r) : [];
+  const people = yes.reduce((t, g) => t + Math.max(1, g.count || 1), 0) + extra.filter((r) => r.s === 'yes').reduce((t, r) => t + (r.c || 1), 0);
   const days = Math.max(0, Math.ceil((new Date(inv.date + 'T' + (inv.time || '20:00')).getTime() - now) / 864e5));
-  const c = (s) => gs.filter((g) => g.status === s).length;
-  const waiting = c('pending') + c('sent') + c('opened');
-  const total = gs.length || 1;
+  const c = (s) => gs.filter((g) => g.status === s).length + extra.filter((r) => r.s === s).length;
+  const waiting = gs.filter((g) => ['pending', 'sent', 'opened'].includes(g.status)).length;
+  const total = gs.length + extra.length || 1;
+  const opens = host ? host.opens || {} : {};
+  const src = SRC.map(([k, l]) => [l, opens['s:' + k] || 0]).filter(([, n]) => n);
+  const srcMax = Math.max(1, ...src.map(([, n]) => n));
+  const cities = Object.entries(opens).filter(([k]) => k.startsWith('c:')).map(([k, n]) => { const [name, cc, lat, lon] = k.slice(2).split('|'); return { name, cc, lat: parseFloat(lat), lon: parseFloat(lon), n }; }).sort((a, b) => b.n - a.n);
+  const feed = [...gs.filter((g) => g.replied).map((g) => ({ n: g.name, s: g.status, c: g.count, note: g.note, at: g.replied })), ...extra.map((r) => ({ n: r.n, s: r.s, c: r.c, note: r.note, at: r.at }))].sort((a, b) => b.at - a.at).slice(0, 8);
+  const [print, setPrint] = useState(false);
   return (
     <div className="db-ov">
       <div className="db-stats">
-        <Stat n={people} l="هيحضروا" c="var(--gold)" /><Stat n={c('maybe')} l="يمكن" c="#FF9AC4" /><Stat n={c('no')} l="مش جايين" c="#B4AECD" /><Stat n={waiting} l="لسه مردّوش" c="#7FB2FF" /><Stat n={days} l="يوم فاضل" />
+        <Stat n={people} l="هيحضروا" c="var(--gold)" /><Stat n={c('maybe')} l="يمكن" c="#FF9AC4" /><Stat n={c('no')} l="مش جايين" c="#B4AECD" /><Stat n={waiting} l="لسه مردّوش" c="#7FB2FF" /><Stat n={opens.all || 0} l="فتحة للدعوة" c="#B79CFF" /><Stat n={days} l="يوم فاضل" />
       </div>
       <div className="db-seg" aria-hidden="true">
         <span style={{ flex: c('yes') / total, background: 'var(--gold)' }} /><span style={{ flex: c('maybe') / total, background: '#FF9AC4' }} /><span style={{ flex: c('no') / total, background: '#6C6690' }} /><span style={{ flex: waiting / total, background: 'rgba(255,244,230,.15)' }} />
       </div>
+
+      {live && (
+        <div className="panel" style={{ marginTop: 20 }}>
+          <h3 style={{ margin: '0 0 4px', fontSize: 18 }}>شارك الدعوة العامة</h3>
+          <p className="dim" style={{ margin: '0 0 12px', fontSize: 14 }}>كل لينك بيقولك الفتحة جت منين. للضيوف بالاسم استخدم «الضيوف».</p>
+          <div className="chips">{SRC.map(([k, l]) => <button key={k} type="button" className="chip" onClick={async () => { await copyText(inviteUrl(inv, null, k)); show(`اتنسخ لينك ${l}`); }}><Icon n="copy" size={14} />{l}</button>)}</div>
+          <div className="chips" style={{ marginTop: 12 }}>
+            <a className="btn btn--ghost btn--sm" href={wallUrl(inv)} target="_blank" rel="noopener"><Icon n="photo" size={16} />شاشة الصور للقاعة</a>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={() => setPrint(true)}><Icon n="qr" size={16} />كارت QR للترابيزات</button>
+          </div>
+        </div>
+      )}
+
+      {(src.length > 0 || cities.length > 0) && (
+        <div className="db-two">
+          {src.length > 0 && <div className="panel"><h3 style={{ margin: '0 0 12px', fontSize: 18 }}>الفتحات جت منين</h3><ul className="db-bars">{src.map(([l, n]) => <li key={l}><span>{l}</span><i style={{ width: (n / srcMax) * 100 + '%' }} /><b>{arNum(n)}</b></li>)}</ul></div>}
+          {cities.length > 0 && <div className="panel"><h3 style={{ margin: '0 0 12px', fontSize: 18 }}>ضيوفك فاتحين منين</h3><CityMap cities={cities.slice(0, 12)} /><ul className="db-bars">{cities.slice(0, 6).map((x) => <li key={x.name + x.cc}><span>{x.name}</span><i style={{ width: (x.n / cities[0].n) * 100 + '%' }} /><b>{arNum(x.n)}</b></li>)}</ul></div>}
+        </div>
+      )}
+
       <div className="panel" style={{ marginTop: 20 }}>
         <h3 style={{ margin: '0 0 10px', fontSize: 18 }}>آخر الردود</h3>
-        <ul className="db-list">{yes.concat(gs.filter((g) => ['maybe', 'no'].includes(g.status))).slice(0, 6).map((g) => <li key={g.id}><span><b>{g.name}</b><small>{ST[g.status][0]}{g.status === 'yes' && g.count > 1 ? ` ومعاه ${g.count - 1}` : ''}</small></span><span className="db-dot" style={{ background: ST[g.status][1] }} /></li>)}{!gs.length && <li className="dim">ضيف ضيوفك وابعتلهم، والردود هتظهر هنا.</li>}</ul>
+        <ul className="db-list">{feed.map((r, i) => <li key={i}><span><b>{r.n}</b><small>{ST[r.s][0]}{r.s === 'yes' && r.c > 1 ? ` · ${arNum(r.c)} أفراد` : ''}{r.note ? ` · «${r.note}»` : ''}</small></span><span className="db-dot" style={{ background: ST[r.s][1] }} /></li>)}{!feed.length && <li className="dim">{live ? 'ابعت لضيوفك، والردود هتظهر هنا لحظة بلحظة.' : 'الردود هتظهر هنا بعد التفعيل.'}</li>}</ul>
+      </div>
+      {live && !inv.demo && <SongUpload inv={inv} setInv={setInv} show={show} />}
+      {print && (
+        <Modal label="كارت QR للترابيزات" onClose={() => setPrint(false)} wide>
+          <div className="db-print">
+            <p className="ig-kicker" style={{ margin: 0 }}>{title(inv)}</p>
+            <h3 style={{ margin: '6px 0 14px', fontSize: 26 }}>صوّر وارفع صورك</h3>
+            <QrBox text={inviteUrl(inv, null, 'qr') + '#album'} size={240} />
+            <p className="dim" style={{ fontSize: 14 }}>امسح الكود بكاميرا موبايلك وشاركنا صورك ورسالة صوتية.</p>
+          </div>
+          <button type="button" className="btn btn--gold btn--sm" onClick={() => window.print()}><Icon n="card" size={16} />اطبع</button>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function Replies({ gs, host }) {
+  const list = host ? Object.entries(host.rsvps || {}).map(([k, r]) => ({ ...r, name: r.n || (gs.find((g) => g.id === k) || {}).name || '' })).sort((a, b) => b.at - a.at) : gs.filter((g) => ['yes', 'no', 'maybe'].includes(g.status)).map((g) => ({ name: g.name, s: g.status, c: g.count, note: '', at: 0 }));
+  return (
+    <div className="panel">
+      <ul className="db-list">{list.map((r, i) => <li key={i}><span><b>{r.name}</b><small>{ST[r.s][0]}{r.s === 'yes' && r.c > 1 ? ` · ${arNum(r.c)} أفراد` : ''}{r.at ? ' · ' + new Date(r.at).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' }) : ''}</small>{r.note && <small style={{ color: 'var(--gold)' }}>«{r.note}»</small>}</span><span className="db-dot" style={{ background: ST[r.s][1] }} /></li>)}{!list.length && <li className="dim">لسه مفيش ردود.</li>}</ul>
+    </div>
+  );
+}
+
+function AlbumTab({ inv, live, show }) {
+  const [items, setItems] = useState([]);
+  const load = async () => { if (!live) return; try { const r = await api('album', { q: { id: inv.sid } }); setItems(r.items || []); } catch (e) { /* ignore */ } };
+  useEffect(() => { load(); const iv = setInterval(load, 20000); return () => clearInterval(iv); }, [inv.sid]);
+  const del = async (x) => { if (!confirm('تمسح ده من الألبوم؟')) return; try { await api('mdel', { body: { id: inv.sid, key: inv.key, mid: x.mid } }); setItems(items.filter((y) => y.mid !== x.mid)); } catch (e) { show(errText(e)); } };
+  if (!live) return <div className="db-note"><Icon n="photo" size={18} />الألبوم بيشتغل بعد تفعيل الدعوة: الضيوف بيرفعوا صور ورسايل صوتية وتهاني، وكلها بتظهر هنا.</div>;
+  const photos = items.filter((x) => x.k === 'p'); const voices = items.filter((x) => x.k === 'v'); const wishes = items.filter((x) => x.k === 'w');
+  return (
+    <div>
+      <div className="chips" style={{ marginBottom: 14 }}><a className="btn btn--gold btn--sm" href={wallUrl(inv)} target="_blank" rel="noopener"><Icon n="photo" size={16} />افتح شاشة الصور للقاعة</a></div>
+      <h3 style={{ fontSize: 18 }}>الصور ({arNum(photos.length)})</h3>
+      <div className="db-album">{photos.map((p) => <figure key={p.mid}><a href={`/api/t?a=m&mid=${p.mid}`} target="_blank" rel="noopener"><img src={`/api/t?a=m&mid=${p.mid}`} alt={p.by} loading="lazy" /></a><figcaption>{p.by}<button type="button" aria-label="امسح" onClick={() => del(p)}><Icon n="trash" size={14} /></button></figcaption></figure>)}{!photos.length && <p className="dim">لسه محدش رفع صور.</p>}</div>
+      <h3 style={{ fontSize: 18 }}>الرسايل الصوتية ({arNum(voices.length)})</h3>
+      <ul className="db-list">{voices.map((v) => <li key={v.mid}><span><b>{v.by}</b><audio controls preload="none" src={`/api/t?a=m&mid=${v.mid}`} /></span><button type="button" className="btn btn--ghost btn--sm" aria-label="امسح" onClick={() => del(v)}><Icon n="trash" size={14} /></button></li>)}{!voices.length && <li className="dim">لسه مفيش رسايل صوتية.</li>}</ul>
+      <h3 style={{ fontSize: 18 }}>التهاني ({arNum(wishes.length)})</h3>
+      <ul className="db-list">{wishes.map((w) => <li key={w.mid}><span><b>{w.by}</b><small>{w.text}</small></span><button type="button" className="btn btn--ghost btn--sm" aria-label="اخفي" onClick={() => del(w)}><Icon n="trash" size={14} /></button></li>)}{!wishes.length && <li className="dim">لسه مفيش تهاني.</li>}</ul>
+    </div>
+  );
+}
+
+function Report({ inv, gs, host }) {
+  const yes = gs.filter((g) => g.status === 'yes');
+  const came = gs.filter((g) => g.checkedIn);
+  const noShow = yes.filter((g) => !g.checkedIn);
+  const n = (arr) => arr.reduce((t, g) => t + Math.max(1, g.count || 1), 0);
+  const opens = host ? host.opens || {} : {};
+  const opened = gs.filter((g) => g.opens || ['opened', 'yes', 'no', 'maybe'].includes(g.status)).length;
+  const after = new Date(inv.date + 'T23:59') < new Date();
+  return (
+    <div className="db-report">
+      <div className="db-note"><Icon n="card" size={18} />{after ? 'الفرح خلص، وده التقرير الكامل.' : 'التقرير بيتحدّث لوحده لحد يوم الفرح وبعده.'} <button type="button" className="btn btn--ghost btn--sm" onClick={() => window.print()} style={{ marginInlineStart: 'auto' }}>اطبع أو احفظ PDF</button></div>
+      <h2 style={{ margin: '10px 0 4px' }}>تقرير {title(inv)}</h2>
+      <p className="dim" style={{ marginTop: 0 }}>{fmtDate(inv.date)} · {fmtTime(inv.time)}{inv.venue ? ' · ' + inv.venue : ''}</p>
+      <div className="db-stats">
+        <Stat n={gs.length} l="معزوم" /><Stat n={opened} l="فتحوا الدعوة" c="#B79CFF" /><Stat n={n(yes)} l="أكدوا (أفراد)" c="var(--gold)" /><Stat n={n(came)} l="حضروا فعلًا" c="#5BE3A0" /><Stat n={(yes.length ? Math.round((came.length / yes.length) * 100) : 0) + '%'} l="نسبة الحضور من المؤكدين" /><Stat n={opens.all || 0} l="مرات فتح الدعوة" />
+      </div>
+      <div className="db-two">
+        <div className="panel"><h3 style={{ marginTop: 0, fontSize: 18 }}>حضروا ({arNum(came.length)})</h3><ul className="db-list">{came.map((g) => <li key={g.id}><span><b>{g.name}</b><small>{g.count > 1 ? arNum(g.count) + ' أفراد' : 'فرد'}{g.table ? ' · ترابيزة ' + arNum(g.table) : ''}</small></span></li>)}{!came.length && <li className="dim">لسه محدش اتسجّل وصوله.</li>}</ul></div>
+        <div className="panel"><h3 style={{ marginTop: 0, fontSize: 18 }}>أكدوا ومجوش ({arNum(noShow.length)})</h3><ul className="db-list">{noShow.map((g) => <li key={g.id}><span><b>{g.name}</b><small>{g.phone || ''}</small></span></li>)}{!noShow.length && <li className="dim">ولا حد.</li>}</ul></div>
       </div>
     </div>
   );
@@ -170,18 +396,46 @@ function App() {
   const [list, setList] = useState([]);
   const [sel, setSel] = useState(null);
   const [tab, setTab] = useState('ov');
+  const [host, setHost] = useState(null);
   const [toast, show] = useToast();
+  const pushT = useRef();
   useEffect(() => {
     const l = listInvites();
     const all = l.length ? l : [demoInvite()];
     setList(all);
     const q = new URLSearchParams(location.search).get('id');
-    setSel((all.find((x) => x.id === q) || all[0]).id);
+    setSel((all.find((x) => x.id === q || x.sid === q) || all[0]).id);
   }, []);
   const inv = list.find((x) => x.id === sel);
-  const setInv = (next) => { setList(list.map((x) => (x.id === next.id ? next : x))); if (!next.demo) saveInvite(next); };
+  const invRef = useRef(inv);
+  invRef.current = inv;
+  const refresh = async () => {
+    const cur = invRef.current;
+    if (!cur || !cur.sid || !cur.key) return;
+    try {
+      const h = await pullHost(cur);
+      setHost(h);
+      setList((l) => l.map((x) => {
+        if (x.id !== cur.id) return x;
+        let next = x;
+        if (h.status !== x.status || (h.note || '') !== (x.note || '')) next = { ...next, status: h.status, note: h.note };
+        if ((!x.guests || !x.guests.length) && h.guests && h.guests.length) next = { ...next, guests: h.guests };
+        if (next !== x) saveInvite(next);
+        return next;
+      }));
+    } catch (e) { /* offline: keep what we have */ }
+  };
+  useEffect(() => { setHost(null); refresh(); const iv = setInterval(() => { if (!document.hidden) refresh(); }, 20000); return () => clearInterval(iv); }, [sel, inv && inv.sid]);
+  const setInv = (next) => {
+    setList((l) => l.map((x) => (x.id === next.id ? next : x)));
+    if (next.demo) return;
+    saveInvite(next);
+    if (next.sid && next.key) { clearTimeout(pushT.current); pushT.current = setTimeout(() => pushGuests(next).catch(() => show('مقدرناش نحفظ على السيرفر. هنحاول تاني.')), 1200); }
+  };
   if (!inv) return <Page><div className="wrap section"><p className="dim">بنحمّل…</p></div></Page>;
-  const copyMain = async () => { await copyText(await shareUrl(inv)); show('اتنسخ لينك الدعوة'); };
+  const live = inv.status === 'live' && !!inv.sid;
+  const gs = derive(inv, inv.demo ? null : host);
+  const status = inv.demo ? 'مثال تجريبي' : { draft: 'مسودة', pending: 'بنراجع التحويل', live: 'شغالة', rejected: 'محتاجة مراجعة' }[inv.status] || 'مسودة';
   return (
     <Page>
       <div className="wrap db">
@@ -190,29 +444,37 @@ function App() {
           <ul className="db-invs">
             {list.map((x) => (
               <li key={x.id}><button type="button" aria-current={x.id === sel} onClick={() => setSel(x.id)}>
-                <span className="db-thumb"><Invitation design={x.design} occ={x.occ} n1={x.n1} n2={x.n2} date="" time="" small /></span>
-                <span><b>{title(x)}</b><small>{x.demo ? 'مثال تجريبي' : x.status === 'published' ? 'منشورة' : 'مسودة'} · {fmtDate(x.date)}</small></span>
+                <span className="db-thumb"><Invitation design={x.design} occ={x.occ} n1={x.n1} n2={x.n2} date="" time="" small still /></span>
+                <span><b>{title(x)}</b><small>{x.demo ? 'مثال تجريبي' : { draft: 'مسودة', pending: 'بنراجع التحويل', live: 'شغالة', rejected: 'محتاجة مراجعة' }[x.status] || 'مسودة'} · {fmtDate(x.date)}</small></span>
               </button></li>
             ))}
           </ul>
+          <p className="dim" style={{ fontSize: 12, marginTop: 14 }}>دعواتك محفوظة على الجهاز ده. عشان تفتحها من جهاز تاني استخدم «لينك الإدارة».</p>
         </aside>
         <section className="db-main">
           {inv.demo && <div className="db-demo"><Icon n="spark" size={18} />دي دعوة تجريبية عشان تشوف لوحة التحكم. <a href="/create">اعمل دعوتك الحقيقية</a></div>}
+          {!inv.demo && inv.status === 'draft' && <div className="db-note"><Icon n="edit" size={18} />الدعوة لسه مسودة. <a href={'/create?id=' + inv.id + '&step=4'}>كمّل وادفع عشان تتفعّل</a></div>}
+          {!inv.demo && inv.status === 'pending' && <div className="db-note"><Icon n="clock" size={18} />استلمنا تحويلك وبنراجعه. أول ما نتأكد الدعوة هتشتغل، والصفحة دي هتتحدّث لوحدها.</div>}
+          {!inv.demo && inv.status === 'rejected' && <div className="db-note db-note--bad"><Icon n="bell" size={18} />{inv.note || 'التحويل محتاج مراجعة.'} <a href={'/create?id=' + inv.id + '&step=4'}>ابعت صورة تانية</a></div>}
           <div className="db-head">
-            <div><h2 style={{ margin: 0, fontSize: 28 }}>{title(inv)}</h2><p className="dim" style={{ margin: '4px 0 0' }}>{fmtDate(inv.date)}{inv.venue ? ' · ' + inv.venue : ''}</p></div>
+            <div><h2 style={{ margin: 0, fontSize: 28 }}>{title(inv)}</h2><p className="dim" style={{ margin: '4px 0 0' }}><span className={'db-status db-status--' + (inv.demo ? 'live' : inv.status)}>{status}</span> {fmtDate(inv.date)}{inv.venue ? ' · ' + inv.venue : ''}</p></div>
             <div className="chips">
-              <button type="button" className="btn btn--ghost btn--sm" onClick={copyMain}><Icon n="link" size={16} />لينك الدعوة</button>
-              <a className="btn btn--ghost btn--sm" href={'/i?id=' + inv.id} target="_blank" rel="noopener" onClick={async (e) => { e.preventDefault(); window.open(await shareUrl(inv), '_blank'); }}><Icon n="eye" size={16} />افتحها</a>
+              {live && <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { await copyText(inviteUrl(inv)); show('اتنسخ لينك الدعوة'); }}><Icon n="link" size={16} />لينك الدعوة</button>}
+              <a className="btn btn--ghost btn--sm" href={live ? inviteUrl(inv, null, 'link') + '&p=1' : '/i?demo=' + inv.design + '&occ=' + inv.occ} target="_blank" rel="noopener"><Icon n="eye" size={16} />افتحها</a>
               {!inv.demo && <a className="btn btn--ghost btn--sm" href={'/create?id=' + inv.id}><Icon n="edit" size={16} />عدّل</a>}
-              {!inv.demo && <button type="button" className="btn btn--ghost btn--sm" onClick={() => { if (confirm('تمسح الدعوة دي؟')) { deleteInvite(inv.id); location.href = '/dashboard'; } }}><Icon n="trash" size={16} /></button>}
+              {live && <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { await copyText(`${location.origin}/dashboard#k=${inv.sid}.${inv.key}`); show('اتنسخ لينك الإدارة. افتحه على أي جهاز تاني.'); }}><Icon n="lock" size={16} />لينك الإدارة</button>}
+              {!inv.demo && <button type="button" className="btn btn--ghost btn--sm" aria-label="امسح الدعوة من الجهاز" onClick={() => { if (confirm('تمسح الدعوة دي من الجهاز ده؟')) { deleteInvite(inv.id); location.href = '/dashboard'; } }}><Icon n="trash" size={16} /></button>}
             </div>
           </div>
           <div className="chips db-tabs" role="tablist">
-            {[['ov', 'نظرة عامة'], ['gs', `الضيوف (${inv.guests.length})`], ['door', 'وضع الباب']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className="chip" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
+            {[['ov', 'نظرة عامة'], ['gs', `الضيوف (${arNum(inv.guests.length)})`], ['rp', 'الردود'], ['al', 'الألبوم'], ['door', 'وضع الباب'], ['rep', 'التقرير']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className="chip" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
           </div>
-          {tab === 'ov' && <Overview inv={inv} show={show} />}
-          {tab === 'gs' && <Guests inv={inv} setInv={setInv} show={show} />}
-          {tab === 'door' && <Door inv={inv} setInv={setInv} show={show} />}
+          {tab === 'ov' && <Overview inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live} show={show} />}
+          {tab === 'gs' && <Guests inv={inv} setInv={setInv} gs={gs} live={live || inv.demo} show={show} />}
+          {tab === 'rp' && <Replies gs={gs} host={inv.demo ? null : host} />}
+          {tab === 'al' && <AlbumTab inv={inv} live={live} show={show} />}
+          {tab === 'door' && <Door inv={inv} gs={gs} host={host} refresh={refresh} live={live} show={show} />}
+          {tab === 'rep' && <Report inv={inv} gs={gs} host={host} />}
         </section>
       </div>
       {toast}
@@ -220,4 +482,19 @@ function App() {
   );
 }
 
-createRoot(document.getElementById('app')).render(<App />);
+// "management link" from another device: /dashboard#k=<sid>.<key>
+(async function importLink() {
+  const m = location.hash.match(/^#k=([a-z0-9]+)\.([A-Za-z0-9]+)/);
+  if (!m) return;
+  try {
+    const h = await api('host', { q: { id: m[1], key: m[2] } });
+    const exists = listInvites().find((x) => x.sid === m[1]);
+    const local = { ...(exists || { id: newId(), createdAt: Date.now(), addons: [] }), ...h.data, sid: m[1], key: m[2], status: h.status, note: h.note, guests: h.guests || (exists && exists.guests) || [] };
+    saveInvite(local);
+    history.replaceState(null, '', '/dashboard?id=' + local.id);
+  } catch (e) { /* bad link */ }
+  render();
+})();
+
+function render() { createRoot(document.getElementById('app')).render(<App />); }
+if (!/^#k=/.test(location.hash)) render();

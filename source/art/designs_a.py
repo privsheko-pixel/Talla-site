@@ -27,7 +27,7 @@ def turb(h, w, cells, octaves, seed):
     return total / norm
 
 
-def marble(seed, dark=False):
+def marble(seed, dark=False, rose=False):
     x, y = grid(H, W)
     wx = (fbm(H, W, 1.6, 4, seed + 1) - 0.5) * 160
     wy = (fbm(H, W, 1.6, 4, seed + 2) - 0.5) * 160
@@ -43,11 +43,18 @@ def marble(seed, dark=False):
     goldv = vein(ph3, 0.010) * smooth(0.55, 0.8, fbm(H, W, 1.7, 4, seed + 9))
     cloud = blur(fbm(H, W, 2.5, 6, seed + 10), 3)
     if not dark:
-        img = ramp(0.5 + 0.5 * cloud, [(0, hexc('D6D3CE')), (0.5, hexc('EBE9E5')), (1, hexc('FAF9F6'))])
-        img = comp(img, np.array(hexc('C3C4C7'), F) / 255, np.clip(halo * 0.55, 0, 1))
-        img = comp(img, np.array(hexc('8C8F96'), F) / 255, np.clip(blur(core, 0.8) * 0.8, 0, 1))
-        img = comp(img, np.array(hexc('A7AAB0'), F) / 255, np.clip(blur(core2, 0.6) * 0.55, 0, 1))
-        img = comp(img, np.array(hexc('C9A35B'), F) / 255, np.clip(blur(goldv, 0.6) * 0.8, 0, 1))
+        if rose:
+            img = ramp(0.5 + 0.5 * cloud, [(0, hexc('E3CCC4')), (0.5, hexc('F1E3DE')), (1, hexc('FBF4F1'))])
+            img = comp(img, np.array(hexc('D7B9AF'), F) / 255, np.clip(halo * 0.5, 0, 1))
+            img = comp(img, np.array(hexc('A57E74'), F) / 255, np.clip(blur(core, 0.8) * 0.7, 0, 1))
+            img = comp(img, np.array(hexc('BFA19A'), F) / 255, np.clip(blur(core2, 0.6) * 0.5, 0, 1))
+            img = comp(img, np.array(hexc('C98C76'), F) / 255, np.clip(blur(goldv, 0.6) * 0.9, 0, 1))
+        else:
+            img = ramp(0.5 + 0.5 * cloud, [(0, hexc('D6D3CE')), (0.5, hexc('EBE9E5')), (1, hexc('FAF9F6'))])
+            img = comp(img, np.array(hexc('C3C4C7'), F) / 255, np.clip(halo * 0.55, 0, 1))
+            img = comp(img, np.array(hexc('8C8F96'), F) / 255, np.clip(blur(core, 0.8) * 0.8, 0, 1))
+            img = comp(img, np.array(hexc('A7AAB0'), F) / 255, np.clip(blur(core2, 0.6) * 0.55, 0, 1))
+            img = comp(img, np.array(hexc('C9A35B'), F) / 255, np.clip(blur(goldv, 0.6) * 0.8, 0, 1))
     else:
         img = ramp(0.5 + 0.5 * cloud, [(0, hexc('060607')), (0.6, hexc('101113')), (1, hexc('1E1F23'))])
         img = comp(img, np.array(hexc('34353B'), F) / 255, np.clip(halo * 0.6, 0, 1))
@@ -215,8 +222,8 @@ def catenary_pts(p0, p1, sag, step):
     return out
 
 
-def d_velvet():
-    img = velvet(12, '5E0B22', 'E37A97')
+def d_velvet(base='5E0B22', sheen='E37A97', seed=12):
+    img = velvet(seed, base, sheen)
     x0, y0, x1, y1 = 150, 300, 750, 1330
     outer = arch_mask(x0 - 40, y0 - 40, x1 + 40, y1 + 40)
     inner = arch_mask(x0, y0, x1, y1)
@@ -271,6 +278,20 @@ def d_velvet():
     right = [(2 * cx - px, py) for (px, py) in catenary_pts((cx - 60, y0 - 8), (x0 - 50, y0 + 330), 70, 25)]
     img = pearls_on(img, left + right, 11.5, 3)
     return vignette(img, 0.3)
+
+
+def d_velvet_emerald():
+    return d_velvet('0A4632', '58C9A0', 21)
+
+
+def d_velvet_navy():
+    return d_velvet('0C1747', '7088E6', 33)
+
+
+def d_marble_rose():
+    img = marble(53, rose=True)
+    img = add_gold(img, classic_frame_mask())
+    return vignette(img, 0.16)
 
 
 def d_cairo_night():

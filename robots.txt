@@ -2,4 +2,9 @@ User-agent: *
 Allow: /
 Disallow: /i
 Disallow: /dashboard
+Disallow: /admin
+Disallow: /door
+Disallow: /w/
+Disallow: /q/
+Disallow: /api/
 Sitemap: https://talla-ochre.vercel.app/sitemap.xml

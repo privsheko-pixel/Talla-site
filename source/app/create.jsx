@@ -1,37 +1,36 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Invitation, Opener, PhoneScreen, Icon, Mark, HelpButton, HELP_URL, useToast, copyText, wa, ADDONS, PRICES, money, useCur, CurrencyPicker } from './components.jsx';
-import { OCCASIONS, DESIGNS, OPENERS, designsFor, occById, designById } from './designs.js';
-import { blankInvite, getInvite, saveInvite, shareUrl } from './store.js';
+import { Invitation, PhoneScreen, Icon, Mark, HelpButton, HELP_URL, useToast, copyText, ADDONS, INCLUDED, PRICES, money, useCur, CurrencyPicker } from './components.jsx';
+import { OCCASIONS, DESIGNS, OPENERS, MUSIC, FAQ_IDEAS, designsFor, occById, designById, musicFor, musicUrl } from './designs.js';
+import { blankInvite, getInvite, saveInvite, submitInvite, pushContent, setPreview, newId } from './store.js';
+import { getConfig, initPixels, track, shrinkImage, errText } from './api.js';
 
-const PAYMENTS_LIVE = false; // flip when a payment provider is connected
-const STEPS = ['المناسبة', 'الأسامي', 'التصميم', 'التفاصيل', 'المعاينة والنشر'];
+const STEPS = ['المناسبة', 'الأسامي', 'التصميم', 'التفاصيل', 'الدفع والنشر'];
 const OCC_ICON = { wedding: 'heart', engage: 'spark', katb: 'edit', henna: 'spark', sebou: 'gift', bday: 'gift', grad: 'user', gather: 'users' };
-const PAY = [['instapay', 'إنستاباي'], ['wallet', 'محفظة موبايل'], ['fawry', 'فوري'], ['card', 'كارت'], ['apple', 'Apple Pay']];
+const FONTS = [['', 'رقعة'], ['naskh', 'نسخ'], ['modern', 'حديث']];
 
 function initial() {
   const q = new URLSearchParams(location.search);
   const id = q.get('id');
   const ex = id && getInvite(id);
-  if (ex) return [ex, 4];
+  if (ex) return [ex, q.get('step') ? Number(q.get('step')) : ex.status === 'live' ? 3 : 4];
   const b = blankInvite(q.get('occ') || 'wedding');
   if (q.get('design')) { b.design = q.get('design'); b.opener = designById(b.design).opener; }
   if (q.get('n1')) b.n1 = q.get('n1');
   if (q.get('n2')) b.n2 = q.get('n2');
-  return [b, q.get('design') ? 1 : 0];
+  return [b, q.get('design') || q.get('occ') ? 1 : 0];
 }
 
-function Preview({ inv, big }) {
-  const [k, setK] = useState(0);
+const card = (inv, extra = {}) => ({ design: designById(inv.design), occ: inv.occ, n1: inv.n1, n2: inv.n2, date: inv.date, time: inv.time, venue: inv.venue, lang: inv.lang === 'en' ? 'en' : 'ar', font: inv.font, still: inv.still, hideBride: inv.hideBride, ...extra });
+
+function Preview({ inv, big, onFull }) {
   const d = designById(inv.design);
   return (
     <div className="cr-prev">
       <div className={'phone' + (big ? ' phone--big' : '')}>
-        <PhoneScreen design={d} overlay={k > 0 ? <Opener key={k} kind={inv.opener} seal={d.seal} title="افتح دعوتك" /> : null}>
-          <Invitation design={d} occ={inv.occ} n1={inv.n1} n2={inv.n2} date={inv.date} time={inv.time} venue={inv.venue} lang={inv.lang === 'en' ? 'en' : 'ar'} />
-        </PhoneScreen>
+        <PhoneScreen design={d}><Invitation {...card(inv)} /></PhoneScreen>
       </div>
-      <button type="button" className="btn btn--ghost btn--sm" onClick={() => setK(k + 1)}><Icon n="play" size={16} />جرّب الفتح زي الضيف</button>
+      <button type="button" className="btn btn--ghost btn--sm" onClick={onFull}><Icon n="play" size={16} />افتحها كاملة زي الضيف</button>
     </div>
   );
 }
@@ -39,28 +38,134 @@ function Preview({ inv, big }) {
 function MiniPreview({ inv, onOpen }) {
   const d = designById(inv.design);
   return (
-    <button type="button" className="cr-mini" onClick={onOpen} aria-label="شوف المعاينة بالشاشة الكاملة">
-      <span className="cr-mini__inv"><Invitation design={d} occ={inv.occ} n1={inv.n1} n2={inv.n2} date={inv.date} time={inv.time} venue={inv.venue} lang={inv.lang === 'en' ? 'en' : 'ar'} /></span>
+    <button type="button" className="cr-mini" onClick={onOpen} aria-label="افتح المعاينة كاملة">
+      <span className="cr-mini__inv"><Invitation {...card(inv)} /></span>
       <span className="cr-mini__txt">
         <b>{d.ar}</b>
         <small>المعاينة بتتغيّر وانتو بتكتبوا.</small>
-        <em><Icon n="eye" size={16} />شوفها كبيرة وجرّب الفتح</em>
+        <em><Icon n="eye" size={16} />افتحها كاملة زي الضيف</em>
       </span>
     </button>
   );
 }
 
-function Rows({ items, setItems, a, b, pa, pb, typeA = 'text', add }) {
+function Rows({ items, setItems, a, b, pa, pb, typeA = 'text', add, wideA }) {
   return (
     <div className="cr-rows">
       {items.map((it, i) => (
         <div key={i} className="cr-row">
-          <input className="input" type={typeA} value={it[a]} placeholder={pa} aria-label={pa} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, [a]: e.target.value } : x)))} style={{ maxWidth: typeA === 'time' ? 150 : 120 }} />
-          <input className="input" value={it[b]} placeholder={pb} aria-label={pb} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, [b]: e.target.value } : x)))} />
+          <input className="input" type={typeA} value={it[a] || ''} placeholder={pa} aria-label={pa} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, [a]: e.target.value } : x)))} style={wideA ? { flex: 1 } : { maxWidth: typeA === 'time' ? 150 : 120 }} />
+          <input className="input" value={it[b] || ''} placeholder={pb} aria-label={pb} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, [b]: e.target.value } : x)))} />
           <button type="button" className="cr-x" aria-label="امسح" onClick={() => setItems(items.filter((_, j) => j !== i))}><Icon n="trash" size={18} /></button>
         </div>
       ))}
-      <button type="button" className="btn btn--ghost btn--sm" onClick={() => setItems([...items, add])}><Icon n="plus" size={16} />ضيف سطر</button>
+      <button type="button" className="btn btn--ghost btn--sm" onClick={() => setItems([...items, typeof add === 'function' ? add() : add])}><Icon n="plus" size={16} />ضيف سطر</button>
+    </div>
+  );
+}
+
+function MusicPicker({ value, onChange }) {
+  const [playing, setPlaying] = useState('');
+  const a = useRef();
+  useEffect(() => () => a.current && a.current.pause(), []);
+  const toggle = (id) => {
+    if (!a.current) a.current = new Audio();
+    if (playing === id) { a.current.pause(); setPlaying(''); return; }
+    a.current.src = musicUrl(id); a.current.currentTime = 0; a.current.volume = 0.7;
+    a.current.play().then(() => setPlaying(id)).catch(() => setPlaying(''));
+    a.current.onended = () => setPlaying('');
+  };
+  return (
+    <div className="cr-music" role="radiogroup" aria-label="الموسيقى">
+      {MUSIC.map((m) => (
+        <div key={m.id} className={'cr-track' + (value === m.id ? ' on' : '')}>
+          <button type="button" role="radio" aria-checked={value === m.id} className="cr-track__pick" onClick={() => onChange(m.id)}>
+            <b>{m.ar}</b>{m.note && <small>{m.note}</small>}
+          </button>
+          {m.id !== 'none' && <button type="button" className="cr-track__play" aria-label={(playing === m.id ? 'وقّف ' : 'اسمع ') + m.ar} onClick={() => toggle(m.id)}><Icon n={playing === m.id ? 'pause' : 'play'} size={16} /></button>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function FullPreview({ inv, onClose }) {
+  const [k] = useState(() => { setPreview(inv); return Date.now(); });
+  useEffect(() => { const esc = (e) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', esc); document.body.style.overflow = 'hidden'; return () => { window.removeEventListener('keydown', esc); document.body.style.overflow = ''; }; }, []);
+  return (
+    <div className="cr-fullpv" role="dialog" aria-modal="true" aria-label="المعاينة الكاملة">
+      <div className="cr-fullpv__frame"><iframe key={k} src={`/i?preview=1&k=${k}`} title="معاينة الدعوة" allow="autoplay" /></div>
+      <button type="button" className="cr-close cr-close--pv" aria-label="اقفل المعاينة" onClick={onClose}><Icon n="close" size={22} /></button>
+    </div>
+  );
+}
+
+function Payment({ inv, upd, total, egp, cur, m, onSubmitted, show }) {
+  const [cfg, setCfg] = useState(null);
+  const [method, setMethod] = useState('instapay');
+  const [payer, setPayer] = useState(inv.pay ? inv.pay.payer : '');
+  const [phone, setPhone] = useState(inv.pay ? inv.pay.phone : '');
+  const [proof, setProof] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const fileRef = useRef();
+  useEffect(() => { getConfig().then(setCfg); }, []);
+  const number = cfg ? (method === 'vf' ? cfg.pay.vf : cfg.pay.instapay) : '';
+  const intl = cfg && cfg.pay.intl;
+  useEffect(() => { if (cfg && cur !== 'EGP' && cfg.pay.intl) setMethod('intl'); }, [cfg]);
+  const pick = async (f) => {
+    if (!f) return;
+    setErr('');
+    try { const s = await shrinkImage(f, 1600, 0.82, 900000); setProof(s.url); track('payinfo', { value: egp, currency: 'EGP' }); } catch (e) { setErr('الصورة دي مش راضية تفتح. جرّب سكرين شوت تاني.'); }
+  };
+  const submit = async () => {
+    if (!(inv.n1 || '').trim()) { setErr('اكتبوا الاسم على الدعوة الأول.'); return; }
+    if (!payer.trim() || !phone.trim()) { setErr('اكتب اسم صاحب التحويل والرقم اللي حوّلت منه.'); return; }
+    if (!proof) { setErr('ارفع صورة التحويل.'); return; }
+    setBusy(true); setErr('');
+    try {
+      const isIntl = method === 'intl';
+      const next = await submitInvite(inv, { method, payer: payer.trim(), phone: phone.trim(), amount: isIntl ? total : egp, cur: isIntl ? cur : 'EGP', addons: inv.addons || [] }, proof);
+      track('purchase', { value: isIntl ? total : egp, currency: isIntl ? cur : 'EGP', content_type: 'product', content_name: 'invitation' });
+      onSubmitted(next);
+    } catch (e) { setErr(errText(e)); }
+    setBusy(false);
+  };
+  return (
+    <div className="cr-paybox">
+      <p className="cr-label" style={{ marginTop: 0 }}>ادفع بالتحويل</p>
+      <div className="chips" role="radiogroup" aria-label="طريقة الدفع">
+        {[['instapay', 'إنستاباي'], ['vf', 'فودافون كاش']].concat(intl ? [['intl', 'من برّه مصر']] : []).map(([k, l]) => <button type="button" key={k} role="radio" className="chip" aria-checked={method === k} aria-pressed={method === k} onClick={() => setMethod(k)}>{l}</button>)}
+      </div>
+      {method === 'intl' ? (
+        <ol className="cr-howpay">
+          <li>حوّل <b>{m.str(total)}</b> بالطريقة دي:<span className="cr-intl">{intl}</span></li>
+          <li>ارفع صورة إيصال التحويل هنا.</li>
+          <li>بنراجع التحويل ونفعّل الدعوة، وبتوصلك في «دعواتي» على طول.</li>
+        </ol>
+      ) : (
+      <ol className="cr-howpay">
+        <li>حوّل <b>{egp.toLocaleString('en-US')} جنيه</b> {method === 'vf' ? 'بفودافون كاش' : 'بإنستاباي'} على:
+          <span className="cr-num"><b dir="ltr">{number || '…'}</b><button type="button" className="btn btn--ghost btn--sm" onClick={async () => { await copyText(number); show('اتنسخ الرقم'); }}><Icon n="copy" size={14} />انسخ</button></span>
+          {cfg && cfg.pay.name && <small className="dim">باسم {cfg.pay.name}</small>}
+        </li>
+        <li>خد سكرين شوت لرسالة التحويل وارفعها هنا.</li>
+        <li>بنراجع التحويل ونفعّل الدعوة، وبتوصلك في «دعواتي» على طول.</li>
+      </ol>
+      )}
+      {cur !== 'EGP' && method !== 'intl' && <p className="dim" style={{ fontSize: 13 }}>المبلغ بعملتك حوالي {m.str(total)}. الدفع بإنستاباي وفودافون كاش بالجنيه المصري.{!intl && <> لو برّه مصر <a href={HELP_URL} target="_blank" rel="noopener">كلّمنا</a> ونظبطلك طريقة تانية.</>}</p>}
+      <div className="cr-fields">
+        <label className="field">اسم صاحب التحويل<input className="input" value={payer} onChange={(e) => setPayer(e.target.value)} autoComplete="name" /></label>
+        <label className="field">الرقم اللي حوّلت منه<input className="input" dir="ltr" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="01xxxxxxxxx" /></label>
+      </div>
+      <button type="button" className={'cr-proof' + (proof ? ' has' : '')} onClick={() => fileRef.current.click()}>
+        {proof ? <img src={proof} alt="صورة التحويل" /> : <Icon n="camera" size={26} />}
+        <span><b>{proof ? 'غيّر الصورة' : 'ارفع صورة التحويل'}</b><small>{method === 'intl' ? 'صورة الإيصال' : 'سكرين شوت من ' + (method === 'vf' ? 'فودافون كاش' : 'إنستاباي')}</small></span>
+      </button>
+      <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { pick(e.target.files[0]); e.target.value = ''; }} />
+      {err && <p className="cr-err" role="alert">{err}</p>}
+      <button type="button" className="btn btn--gold btn--lg btn--block" disabled={busy} onClick={submit}>{busy ? 'بيتبعت…' : 'ابعت للمراجعة'}</button>
+      <p className="dim" style={{ fontSize: 13, margin: '10px 0 0', textAlign: 'center' }}>لو حصلت أي مشكلة في التحويل، فلوسك بترجعلك. <a href="/refund">سياسة الاسترجاع</a></p>
     </div>
   );
 }
@@ -71,24 +176,28 @@ function App() {
   const [step, setStep] = useState(s0);
   const [full, setFull] = useState(false);
   const [done, setDone] = useState(null);
-  const [pay, setPay] = useState('instapay');
+  const [showAll, setShowAll] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [cur, setCur] = useCur();
   const [toast, show] = useToast();
   const m = money(cur);
   const o = occById(inv.occ);
+  const live = inv.status === 'live';
   const upd = (p) => setInv((v) => ({ ...v, ...p }));
+  useEffect(() => { initPixels(); }, []);
   useEffect(() => { if (step > 0 || inv.n1) saveInvite(inv); }, [inv, step]);
-  useEffect(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); }, [step]);
+  useEffect(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); if (step === 4 && !live) track('start', { value: PRICES.inv[0], currency: 'EGP' }); }, [step]);
   const designs = useMemo(() => designsFor(inv.occ), [inv.occ]);
   const chosen = ADDONS.filter((a) => (inv.addons || []).includes(a.id));
   const total = m.val(PRICES.inv) + chosen.reduce((t, a) => t + m.val(a.p), 0);
-  const canNext = step !== 1 || (inv.n1 || '').trim().length > 0;
+  const egp = PRICES.inv[0] + chosen.reduce((t, a) => t + a.p[0], 0);
+  const canNext = step !== 1 || (inv.n1 || '').trim().length > 0 || (inv.hideBride && (inv.n2 || '').trim());
+  const go = (s) => setStep(s);
 
-  const publish = async () => {
-    const next = saveInvite({ ...inv, status: 'published', publishedAt: Date.now(), pay });
-    setInv(next);
-    const url = await shareUrl(next);
-    setDone(url);
+  const saveLive = async () => {
+    setSaving(true);
+    try { await pushContent(inv); saveInvite(inv); show('اتحفظت. الضيوف هيشوفوا التعديل على نفس اللينك.'); } catch (e) { show(errText(e)); }
+    setSaving(false);
   };
 
   return (
@@ -98,7 +207,7 @@ function App() {
           <a className="logo" href="/" aria-label="طلّة"><Mark size={26} /><b style={{ fontSize: 26 }}>طلّة</b></a>
           <ol className="cr-steps" aria-label="خطوات">
             {STEPS.map((s, i) => (
-              <li key={s}><button type="button" aria-current={i === step ? 'step' : undefined} className={i < step ? 'done' : i === step ? 'on' : ''} onClick={() => (i <= step || (inv.n1 && i <= 4)) && setStep(i)}><span>{i + 1}</span><em>{s}</em></button></li>
+              <li key={s}><button type="button" aria-current={i === step ? 'step' : undefined} className={i < step ? 'done' : i === step ? 'on' : ''} onClick={() => (i <= step || (inv.n1 && i <= 4)) && go(i)}><span>{i + 1}</span><em>{live && i === 4 ? 'الحفظ' : s}</em></button></li>
             ))}
           </ol>
           <a className="cr-exit" href="/dashboard">دعواتي</a>
@@ -110,10 +219,10 @@ function App() {
           {step === 0 && (
             <div className="cr-step">
               <h1 className="h3">إيه مناسبتكم؟</h1>
-              <p className="lead">اختاروا المناسبة، وهنرتّبلكم التصاميم اللي تناسبها.</p>
+              <p className="lead">اختاروا المناسبة، وهنرتّبلكم التصاميم والموسيقى اللي تناسبها.</p>
               <div className="cr-occ">
                 {OCCASIONS.map((x) => (
-                  <button type="button" key={x.id} className={'cr-tile' + (inv.occ === x.id ? ' on' : '')} aria-pressed={inv.occ === x.id} onClick={() => { upd({ occ: x.id }); setStep(1); }}>
+                  <button type="button" key={x.id} className={'cr-tile' + (inv.occ === x.id ? ' on' : '')} aria-pressed={inv.occ === x.id} onClick={() => { upd({ occ: x.id, music: musicFor(x.id) }); go(1); }}>
                     <Icon n={OCC_ICON[x.id]} size={26} />
                     <b>{x.ar}</b>
                     <span>{DESIGNS.filter((d) => d.occ.includes(x.id)).length} تصاميم مناسبة</span>
@@ -126,12 +235,15 @@ function App() {
           {step === 1 && (
             <div className="cr-step">
               <h1 className="h3">{o.two ? 'الأسامي على الدعوة' : 'الاسم على الدعوة'}</h1>
-              <p className="lead">اكتبوها زي ما تحبوا تظهر. تقدروا تغيّروها في أي وقت قبل وبعد النشر.</p>
+              <p className="lead">{live ? 'الأسامي مقفولة بعد تفعيل الدعوة. لو محتاجين تعديل كلّمونا.' : 'اكتبوها زي ما تحبوا تظهر، وممكن تكتبوا اللقب كمان: المهندس، الدكتورة.'}</p>
               <MiniPreview inv={inv} onOpen={() => setFull(true)} />
               <div className="cr-fields">
-                <label className="field">{o.l1}<input className="input" value={inv.n1} placeholder={o.d1} maxLength={24} onChange={(e) => upd({ n1: e.target.value })} autoFocus /></label>
-                {o.two && <label className="field">{o.l2}<input className="input" value={inv.n2} placeholder={o.d2} maxLength={24} onChange={(e) => upd({ n2: e.target.value })} /></label>}
+                <label className="field">{o.l1}<input className="input" value={inv.n1} placeholder={o.d1} maxLength={28} disabled={live} onChange={(e) => upd({ n1: e.target.value })} /></label>
+                {o.two && <label className="field">{o.l2}<input className="input" value={inv.n2} placeholder={o.d2} maxLength={28} disabled={live} onChange={(e) => upd({ n2: e.target.value })} /></label>}
               </div>
+              {o.two && (
+                <label className="cr-check"><input type="checkbox" checked={!!inv.hideBride} onChange={(e) => upd({ hideBride: e.target.checked })} /><span>اخفي اسم العروسة من الدعوة <small className="dim">(بيظهر اسم العريس بس)</small></span></label>
+              )}
               <p className="cr-label">لغة الدعوة</p>
               <div className="chips">
                 {[['ar', 'عربي'], ['en', 'English'], ['both', 'الاتنين، والضيف يختار']].map(([k, l]) => <button type="button" key={k} className="chip" aria-pressed={inv.lang === k} onClick={() => upd({ lang: k })}>{l}</button>)}
@@ -142,57 +254,96 @@ function App() {
           {step === 2 && (
             <div className="cr-step">
               <h1 className="h3">اختاروا التصميم</h1>
-              <p className="lead">كل تصميم بيتحرك، وأساميكم عليه. اللي فوق هما الأنسب لـ{o.ar}.</p>
+              <p className="lead">كل تصميم عليه أساميكم. اللي فوق هما الأنسب لـ{o.ar}.</p>
               <div className="cr-designs">
                 {designs.map((d) => (
                   <button type="button" key={d.id} className={'cr-design' + (inv.design === d.id ? ' on' : '')} aria-pressed={inv.design === d.id} onClick={() => upd({ design: d.id, opener: d.opener })}>
-                    <span className="cr-design__card"><Invitation design={d} occ={inv.occ} n1={inv.n1} n2={inv.n2} date={inv.date} time="" small lang={inv.lang === 'en' ? 'en' : 'ar'} /></span>
+                    <span className="cr-design__card"><Invitation {...card(inv, { design: d, time: '', small: true, still: true })} /></span>
                     <span className="cr-design__name">{d.ar}</span>
                     {inv.design === d.id && <span className="cr-design__tick"><Icon n="check" size={16} sw={3} /></span>}
                   </button>
                 ))}
               </div>
               <p className="cr-label">الضيف يفتحها إزاي؟</p>
+              <div className="chips">{OPENERS.map((x) => <button type="button" key={x.id} className="chip" aria-pressed={inv.opener === x.id} onClick={() => upd({ opener: x.id })}>{x.ar}</button>)}</div>
+              <p className="cr-label">التصميم</p>
               <div className="chips">
-                {OPENERS.map((x) => <button type="button" key={x.id} className="chip" aria-pressed={inv.opener === x.id} onClick={() => upd({ opener: x.id })}>{x.ar}</button>)}
-                <button type="button" className="chip" aria-pressed={inv.opener === 'none'} onClick={() => upd({ opener: 'none' })}>من غير</button>
+                <button type="button" className="chip" aria-pressed={!inv.still} onClick={() => upd({ still: false })}>متحرك</button>
+                <button type="button" className="chip" aria-pressed={!!inv.still} onClick={() => upd({ still: true })}>ثابت</button>
               </div>
-              <button type="button" className="btn btn--ghost" style={{ marginTop: 22 }} onClick={() => setFull(true)}><Icon n="eye" size={18} />شوفها بالشاشة الكاملة</button>
+              <p className="cr-label">خط الأسامي</p>
+              <div className="chips">{FONTS.map(([k, l]) => <button type="button" key={k || 'r'} className={'chip cr-font cr-font--' + (k || 'ruqaa')} aria-pressed={(inv.font || '') === k} onClick={() => upd({ font: k })}>{l}</button>)}</div>
+              <p className="cr-label">الموسيقى</p>
+              <MusicPicker value={inv.music} onChange={(id) => upd({ music: id })} />
+              <p className="dim" style={{ fontSize: 13, margin: '8px 0 0' }}>عايزين أغنيتكم انتو؟ ترفعوها من «دعواتي» بعد التفعيل.</p>
+              <button type="button" className="btn btn--ghost" style={{ marginTop: 22 }} onClick={() => setFull(true)}><Icon n="eye" size={18} />افتحها كاملة زي الضيف</button>
             </div>
           )}
 
           {step === 3 && (
             <div className="cr-step">
               <h1 className="h3">تفاصيل اليوم</h1>
-              <p className="lead">اللي هتكتبوه هنا هيظهر في صفحة الدعوة تحت التصميم.</p>
+              <p className="lead">{live ? 'أي تعديل هنا بيظهر للضيوف على نفس اللينك.' : 'اللي هتكتبوه هنا بيظهر في صفحة الدعوة تحت التصميم.'}</p>
               <MiniPreview inv={inv} onOpen={() => setFull(true)} />
               <div className="cr-fields">
                 <label className="field">التاريخ<input className="input" type="date" value={inv.date} onChange={(e) => upd({ date: e.target.value })} /></label>
                 <label className="field">الساعة<input className="input" type="time" value={inv.time} onChange={(e) => upd({ time: e.target.value })} /></label>
                 <label className="field">المكان<input className="input" value={inv.venue} placeholder="قاعة النيل" onChange={(e) => upd({ venue: e.target.value })} /></label>
                 <label className="field">العنوان<input className="input" value={inv.address} placeholder="كورنيش المعادي، القاهرة" onChange={(e) => upd({ address: e.target.value })} /></label>
-                <label className="field cr-wide">لينك الخريطة (اختياري)<input className="input" dir="ltr" value={inv.map} placeholder="https://maps.google.com/…" onChange={(e) => upd({ map: e.target.value })} /></label>
-                <label className="field cr-wide">بدعوة من (اختياري)<input className="input" value={inv.hosts} placeholder="عائلتي الشافعي والمصري" onChange={(e) => upd({ hosts: e.target.value })} /></label>
+                <label className="field cr-wide">لينك الخريطة (اختياري)<input className="input" dir="ltr" value={inv.map} placeholder="https://maps.app.goo.gl/…" onChange={(e) => upd({ map: e.target.value })} /></label>
+                <label className="field">بدعوة من (اختياري)<input className="input" value={inv.hosts} placeholder="عائلتي الشافعي والمصري" onChange={(e) => upd({ hosts: e.target.value })} /></label>
+                <label className="field">الدريس كود (اختياري)<input className="input" value={inv.dress || ''} placeholder="سواريه" onChange={(e) => upd({ dress: e.target.value })} /></label>
+                <label className="field">آخر ميعاد للرد (اختياري)<input className="input" type="date" value={inv.rsvpBy || ''} onChange={(e) => upd({ rsvpBy: e.target.value })} /></label>
+                <label className="field">رقم للاستفسار (اختياري)<input className="input" dir="ltr" inputMode="tel" value={inv.contact || ''} placeholder="01xxxxxxxxx" onChange={(e) => upd({ contact: e.target.value })} /></label>
                 <label className="field cr-wide">كلمة لضيوفكم (اختياري)<textarea className="textarea" value={inv.message} placeholder="بكل الحب، بندعوكم تشاركونا فرحتنا." onChange={(e) => upd({ message: e.target.value })} /></label>
               </div>
+              <label className="cr-check"><input type="checkbox" checked={inv.hijri !== false} onChange={(e) => upd({ hijri: e.target.checked })} /><span>اعرض التاريخ الهجري كمان</span></label>
+              <label className="cr-check"><input type="checkbox" checked={inv.album !== false} onChange={(e) => upd({ album: e.target.checked })} /><span>ألبوم الضيوف: يرفعوا صور ورسايل صوتية</span></label>
+
               <p className="cr-label">برنامج اليوم (اختياري)</p>
               <Rows items={inv.program || []} setItems={(v) => upd({ program: v })} a="time" b="title" pa="الساعة" pb="كتب الكتاب، الزفّة…" typeA="time" add={{ time: '20:00', title: '' }} />
               <p className="cr-label">حكايتكم (اختياري)</p>
               <Rows items={inv.story || []} setItems={(v) => upd({ story: v })} a="year" b="text" pa="السنة" pb="اتقابلنا أول مرة…" add={{ year: '', text: '' }} />
+
+              <p className="cr-label">أسئلة الضيوف (اختياري)</p>
+              <p className="dim" style={{ fontSize: 13, margin: '-6px 0 10px' }}>المساعد بيرد بيها على الضيوف جوه الدعوة.</p>
+              <div className="chips" style={{ marginBottom: 10 }}>
+                {FAQ_IDEAS.filter(([q]) => !(inv.faq || []).some((f) => f.q === q)).map(([q, a]) => <button type="button" key={q} className="chip" onClick={() => upd({ faq: [...(inv.faq || []), { q, a }] })}><Icon n="plus" size={14} />{q}</button>)}
+              </div>
+              <Rows items={inv.faq || []} setItems={(v) => upd({ faq: v })} a="q" b="a" pa="السؤال" pb="الرد" wideA add={{ q: '', a: '' }} />
+
+              <p className="cr-label">قايمة الهدايا (اختياري)</p>
+              <Rows items={inv.gifts || []} setItems={(v) => upd({ gifts: v })} a="name" b="link" pa="الهدية" pb="لينك (اختياري)" wideA add={() => ({ id: newId(5), name: '', link: '' })} />
+              <label className="field cr-wide" style={{ marginTop: 12 }}>هدية نقدي (اختياري)<input className="input" value={inv.cash || ''} placeholder="إنستاباي: name@instapay أو رقم محفظة" onChange={(e) => upd({ cash: e.target.value })} /></label>
             </div>
           )}
 
-          {step === 4 && (
+          {step === 4 && live && (
             <div className="cr-step">
-              <h1 className="h3">جاهزة؟ انشروها.</h1>
-              <p className="lead">دي دعوتكم زي ما الضيوف هيشوفوها. بعد النشر هتضيفوا ضيوفكم ويوصل كل واحد لينك باسمه.</p>
-              <div className="cr-only-m"><Preview inv={inv} /></div>
+              <h1 className="h3">احفظ التعديلات</h1>
+              <p className="lead">دعوتكم شغالة. التعديلات بتوصل للضيوف على نفس اللينك، من غير ما تبعتوا حاجة تاني.</p>
+              <div className="cr-only-m"><Preview inv={inv} onFull={() => setFull(true)} /></div>
+              <div className="cr-pay panel">
+                <button type="button" className="btn btn--gold btn--lg btn--block" disabled={saving} onClick={saveLive}>{saving ? 'بيتحفظ…' : 'احفظ التعديلات'}</button>
+                <a className="btn btn--ghost btn--block" style={{ marginTop: 10 }} href={'/dashboard?id=' + inv.id}><Icon n="users" size={18} />ارجع لدعواتي</a>
+              </div>
+            </div>
+          )}
+
+          {step === 4 && !live && (
+            <div className="cr-step">
+              <h1 className="h3">{inv.status === 'pending' ? 'بنراجع التحويل' : 'جاهزة؟ ادفع وانشر.'}</h1>
+              <p className="lead">{inv.status === 'pending' ? 'استلمنا صورة التحويل، وأول ما نتأكد هتتفعّل الدعوة. تقدروا تكمّلوا تعديل في التفاصيل.' : 'المعاينة ببلاش. بعد الدفع والمراجعة، كل ضيف هيوصله لينك باسمه.'}</p>
+              {inv.status === 'rejected' && <p className="cr-err" role="alert">{inv.note || 'التحويل مش واضح. ارفع صورة تانية.'}</p>}
+              <div className="cr-only-m"><Preview inv={inv} onFull={() => setFull(true)} /></div>
               <div className="cr-pay panel">
                 <div className="cr-pay__head">
-                  <div><p className="dim" style={{ margin: 0, fontSize: 14 }}>الدعوة، دفعة واحدة</p><p className="kpi" style={{ margin: '4px 0 0' }}>{m.str(m.val(PRICES.inv))}</p></div>
+                  <div><p className="dim" style={{ margin: 0, fontSize: 14 }}>باقة طلّة الكاملة، دفعة واحدة</p><p className="kpi" style={{ margin: '4px 0 0' }}>{m.str(m.val(PRICES.inv))}</p></div>
                   <CurrencyPicker cur={cur} setCur={setCur} />
                 </div>
-                <p className="cr-label">خدمات زيادة</p>
+                <ul className="cr-incl">{(showAll ? INCLUDED : INCLUDED.slice(0, 6)).map(([ic, t]) => <li key={t}><Icon n={ic} size={18} />{t}</li>)}</ul>
+                {!showAll && <button type="button" className="ig-link" onClick={() => setShowAll(true)}>وكمان {INCLUDED.length - 6} حاجات تانية جوه الباقة</button>}
+                <p className="cr-label">خدمات زيادة (اختياري)</p>
                 <div className="cr-addons">
                   {ADDONS.map((a) => {
                     const on = (inv.addons || []).includes(a.id);
@@ -203,47 +354,39 @@ function App() {
                     );
                   })}
                 </div>
-                <p className="cr-label">طريقة الدفع</p>
-                <div className="chips">{PAY.map(([k, l]) => <button type="button" key={k} className="chip" aria-pressed={pay === k} onClick={() => setPay(k)}>{l}</button>)}</div>
                 <div className="cr-total"><span>الإجمالي</span><b>{m.str(total)}</b></div>
-                <button type="button" className="btn btn--gold btn--lg btn--block" onClick={publish}>{PAYMENTS_LIVE ? `ادفع ${m.str(total)} وانشر` : 'انشر الدعوة'}</button>
-                {!PAYMENTS_LIVE && <p className="dim" style={{ fontSize: 13, margin: '10px 0 0', textAlign: 'center' }}>الدفع الأونلاين بيتفعّل قريب. لحد كده النشر ببلاش.</p>}
+                {inv.status === 'pending' ? (
+                  <div className="cr-wait"><Icon n="clock" size={22} /><span>بنراجع تحويلكم. هتلاقوا الدعوة اتفعّلت في <a href={'/dashboard?id=' + inv.id}>دعواتي</a>.</span></div>
+                ) : (
+                  <Payment inv={inv} upd={upd} total={total} egp={egp} cur={cur} m={m} show={show} onSubmitted={(next) => { setInv(next); setDone(next); }} />
+                )}
               </div>
             </div>
           )}
 
           <div className={'cr-nav' + (step === 0 ? ' cr-nav--first' : '')}>
-            {step > 0 && <button type="button" className="btn btn--ghost" onClick={() => setStep(step - 1)}><Icon n="next" size={18} />رجوع</button>}
-            <a className="cr-help" href={HELP_URL} target="_blank" rel="noopener"><Icon n="chat" size={18} /><span>مساعدة</span></a>
-            {step < 4 && step > 0 && <button type="button" className="btn btn--gold" disabled={!canNext} onClick={() => setStep(step + 1)}>التالي<Icon n="arrow" size={18} /></button>}
+            {step > 0 && <button type="button" className="btn btn--ghost" onClick={() => go(step - 1)}><Icon n="next" size={18} />رجوع</button>}
+            <a className="cr-help" href={HELP_URL} target="_blank" rel="noopener" onClick={() => track('contact')}><Icon n="chat" size={18} /><span>مساعدة</span></a>
+            {step < 4 && step > 0 && <button type="button" className="btn btn--gold" disabled={!canNext} onClick={() => go(step + 1)}>التالي<Icon n="arrow" size={18} /></button>}
           </div>
         </section>
 
         <aside className="cr-side" aria-label="معاينة">
-          <Preview inv={inv} big={step === 4} />
+          <Preview inv={inv} big={step === 4} onFull={() => setFull(true)} />
         </aside>
       </div>
 
-      {full && (
-        <div className="modal" role="dialog" aria-modal="true" aria-label="معاينة" onClick={() => setFull(false)}>
-          <div className="cr-full" onClick={(e) => e.stopPropagation()}>
-            <button type="button" className="cr-close" aria-label="اقفل" onClick={() => setFull(false)}><Icon n="close" size={22} /></button>
-            <Preview inv={inv} big />
-          </div>
-        </div>
-      )}
+      {full && <FullPreview inv={inv} onClose={() => setFull(false)} />}
 
       {done && (
-        <div className="modal" role="dialog" aria-modal="true" aria-label="الدعوة اتنشرت">
+        <div className="modal" role="dialog" aria-modal="true" aria-label="استلمنا طلبك">
           <div className="modal__box" style={{ textAlign: 'center' }}>
             <span className="ig-check" style={{ margin: '0 auto' }}><Icon n="check" size={30} sw={2.6} /></span>
-            <h2 className="h3" style={{ marginTop: 14 }}>دعوتكم جاهزة!</h2>
-            <p className="muted">ده لينك الدعوة. ضيفوا ضيوفكم من لوحة التحكم عشان يوصل كل واحد لينك باسمه.</p>
-            <div className="cr-link"><input className="input" dir="ltr" readOnly value={done} onFocus={(e) => e.target.select()} /><button type="button" className="btn btn--gold btn--sm" onClick={async () => { await copyText(done); show('اتنسخ اللينك'); }}><Icon n="copy" size={16} />انسخ</button></div>
+            <h2 className="h3" style={{ marginTop: 14 }}>استلمنا طلبكم!</h2>
+            <p className="muted">بنراجع التحويل ونفعّل الدعوة في أسرع وقت. لحد ما تتفعّل، جهّزوا قايمة ضيوفكم من «دعواتي»، وأول ما تشتغل ابعتوا لكل ضيف لينكه.</p>
             <div className="chips" style={{ justifyContent: 'center', marginTop: 16 }}>
-              <a className="btn btn--ghost btn--sm" href={done} target="_blank" rel="noopener"><Icon n="eye" size={16} />افتح الدعوة</a>
-              <a className="btn btn--ghost btn--sm" href={'https://wa.me/?text=' + encodeURIComponent(done)} target="_blank" rel="noopener"><Icon n="send" size={16} />شاركها</a>
-              <a className="btn btn--gold btn--sm" href={'/dashboard?id=' + inv.id}><Icon n="users" size={16} />ضيف ضيوفك</a>
+              <a className="btn btn--gold" href={'/dashboard?id=' + done.id}><Icon n="users" size={18} />جهّز ضيوفك</a>
+              <button type="button" className="btn btn--ghost" onClick={() => setDone(null)}>كمّل تعديل</button>
             </div>
           </div>
         </div>

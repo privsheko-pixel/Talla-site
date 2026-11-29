@@ -21,14 +21,39 @@ export const DESIGNS = [
   { id: 'leather', ar: 'جلد زمرّد', en: 'Emerald Leather', occ: ['katb', 'engage', 'grad'], opener: 'door', foil: 'gold', ink: '#F1E6C9', soft: '#CFC1A0', zone: [36, 68], seal: 'gold', tone: 'dark', base: '#0E4A3A' },
   { id: 'marble_black', ar: 'رخام أسود', en: 'Black Marble', occ: ['grad', 'bday', 'wedding'], opener: 'seal', foil: 'gold', ink: '#F4EBD8', soft: '#CFC5B2', zone: [30, 73], seal: 'gold', tone: 'dark', base: '#101113' },
   { id: 'balloons', ar: 'بالونات', en: 'Balloons', occ: ['bday', 'sebou'], opener: 'ribbon', foil: 'gold', ink: '#6B4038', soft: '#8A6A60', zone: [38, 74], seal: 'blush', tone: 'light', base: '#FCE7E4' },
-  { id: 'clouds', ar: 'غيوم وقمر', en: 'Clouds & Moon', occ: ['sebou', 'bday'], opener: 'curtain', foil: 'rose', ink: '#4B3B72', soft: '#6C5A8E', zone: [40, 70], seal: 'blush', tone: 'light', base: '#C9C3EF' }
+  { id: 'clouds', ar: 'غيوم وقمر', en: 'Clouds & Moon', occ: ['sebou', 'bday'], opener: 'curtain', foil: 'rose', ink: '#4B3B72', soft: '#6C5A8E', zone: [40, 70], seal: 'blush', tone: 'light', base: '#C9C3EF' },
+  { id: 'velvet_emerald', ar: 'زمرّد ملكي', en: 'Royal Emerald', occ: ['katb', 'wedding', 'engage', 'henna'], opener: 'door', foil: 'gold', ink: '#0B3A2A', soft: '#4F5A4C', zone: [36, 76], seal: 'gold', tone: 'light', base: '#0A4632' },
+  { id: 'velvet_navy', ar: 'كحلي ملكي', en: 'Royal Navy', occ: ['wedding', 'katb', 'grad', 'engage'], opener: 'curtain', foil: 'gold', ink: '#0E1A4A', soft: '#4A4F6A', zone: [36, 76], seal: 'navy', tone: 'light', base: '#0C1747' },
+  { id: 'marble_rose', ar: 'رخام وردي', en: 'Rose Marble', occ: ['engage', 'wedding', 'bday', 'sebou'], opener: 'seal', foil: 'rose', ink: '#5A3A34', soft: '#8A6A60', zone: [30, 73], seal: 'blush', tone: 'light', base: '#EFE0DB' }
 ];
 
 export const OPENERS = [
   { id: 'curtain', ar: 'ستارة مخمل', en: 'Velvet curtain' },
   { id: 'seal', ar: 'ظرف وختم', en: 'Envelope & seal' },
   { id: 'door', ar: 'باب خشب', en: 'Carved doors' },
-  { id: 'ribbon', ar: 'شريطة هدية', en: 'Gift ribbon' }
+  { id: 'ribbon', ar: 'شريطة هدية', en: 'Gift ribbon' },
+  { id: 'none', ar: 'من غير فتحة', en: 'No opening' }
+];
+
+// Original instrumentals made for Talla (no rights issues).
+export const MUSIC = [
+  { id: 'romance', ar: 'سهرة رومانسية', note: 'بيانو وكمنجات' },
+  { id: 'tarab', ar: 'طرب زمان', note: 'تخت شرقي على طريقة الزمن الجميل' },
+  { id: 'waltz', ar: 'فالس السينما', note: 'أكورديون وكمنجات زي أفلام الأبيض وأسود' },
+  { id: 'sharqi', ar: 'شرقي هادي', note: 'عود وقانون ورق' },
+  { id: 'zaffa', ar: 'زفّة فرحانة', note: 'طبلة وأورج' },
+  { id: 'dream', ar: 'حلم', note: 'صندوق موسيقى' },
+  { id: 'none', ar: 'من غير موسيقى', note: '' }
+];
+export const musicFor = (occ) => ({ wedding: 'romance', engage: 'waltz', katb: 'tarab', henna: 'zaffa', sebou: 'dream', bday: 'dream', grad: 'zaffa', gather: 'sharqi' }[occ] || 'romance');
+export const musicUrl = (id) => (id && id !== 'none' ? `/assets/music/${id}.mp3` : '');
+
+export const FAQ_IDEAS = [
+  ['الدريس كود إيه؟', 'سواريه'],
+  ['فيه مكان للعربيات؟', 'أيوه، فيه جراج قدام القاعة'],
+  ['ينفع أجيب الأطفال؟', 'الأطفال منورين'],
+  ['الدخول الساعة كام؟', ''],
+  ['أوصل للمكان إزاي؟', '']
 ];
 
 export const designById = (id) => DESIGNS.find((d) => d.id === id) || DESIGNS[0];

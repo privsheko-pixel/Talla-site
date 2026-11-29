@@ -1,63 +1,136 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Invitation, Opener, Icon, useNow, Mark } from './components.jsx';
-import { designById, occById, fmtDate, fmtTime, arNum } from './designs.js';
-import { decodeInvite, getMyRsvp, saveMyRsvp, demoInvite, getInvite } from './store.js';
+import { Invitation, Opener, Icon, useNow, Mark, copyText } from './components.jsx';
+import { designById, occById, fmtDate, fmtTime, arNum, musicUrl } from './designs.js';
+import { api, initPixels, track, shrinkImage, blobToB64, errText } from './api.js';
+import { getMyRsvp, saveMyRsvp, getPreview, demoContent, ls } from './store.js';
+import { qrPath } from './qr.js';
 
 const T = {
-  ar: { days: 'يوم', hours: 'ساعة', mins: 'دقيقة', secs: 'ثانية', until: 'فاضل على اليوم الكبير', story: 'حكايتنا', program: 'برنامج اليوم', place: 'المكان', map: 'افتح الخريطة', cal: 'ضيفها للتقويم', rsvp: 'هتشرّفنا؟', name: 'اسمك', yes: 'جاي إن شاء الله', maybe: 'لسه مش متأكد', no: 'مش هقدر، ألف مبروك', with: 'معاك كام واحد؟', note: 'كلمة للعرسان (اختياري)', send: 'ابعت ردّي', thanks: 'اتسجّل ردّك، شكرًا!', change: 'غيّر ردّك', made: 'اتعملت بحب على طلّة', demo: 'دي دعوة تجريبية. اعمل دعوتك', hosts: 'بدعوة من', rsvpNote: 'ردّك بيوصل لأصحاب الدعوة.' },
-  en: { days: 'Days', hours: 'Hours', mins: 'Minutes', secs: 'Seconds', until: 'Until the big day', story: 'Our story', program: 'Schedule', place: 'Venue', map: 'Open map', cal: 'Add to calendar', rsvp: 'Will you join us?', name: 'Your name', yes: 'Joyfully accept', maybe: 'Not sure yet', no: 'Regretfully decline', with: 'Guests with you', note: 'A note for the couple (optional)', send: 'Send my reply', thanks: 'Your reply is saved. Thank you!', change: 'Change reply', made: 'Made with love on Talla', demo: 'This is a sample invitation. Make yours', hosts: 'Hosted by', rsvpNote: 'Your reply goes to the hosts.' }
+  ar: {
+    days: 'يوم', hours: 'ساعة', mins: 'دقيقة', secs: 'ثانية', until: 'فاضل على اليوم الكبير', story: 'حكايتنا', program: 'برنامج اليوم', place: 'المكان',
+    map: 'الاتجاهات', cal: 'ضيفها للتقويم', gcal: 'تقويم جوجل', rsvp: 'هتشرّفنا؟', name: 'اسمك', yes: 'جاي إن شاء الله', maybe: 'لسه مش متأكد', no: 'مش هقدر، ألف مبروك',
+    with: 'هتكونوا كام فرد؟', note: 'كلمة لأصحاب الفرح (اختياري)', send: 'ابعت ردّي', sending: 'بيتبعت…', thanks: 'اتسجّل ردّك، شكرًا!', change: 'غيّر ردّك', made: 'اتعملت بحب على طلّة',
+    demo: 'دي دعوة تجريبية. اعمل دعوتك', preview: 'دي معاينة دعوتك قبل النشر', hosts: 'بدعوة من', rsvpNote: 'ردّك بيوصل لأصحاب الدعوة على طول.', rsvpBy: 'ياريت تردّ قبل',
+    dress: 'الدريس كود', welcome: 'أهلًا', table: 'ترابيزتك رقم', seats: 'معمول حسابك', seatsN: (n) => `${arNum(n)} أفراد`, pass: 'كود دخولك',
+    passNote: 'وريه على الباب يوم الفرح. خد سكرين شوت عشان يبقى معاك.', gifts: 'قايمة الهدايا', giftsNote: 'لو حابب تجيب هدية، اختار حاجة واحجزها عشان محدش يكررها.', reserve: 'هحجزها',
+    reserved: 'محجوزة', yours: 'حجزتها انت', cash: 'هدية نقدي', copy: 'انسخ', copied: 'اتنسخ', ask: 'عندك سؤال؟', askPh: 'اكتب سؤالك…', askBtn: 'اسأل',
+    noAns: 'السؤال ده مالوش رد جاهز.', askHost: 'اسأل أصحاب الفرح على واتساب', wishes: 'دفتر التهاني', wishPh: 'اكتب تهنئتك…', wishBtn: 'ابعت التهنئة',
+    album: 'ألبوم الفرح', albumNote: 'شاركونا صوركم ورسايلكم الصوتية من اليوم، كل الصور بتتجمع هنا.', addPhotos: 'ارفع صور', record: 'سجّل رسالة صوتية', stop: 'وقّف وابعت',
+    uploading: 'بيترفع…', uploaded: 'اترفعت، شكرًا!', needName: 'اكتب اسمك الأول', yourName: 'اسمك', demoOnly: 'الرفع شغال في الدعوة الحقيقية بعد النشر.',
+    music: 'الموسيقى', playMusic: 'شغّل الموسيقى', replay: 'افتحها تاني', more: 'انزل لتحت', pendingT: 'الدعوة دي بتتجهز', pendingS: 'أصحاب الدعوة لسه بيجهّزوها. جرّب تفتح اللينك كمان شوية.',
+    missingT: 'اللينك ده مش شغال', missingS: 'اتأكد إن اللينك كامل، أو اطلب لينك جديد من صاحب الدعوة.', hijri: 'هجري'
+  },
+  en: {
+    days: 'Days', hours: 'Hours', mins: 'Minutes', secs: 'Seconds', until: 'Until the big day', story: 'Our story', program: 'Schedule', place: 'Venue',
+    map: 'Directions', cal: 'Add to calendar', gcal: 'Google Calendar', rsvp: 'Will you join us?', name: 'Your name', yes: 'Joyfully accept', maybe: 'Not sure yet', no: 'Regretfully decline',
+    with: 'How many of you?', note: 'A note for the hosts (optional)', send: 'Send my reply', sending: 'Sending…', thanks: 'Your reply is saved. Thank you!', change: 'Change reply', made: 'Made with love on Talla',
+    demo: 'This is a sample invitation. Make yours', preview: 'This is a preview before publishing', hosts: 'Hosted by', rsvpNote: 'Your reply goes straight to the hosts.', rsvpBy: 'Kindly reply by',
+    dress: 'Dress code', welcome: 'Welcome', table: 'Your table', seats: 'Seats reserved', seatsN: (n) => `${n} guests`, pass: 'Your entry pass',
+    passNote: 'Show it at the door on the day. Take a screenshot to keep it handy.', gifts: 'Gift list', giftsNote: 'If you would like to bring a gift, reserve one so nobody repeats it.', reserve: 'Reserve',
+    reserved: 'Reserved', yours: 'Reserved by you', cash: 'Cash gift', copy: 'Copy', copied: 'Copied', ask: 'Got a question?', askPh: 'Type your question…', askBtn: 'Ask',
+    noAns: 'No ready answer for that one.', askHost: 'Ask the hosts on WhatsApp', wishes: 'Guestbook', wishPh: 'Write your wishes…', wishBtn: 'Send wishes',
+    album: 'Event album', albumNote: 'Share your photos and voice messages from the day. Everything gathers here.', addPhotos: 'Upload photos', record: 'Record a voice message', stop: 'Stop & send',
+    uploading: 'Uploading…', uploaded: 'Uploaded, thank you!', needName: 'Write your name first', yourName: 'Your name', demoOnly: 'Uploading works on the real invitation after publishing.',
+    music: 'Music', playMusic: 'Play music', replay: 'Open again', more: 'Scroll down', pendingT: 'This invitation is almost ready', pendingS: 'The hosts are still preparing it. Please try again a little later.',
+    missingT: 'This link is not working', missingS: 'Make sure the link is complete, or ask the host for a new one.', hijri: 'Hijri'
+  }
 };
 
-function icsFor(inv) {
-  const d = (inv.date || '').replace(/-/g, '');
-  const t = (inv.time || '20:00').replace(':', '') + '00';
-  const o = occById(inv.occ);
-  const title = `${o.ar} ${inv.n1 || o.d1}${o.two ? ' و ' + (inv.n2 || o.d2) : ''}`;
-  const body = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Talla//AR', 'BEGIN:VEVENT', `UID:${inv.id || 'talla'}@talla`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`,
-    `DTSTART:${d}T${t}`, 'DURATION:PT4H', `SUMMARY:${title}`, `LOCATION:${[inv.venue, inv.address].filter(Boolean).join('، ')}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+const titleOf = (d, lang = 'ar') => { const o = occById(d.occ); const a = d.n1 || o.d1; const b = d.n2 || o.d2; return lang === 'en' ? `${o.en} · ${a}${o.two && !d.hideBride ? ' & ' + b : ''}` : `${o.ar} ${d.hideBride && o.two ? b : a}${o.two && !d.hideBride ? ' و' + b : ''}`; };
+const num = (v, lang) => (lang === 'en' ? String(v) : arNum(v));
+function hijriOf(iso, lang) {
+  try {
+    const [y, m, d] = iso.split('-').map(Number);
+    return new Intl.DateTimeFormat(lang === 'en' ? 'en-u-ca-islamic-umalqura' : 'ar-SA-u-ca-islamic-umalqura-nu-arab', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d, 12)));
+  } catch (e) { return ''; }
+}
+function icsUrl(d, id) {
+  const day = (d.date || '').replace(/-/g, '');
+  const t = (d.time || '20:00').replace(':', '') + '00';
+  const body = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Talla//AR', 'BEGIN:VEVENT', `UID:${id || 'talla'}@talla`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`,
+    `DTSTART:${day}T${t}`, 'DURATION:PT4H', `SUMMARY:${titleOf(d)}`, `LOCATION:${[d.venue, d.address].filter(Boolean).join('، ')}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
   return URL.createObjectURL(new Blob([body], { type: 'text/calendar' }));
 }
+function gcalUrl(d) {
+  const day = (d.date || '').replace(/-/g, '');
+  const [h, mi] = (d.time || '20:00').split(':').map(Number);
+  const pad = (n) => String(n).padStart(2, '0');
+  const end = `${pad(Math.min(23, h + 4))}${pad(mi)}00`;
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(titleOf(d))}&dates=${day}T${pad(h)}${pad(mi)}00/${day}T${end}&location=${encodeURIComponent([d.venue, d.address].filter(Boolean).join('، '))}`;
+}
+const waNum = (p) => { let x = (p || '').replace(/[^\d+]/g, ''); if (x.startsWith('+')) x = x.slice(1); if (x.startsWith('00')) x = x.slice(2); if (x.startsWith('0')) x = '20' + x.slice(1); return x; };
 
-function Countdown({ inv, t, light }) {
+function Countdown({ d, t, lang }) {
   const now = useNow(1000);
-  const target = new Date(`${inv.date}T${inv.time || '20:00'}:00`).getTime();
+  const target = new Date(`${d.date}T${d.time || '20:00'}:00`).getTime();
   let diff = Math.max(0, target - now);
   const parts = [864e5, 36e5, 6e4, 1e3].map((u) => { const v = Math.floor(diff / u); diff -= v * u; return v; });
   const labels = [t.days, t.hours, t.mins, t.secs];
   return (
-    <div className="ig-card">
+    <section className="ig-card" aria-label={t.until}>
       <p className="ig-kicker">{t.until}</p>
-      <div className="ig-count">
-        {parts.map((v, i) => <div key={i}><b>{inv.lang === 'en' ? String(v).padStart(i ? 2 : 1, '0') : arNum(String(v).padStart(i ? 2 : 1, '0'))}</b><span>{labels[i]}</span></div>)}
-      </div>
-    </div>
+      <div className="ig-count">{parts.map((v, i) => <div key={i}><b>{num(String(v).padStart(i ? 2 : 1, '0'), lang)}</b><span>{labels[i]}</span></div>)}</div>
+      <p className="ig-when" style={{ marginBottom: 0 }}>{fmtDate(d.date, lang)}{d.hijri !== false && hijriOf(d.date, lang) ? <><br /><span className="ig-dim">{hijriOf(d.date, lang)}</span></> : null}</p>
+    </section>
   );
 }
 
-function Rsvp({ inv, guest, t }) {
-  const id = inv.id || 'demo';
-  const [saved, setSaved] = useState(null);
-  const [name, setName] = useState(guest || '');
-  const [st, setSt] = useState('yes');
-  const [count, setCount] = useState(1);
-  const [note, setNote] = useState('');
-  useEffect(() => { const r = getMyRsvp(id); if (r) { setSaved(r); setName(r.name); setSt(r.status); setCount(r.count || 1); setNote(r.note || ''); } }, [id]);
-  const submit = (e) => { e.preventDefault(); const r = { name: name.trim(), status: st, count: st === 'yes' ? count : 0, note }; saveMyRsvp(id, r); setSaved({ ...r }); };
+function EntryPass({ url, guest, t, lang, count }) {
+  const { d, size } = useMemo(() => qrPath(url), [url]);
+  return (
+    <section className="ig-card ig-pass" aria-label={t.pass}>
+      <p className="ig-kicker">{t.pass}</p>
+      <h3 className="ig-h" style={{ marginBottom: 6 }}>{guest.n}</h3>
+      <p className="ig-dim" style={{ margin: '0 0 14px' }}>{count > 1 ? t.seatsN(count) : ''}{guest.t ? `${count > 1 ? '، ' : ''}${t.table} ${num(guest.t, lang)}` : ''}</p>
+      <svg viewBox={`0 0 ${size} ${size}`} className="ig-qr" shapeRendering="crispEdges" role="img" aria-label="QR"><path d={d} fill="#140A33" /></svg>
+      <p className="ig-small">{t.passNote}</p>
+    </section>
+  );
+}
+
+function Rsvp({ ctx, t, lang }) {
+  const { d, sid, guest, mine, mode } = ctx;
+  const key = sid || 'demo';
+  const local = getMyRsvp(key);
+  const first = mine ? { name: mine.n || (guest && guest.n) || '', status: mine.s, count: mine.c || 1, note: mine.note || '' } : local;
+  const [saved, setSaved] = useState(first || null);
+  const [name, setName] = useState((first && first.name) || (guest && guest.n) || '');
+  const [st, setSt] = useState((first && first.status) || 'yes');
+  const max = guest && guest.m ? guest.m : 12;
+  const [count, setCount] = useState(Math.min(max, (first && first.count) || 1));
+  const [note, setNote] = useState((first && first.note) || '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const submit = async (e) => {
+    e.preventDefault();
+    const r = { name: name.trim(), status: st, count: st === 'yes' ? count : 0, note };
+    if (!r.name) return;
+    setBusy(true); setErr('');
+    try {
+      if (mode === 'live') await api('rsvp', { body: { id: sid, gid: guest ? guest.gid : '', name: r.name, s: st, c: r.count, note } });
+      saveMyRsvp(key, r); setSaved(r);
+    } catch (e2) { setErr(errText(e2)); }
+    setBusy(false);
+  };
   if (saved) {
     return (
-      <div className="ig-card ig-thanks" role="status">
-        <span className="ig-check"><Icon n="check" size={30} sw={2.6} /></span>
-        <h3>{t.thanks}</h3>
-        <p>{saved.status === 'yes' ? (inv.lang === 'en' ? `See you there${saved.count > 1 ? `, party of ${saved.count}` : ''}!` : `مستنيينك${saved.count > 1 ? ` انت و${arNum(saved.count - 1)} معاك` : ''}!`) : saved.status === 'maybe' ? (inv.lang === 'en' ? 'Let them know when you decide.' : 'عرّفهم أول ما تتأكد.') : (inv.lang === 'en' ? 'Thank you for letting them know.' : 'شكرًا إنك عرّفتهم.')}</p>
-        <button type="button" className="ig-link" onClick={() => setSaved(null)}>{t.change}</button>
-      </div>
+      <>
+        <section className="ig-card ig-thanks" role="status">
+          <span className="ig-check"><Icon n="check" size={30} sw={2.6} /></span>
+          <h3>{t.thanks}</h3>
+          <p>{saved.status === 'yes' ? (lang === 'en' ? `See you there${saved.count > 1 ? `, party of ${saved.count}` : ''}!` : saved.count > 1 ? `مستنيينكم، ${arNum(saved.count)} أفراد!` : 'مستنيينك!') : saved.status === 'maybe' ? (lang === 'en' ? 'Let them know when you decide.' : 'عرّفهم أول ما تتأكد.') : (lang === 'en' ? 'Thank you for letting them know.' : 'شكرًا إنك عرّفتهم.')}</p>
+          <button type="button" className="ig-link" onClick={() => setSaved(null)}>{t.change}</button>
+        </section>
+        {saved.status === 'yes' && guest && mode === 'live' && <EntryPass url={`${location.origin}/q/${sid}/${guest.gid}`} guest={guest} t={t} lang={lang} count={saved.count} />}
+      </>
     );
   }
   return (
-    <form className="ig-card ig-form" onSubmit={submit}>
+    <form className="ig-card ig-form" onSubmit={submit} id="rsvp">
       <h3 className="ig-h">{t.rsvp}</h3>
-      <label className="ig-field">{t.name}<input required value={name} onChange={(e) => setName(e.target.value)} /></label>
+      {d.rsvpBy && <p className="ig-dim" style={{ marginTop: -6 }}>{t.rsvpBy} {fmtDate(d.rsvpBy, lang)}</p>}
+      {!guest && <label className="ig-field">{t.name}<input required value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></label>}
       <div className="ig-opts" role="radiogroup" aria-label={t.rsvp}>
         {[['yes', t.yes], ['maybe', t.maybe], ['no', t.no]].map(([k, l]) => (
           <button type="button" key={k} role="radio" aria-checked={st === k} className={'ig-opt' + (st === k ? ' on' : '')} onClick={() => setSt(k)}>
@@ -65,87 +138,354 @@ function Rsvp({ inv, guest, t }) {
           </button>
         ))}
       </div>
-      {st === 'yes' && (
+      {st === 'yes' && max > 1 && (
         <div className="ig-step"><span>{t.with}</span>
-          <div><button type="button" aria-label="أقل" onClick={() => setCount(Math.max(1, count - 1))}>−</button><b>{inv.lang === 'en' ? count : arNum(count)}</b><button type="button" aria-label="أكتر" onClick={() => setCount(Math.min(12, count + 1))}>+</button></div>
+          <div><button type="button" aria-label="أقل" onClick={() => setCount(Math.max(1, count - 1))}>−</button><b>{num(count, lang)}</b><button type="button" aria-label="أكتر" onClick={() => setCount(Math.min(max, count + 1))}>+</button></div>
         </div>
       )}
-      <label className="ig-field">{t.note}<textarea rows="3" value={note} onChange={(e) => setNote(e.target.value)} /></label>
-      <button className="ig-btn" type="submit">{t.send}</button>
+      <label className="ig-field">{t.note}<textarea rows="3" value={note} onChange={(e) => setNote(e.target.value)} maxLength={400} /></label>
+      {err && <p className="ig-err" role="alert">{err}</p>}
+      <button className="ig-btn" type="submit" disabled={busy}>{busy ? t.sending : t.send}</button>
       <p className="ig-small">{t.rsvpNote}</p>
     </form>
   );
 }
 
+function Gifts({ ctx, t, lang }) {
+  const { d, sid, guest, mode } = ctx;
+  const [taken, setTaken] = useState(ctx.gifts || {});
+  const [mineG, setMineG] = useState(() => ls.read('talla.gift.' + (sid || 'demo'), []));
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState('');
+  const list = d.gifts || [];
+  if (!list.length && !d.cash) return null;
+  const reserve = async (g) => {
+    let name = guest ? guest.n : (getMyRsvp(sid || 'demo') || {}).name;
+    if (!name) { name = window.prompt(t.yourName) || ''; if (!name.trim()) return; }
+    setBusy(g.id);
+    try {
+      if (mode === 'live') { const r = await api('gift', { body: { id: sid, gift: g.id, name } }); if (r.taken) { setTaken({ ...taken, [g.id]: true }); setMsg(lang === 'en' ? 'Someone reserved it just now.' : 'حد حجزها قبلك بثواني.'); setBusy(''); return; } }
+      const m = [...mineG, g.id]; setMineG(m); ls.write('talla.gift.' + (sid || 'demo'), m); setTaken({ ...taken, [g.id]: true });
+    } catch (e) { setMsg(errText(e)); }
+    setBusy('');
+  };
+  return (
+    <section className="ig-card" aria-label={t.gifts}>
+      <h3 className="ig-h">{t.gifts}</h3>
+      {list.length > 0 && <p className="ig-dim" style={{ marginTop: -4 }}>{t.giftsNote}</p>}
+      <ul className="ig-gifts">
+        {list.map((g) => {
+          const mine = mineG.includes(g.id); const tk = taken[g.id];
+          return (
+            <li key={g.id}>
+              <span><Icon n="gift" size={20} /><b>{g.name}</b>{g.link && <a href={g.link} target="_blank" rel="noopener nofollow" className="ig-link">{lang === 'en' ? 'see it' : 'شوفها'}</a>}</span>
+              {mine ? <em className="ig-tag ig-tag--mine">{t.yours}</em> : tk ? <em className="ig-tag">{t.reserved}</em> : <button type="button" className="ig-btn ig-btn--sm" disabled={busy === g.id} onClick={() => reserve(g)}>{t.reserve}</button>}
+            </li>
+          );
+        })}
+      </ul>
+      {msg && <p className="ig-err" role="status">{msg}</p>}
+      {d.cash && <CashGift text={d.cash} t={t} />}
+    </section>
+  );
+}
+function CashGift({ text, t }) {
+  const [ok, setOk] = useState(false);
+  return (
+    <div className="ig-cash">
+      <p className="ig-kicker" style={{ margin: 0 }}>{t.cash}</p>
+      <p style={{ margin: '6px 0 10px', fontWeight: 700, direction: 'ltr', unicodeBidi: 'plaintext' }}>{text}</p>
+      <button type="button" className="ig-btn ig-btn--ghost ig-btn--sm" onClick={async () => { await copyText(text); setOk(true); setTimeout(() => setOk(false), 1600); }}><Icon n="copy" size={16} />{ok ? t.copied : t.copy}</button>
+    </div>
+  );
+}
+
+const norm = (s) => String(s || '').toLowerCase().replace(/[أإآا]/g, 'ا').replace(/[ىي]/g, 'ي').replace(/ة/g, 'ه').replace(/[؟?!.,،]/g, ' ');
+const SYN = [['ركن', 'نركن', 'اركن', 'باركنج', 'باركينج', 'جراج', 'عربيه', 'عربيات', 'العربيات', 'parking', 'car'], ['اطفال', 'الاطفال', 'ولاد', 'عيال', 'kids', 'children'], ['لبس', 'البس', 'دريس', 'سواريه', 'كود', 'dress'], ['ساعه', 'امتي', 'ميعاد', 'الدخول', 'بيبدا', 'time'], ['فين', 'مكان', 'عنوان', 'اوصل', 'لوكيشن', 'خريطه', 'where', 'location'], ['هديه', 'هدايا', 'gift']];
+const expand = (w) => { const g = SYN.find((x) => x.some((y) => w.includes(y) || y.includes(w))); return g ? g : [w]; };
+function Faq({ d, t }) {
+  const list = d.faq || [];
+  const [open, setOpen] = useState(null);
+  const [q, setQ] = useState('');
+  const [ans, setAns] = useState(null);
+  if (!list.length) return null;
+  const ask = (e) => {
+    e.preventDefault();
+    const words = norm(q).split(/\s+/).filter((w) => w.length > 2);
+    let best = null; let score = 0;
+    list.forEach((f, i) => { const hay = norm(f.q + ' ' + f.a); const s = words.filter((w) => expand(w).some((x) => hay.includes(x)) || hay.includes(w.slice(0, -1))).length; if (s > score) { score = s; best = i; } });
+    setAns(best === null ? { none: true } : { i: best });
+  };
+  return (
+    <section className="ig-card ig-faq" aria-label={t.ask}>
+      <h3 className="ig-h">{t.ask}</h3>
+      <div className="ig-chips">{list.map((f, i) => <button key={i} type="button" className={'ig-chip' + (open === i ? ' on' : '')} aria-expanded={open === i} onClick={() => { setOpen(open === i ? null : i); setAns(null); }}>{f.q}</button>)}</div>
+      {open !== null && <p className="ig-bubble" role="status">{list[open].a}</p>}
+      <form className="ig-ask" onSubmit={ask}><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.askPh} aria-label={t.askPh} /><button type="submit" className="ig-btn ig-btn--sm">{t.askBtn}</button></form>
+      {ans && (ans.none ? <p className="ig-bubble" role="status">{t.noAns}{d.contact && <> <a className="ig-link" href={`https://wa.me/${waNum(d.contact)}?text=${encodeURIComponent(q)}`} target="_blank" rel="noopener">{t.askHost}</a></>}</p> : <p className="ig-bubble" role="status"><b>{list[ans.i].q}</b><br />{list[ans.i].a}</p>)}
+    </section>
+  );
+}
+
+function useAlbum(ctx) {
+  const [items, setItems] = useState([]);
+  const load = async () => { if (ctx.mode !== 'live') return; try { const r = await api('album', { q: { id: ctx.sid } }); setItems(r.items || []); } catch (e) { /* ignore */ } };
+  useEffect(() => { load(); const iv = setInterval(load, 30000); return () => clearInterval(iv); }, [ctx.sid]);
+  return [items, setItems, load];
+}
+
+function Wishes({ ctx, t, items, reload }) {
+  const { sid, guest, mode } = ctx;
+  const [name, setName] = useState(guest ? guest.n : '');
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const wishes = items.filter((x) => x.k === 'w');
+  const send = async (e) => {
+    e.preventDefault();
+    if (!text.trim() || !name.trim()) { setMsg(t.needName); return; }
+    if (mode !== 'live') { setMsg(t.demoOnly); return; }
+    setBusy(true); setMsg('');
+    try { await api('media', { body: { id: sid, kind: 'w', text: text.trim(), by: name.trim() } }); setText(''); setMsg(ctx.lang === 'en' ? 'Your wishes were sent 🤍' : 'وصلت تهنئتك 🤍'); reload(); } catch (e2) { setMsg(errText(e2)); }
+    setBusy(false);
+  };
+  const sample = mode !== 'live' ? [{ mid: 's1', by: 'خالتو منى', text: 'ألف مبروك يا حبايبي، ربنا يتمم بخير ويسعدكم.' }, { mid: 's2', by: 'عمرو', text: 'مبروك يا أبطال! أحلى ليلة إن شاء الله.' }] : [];
+  return (
+    <section className="ig-card" aria-label={t.wishes}>
+      <h3 className="ig-h">{t.wishes}</h3>
+      <ul className="ig-wishes">{[...wishes, ...sample].slice(0, 30).map((w) => <li key={w.mid}><p>{w.text}</p><b>{w.by}</b></li>)}</ul>
+      <form className="ig-form" onSubmit={send} style={{ marginTop: 12 }}>
+        {!guest && <label className="ig-field">{t.yourName}<input value={name} onChange={(e) => setName(e.target.value)} /></label>}
+        <label className="ig-field"><span className="sr">{t.wishPh}</span><textarea rows="2" value={text} placeholder={t.wishPh} onChange={(e) => setText(e.target.value)} maxLength={300} /></label>
+        <button className="ig-btn ig-btn--ghost" type="submit" disabled={busy}>{busy ? t.sending : t.wishBtn}</button>
+        {msg && <p className="ig-small" role="status">{msg}</p>}
+      </form>
+    </section>
+  );
+}
+
+function Album({ ctx, t, items, setItems, reload }) {
+  const { sid, guest, mode } = ctx;
+  const [name, setName] = useState(guest ? guest.n : (getMyRsvp(sid || 'demo') || {}).name || '');
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState('');
+  const [rec, setRec] = useState(null);
+  const [secs, setSecs] = useState(0);
+  const [big, setBig] = useState(null);
+  const fileRef = useRef();
+  const photos = items.filter((x) => x.k === 'p');
+  const voices = items.filter((x) => x.k === 'v');
+  const ready = () => { if (mode !== 'live') { setMsg(t.demoOnly); return false; } if (!name.trim()) { setMsg(t.needName); return false; } return true; };
+  const upload = async (files) => {
+    if (!ready() || !files.length) return;
+    setBusy('p'); setMsg(t.uploading);
+    let ok = 0;
+    for (const f of Array.from(files).slice(0, 12)) {
+      try { const s = await shrinkImage(f); await api('media', { body: { id: sid, kind: 'p', mime: s.mime, data: s.data, by: name.trim() } }); ok++; } catch (e) { setMsg(errText(e)); }
+    }
+    setBusy(''); if (ok) { setMsg(t.uploaded); reload(); }
+  };
+  const startRec = async () => {
+    if (!ready()) return;
+    if (!navigator.mediaDevices || !window.MediaRecorder) { setMsg(ctx.lang === 'en' ? 'Recording is not supported on this browser.' : 'المتصفح ده مش بيدعم التسجيل.'); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find((m) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
+      const mr = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : undefined);
+      const chunks = []; const started = Date.now();
+      mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      mr.onstop = async () => {
+        stream.getTracks().forEach((x) => x.stop()); clearInterval(mr._iv); setRec(null);
+        const blob = new Blob(chunks, { type: (mr.mimeType || 'audio/webm').split(';')[0] });
+        setBusy('v'); setMsg(t.uploading);
+        try { await api('media', { body: { id: sid, kind: 'v', mime: blob.type, data: await blobToB64(blob), by: name.trim(), dur: Math.round((Date.now() - started) / 1000) } }); setMsg(t.uploaded); reload(); } catch (e) { setMsg(errText(e)); }
+        setBusy('');
+      };
+      mr.start(); setSecs(0);
+      mr._iv = setInterval(() => { const s = Math.round((Date.now() - started) / 1000); setSecs(s); if (s >= 45) mr.stop(); }, 500);
+      setRec(mr);
+    } catch (e) { setMsg(ctx.lang === 'en' ? 'Allow the microphone to record.' : 'اسمح بالمايك عشان تسجّل.'); }
+  };
+  return (
+    <section className="ig-card" aria-label={t.album} id="album">
+      <h3 className="ig-h">{t.album}</h3>
+      <p className="ig-dim" style={{ marginTop: -4 }}>{t.albumNote}</p>
+      {!guest && <label className="ig-field">{t.yourName}<input value={name} onChange={(e) => setName(e.target.value)} /></label>}
+      <div className="ig-row" style={{ marginTop: 10 }}>
+        <button type="button" className="ig-btn" disabled={!!busy || !!rec} onClick={() => (mode === 'live' ? fileRef.current.click() : setMsg(t.demoOnly))}><Icon n="camera" size={18} />{busy === 'p' ? t.uploading : t.addPhotos}</button>
+        {rec ? <button type="button" className="ig-btn ig-btn--rec" onClick={() => rec.stop()}><span className="ig-dot" />{t.stop} {num(secs, ctx.lang)}</button>
+          : <button type="button" className="ig-btn ig-btn--ghost" disabled={!!busy} onClick={startRec}><Icon n="music" size={18} />{busy === 'v' ? t.uploading : t.record}</button>}
+        <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { upload(e.target.files); e.target.value = ''; }} />
+      </div>
+      {msg && <p className="ig-small" role="status">{msg}</p>}
+      {photos.length > 0 && <div className="ig-grid">{photos.slice(0, 60).map((p) => <button type="button" key={p.mid} onClick={() => setBig(p)} aria-label={p.by}><img src={`/api/t?a=m&mid=${p.mid}`} alt={p.by} loading="lazy" /></button>)}</div>}
+      {voices.length > 0 && <ul className="ig-voices">{voices.slice(0, 30).map((v) => <li key={v.mid}><b>{v.by}</b><audio controls preload="none" src={`/api/t?a=m&mid=${v.mid}`} /></li>)}</ul>}
+      {big && <div className="ig-lightbox" role="dialog" aria-modal="true" onClick={() => setBig(null)}><img src={`/api/t?a=m&mid=${big.mid}`} alt={big.by} /><p>{big.by}</p></div>}
+    </section>
+  );
+}
+
+function Status({ kind, design, t }) {
+  const d = designById(design || 'velvet');
+  return (
+    <div className="ig ig--dark" style={{ '--bg': d.base }}>
+      <div className="ig-backdrop" style={{ backgroundImage: `url(/assets/art/${d.id}-sm.jpg)` }} aria-hidden="true" />
+      <div className="ig-col" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+        <div className="ig-card" style={{ maxWidth: 420 }}>
+          <Mark size={46} />
+          <h1 className="ig-h" style={{ marginTop: 12 }}>{kind === 'missing' ? t.missingT : t.pendingT}</h1>
+          <p className="ig-dim">{kind === 'missing' ? t.missingS : t.pendingS}</p>
+          <a className="ig-btn ig-btn--ghost" href="/">{t.made}</a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function App() {
-  const [inv, setInv] = useState(null);
-  const [guest, setGuest] = useState('');
+  const [ctx, setCtx] = useState(null);
+  const [status, setStatus] = useState(null);
   const [opened, setOpened] = useState(false);
   const [lang, setLang] = useState('ar');
+  const [playing, setPlaying] = useState(false);
+  const audio = useRef();
+  const fadeT = useRef();
+
   useEffect(() => {
+    initPixels();
+    try { if (window.self !== window.top) document.body.classList.add('embedded'); } catch (e) { document.body.classList.add('embedded'); }
     (async () => {
-      const raw = location.hash.slice(1);
-      const [code, g] = raw.split('~');
-      let data = null;
-      if (code) data = await decodeInvite(code);
-      if (!data) {
-        const q = new URLSearchParams(location.search);
-        if (q.get('id')) data = getInvite(q.get('id'));
+      const q = new URLSearchParams(location.search);
+      const m = location.pathname.match(/^\/i\/([a-z0-9]{4,16})/);
+      let c;
+      if (m) {
+        const sid = m[1];
+        try {
+          const r = await api('inv', { q: { id: sid, g: q.get('g'), s: q.get('s'), p: q.get('p') } });
+          if (r.status !== 'live') { setStatus({ kind: 'pending', design: r.design }); return; }
+          c = { mode: 'live', sid, d: r.data, guest: r.guest, gifts: r.gifts || {}, mine: r.mine };
+        } catch (e) { setStatus({ kind: e.status === 404 ? 'missing' : 'pending' }); return; }
+      } else if (q.get('preview')) {
+        const p = getPreview();
+        c = p ? { mode: 'preview', d: { ...p, lang: p.lang || 'ar' } } : { mode: 'demo', d: demoContent() };
+      } else {
+        c = { mode: 'demo', d: demoContent(q.get('demo') || 'velvet', q.get('occ') || 'wedding', q.get('music') || undefined) };
+        if (q.get('lang')) c.d.lang = q.get('lang');
+        if (q.get('n1')) c.d.n1 = q.get('n1').slice(0, 28);
+        if (q.get('n2')) c.d.n2 = q.get('n2').slice(0, 28);
       }
-      if (!data) data = { ...demoInvite(), message: 'بكل الحب، بندعوكم تشاركونا فرحتنا.', program: [{ time: '18:00', title: 'كتب الكتاب' }, { time: '20:00', title: 'الزفّة' }, { time: '21:30', title: 'العشا' }], story: [{ year: '2019', text: 'اتقابلنا أول مرة في الجامعة' }, { year: '2024', text: 'آدم طلبها على البحر في إسكندرية' }, { year: '2027', text: 'والليلة الكبيرة جاية' }], lang: 'both' };
-      if (g) setGuest(decodeURIComponent(g));
-      setLang(data.lang === 'en' ? 'en' : 'ar');
-      setInv(data);
-      const o = occById(data.occ);
-      document.title = `${o.ar} ${data.n1 || o.d1}${o.two ? ' و ' + (data.n2 || o.d2) : ''} | طلّة`;
+      const L = c.d.lang === 'en' ? 'en' : 'ar';
+      setLang(q.get('lang') === 'en' && c.d.lang === 'both' ? 'en' : L);
+      document.title = `${titleOf(c.d)} | طلّة`;
+      if (c.mode === 'live' && ls.read('talla.opened.' + c.sid, false)) setOpened(true);
+      setCtx(c);
+      track('view', { content_type: 'invitation', content_name: c.d.design });
     })();
   }, []);
-  const d = inv ? designById(inv.design) : null;
-  const ics = useMemo(() => (inv ? icsFor(inv) : ''), [inv]);
-  if (!inv) return <div className="ig-load"><Mark size={46} /></div>;
+
+  useEffect(() => {
+    const onVis = () => { const a = audio.current; if (!a) return; if (document.hidden) a.pause(); else if (playing) a.play().catch(() => {}); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [playing]);
+
+  const startMusic = () => {
+    const a = audio.current;
+    if (!a || !a.src) return;
+    a.volume = 0;
+    const p = a.play();
+    if (p && p.then) p.then(() => { setPlaying(true); let v = 0; clearInterval(fadeT.current); fadeT.current = setInterval(() => { v = Math.min(0.6, v + 0.04); a.volume = v; if (v >= 0.6) clearInterval(fadeT.current); }, 120); }).catch(() => setPlaying(false));
+  };
+  const toggleMusic = () => { const a = audio.current; if (!a) return; if (playing) { a.pause(); setPlaying(false); } else startMusic(); };
+
+  if (status) return <Status kind={status.kind} design={status.design} t={T.ar} />;
+  if (!ctx) return <div className="ig-load"><Mark size={46} /></div>;
+  const { d, mode, guest, sid } = ctx;
   const t = T[lang];
-  const o = occById(inv.occ);
-  const mapUrl = inv.map || (inv.address || inv.venue ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([inv.venue, inv.address].filter(Boolean).join(' ')) : '');
-  const light = d.tone === 'light';
+  const design = designById(d.design);
+  const mapQuery = [d.venue, d.address].filter(Boolean).join(' ');
+  const mapUrl = d.map || (mapQuery ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(mapQuery) : '');
+  const light = design.tone === 'light';
+  const song = d.music === 'custom' && sid ? `/api/t?a=song&id=${sid}&v=${d.songV || 1}` : musicUrl(d.music);
+  const o = occById(d.occ);
+  const mono = o.two && !d.hideBride ? `${(d.n1 || o.d1).trim()[0] || ''} ${(d.n2 || o.d2).trim()[0] || ''}` : (d.hideBride ? (d.n2 || o.d2) : (d.n1 || o.d1)).trim()[0] || '';
+  const ctxL = { ...ctx, lang };
+  const onOpen = () => {
+    startMusic();
+    if (mode === 'live') ls.write('talla.opened.' + sid, true);
+    setTimeout(() => setOpened(true), 1300);
+  };
   return (
-    <div className={'ig ' + (light ? 'ig--light' : 'ig--dark')} style={{ '--bg': d.base, '--ink': d.ink }} dir={lang === 'en' ? 'ltr' : 'rtl'} lang={lang}>
-      <div className="ig-backdrop" style={{ backgroundImage: `url(/assets/art/${d.id}-sm.jpg)` }} aria-hidden="true" />
+    <div className={'ig ' + (light ? 'ig--light' : 'ig--dark')} style={{ '--bg': design.base, '--ink': design.ink }} dir={lang === 'en' ? 'ltr' : 'rtl'} lang={lang}>
+      <div className="ig-backdrop" style={{ backgroundImage: `url(/assets/art/${design.id}-sm.jpg)` }} aria-hidden="true" />
+      {song && <audio ref={audio} src={song} loop preload="auto" />}
+      {mode !== 'live' && <div className="ig-banner">{mode === 'preview' ? t.preview : <a href={`/create?design=${design.id}&occ=${d.occ}`}>{t.demo}</a>}</div>}
+      <div className="ig-tools">
+        {d.lang === 'both' && <button type="button" className="ig-pill" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}>{lang === 'ar' ? 'English' : 'عربي'}</button>}
+        {song && <button type="button" className={'ig-pill ig-music' + (playing ? ' on' : '')} aria-pressed={playing} aria-label={t.music} onClick={toggleMusic}>
+          {playing ? <span className="ig-eq" aria-hidden="true"><i /><i /><i /></span> : <Icon n="music" size={16} />}{!playing && opened && <span>{t.playMusic}</span>}
+        </button>}
+      </div>
       <div className="ig-col">
-        {inv.lang === 'both' && <button type="button" className="ig-lang" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}>{lang === 'ar' ? 'English' : 'عربي'}</button>}
         <div className="ig-cover">
-          <Invitation design={d} occ={inv.occ} n1={inv.n1} n2={inv.n2} date={inv.date} time={inv.time} venue={inv.venue} lang={lang} />
-          <Opener fixed kind={inv.opener || d.opener} seal={d.seal} guest={guest} title={lang === 'en' ? 'Open your invitation' : 'افتح دعوتك'} onOpen={() => setTimeout(() => setOpened(true), 1300)} />
+          <Invitation design={design} occ={d.occ} n1={d.n1} n2={d.n2} date={d.date} time={d.time} venue={d.venue} lang={lang} font={d.font} still={d.still} hideBride={d.hideBride} />
+          {!opened && <Opener fixed kind={d.opener || design.opener} seal={design.seal} guest={guest ? guest.n : ''} lang={lang} mono={mono} onOpen={onOpen} />}
+          {opened && <a className="ig-more" href="#details"><span>{t.more}</span><Icon n="arrow" size={16} style={{ transform: 'rotate(-90deg)' }} /></a>}
         </div>
         {opened && (
-          <div className="ig-body">
-            {(inv.message || inv.hosts) && <div className="ig-card ig-msg">{inv.hosts && <p className="ig-kicker">{t.hosts} {inv.hosts}</p>}{inv.message && <p className="ig-quote">{inv.message}</p>}</div>}
-            {inv.date && <Countdown inv={{ ...inv, lang }} t={t} light={light} />}
-            {inv.story && inv.story.length > 0 && (
-              <div className="ig-card"><h3 className="ig-h">{t.story}</h3>
-                <ol className="ig-story">{inv.story.map((s, i) => <li key={i}><b>{lang === 'en' ? s.year : arNum(s.year)}</b><span>{s.text}</span></li>)}</ol>
-              </div>
+          <div className="ig-body" id="details">
+            {guest && (
+              <section className="ig-card ig-guest">
+                <p className="ig-kicker">{t.welcome}</p>
+                <h2 className="ig-h" style={{ margin: '2px 0 6px' }}>{guest.n}</h2>
+                {(guest.t || guest.m > 1) && <p className="ig-dim" style={{ margin: 0 }}>{guest.m > 1 ? `${t.seats}: ${t.seatsN(guest.m)}` : ''}{guest.t ? `${guest.m > 1 ? '، ' : ''}${t.table} ${num(guest.t, lang)}` : ''}</p>}
+              </section>
             )}
-            {inv.program && inv.program.length > 0 && (
-              <div className="ig-card"><h3 className="ig-h">{t.program}</h3>
-                <ul className="ig-prog">{inv.program.map((p, i) => <li key={i}><span>{p.title}</span><b>{fmtTime(p.time, lang).replace('الساعة ', '')}</b></li>)}</ul>
-              </div>
+            {(d.message || d.hosts) && <section className="ig-card ig-msg">{d.hosts && <p className="ig-kicker">{t.hosts} {d.hosts}</p>}{d.message && <p className="ig-quote">{d.message}</p>}</section>}
+            {d.date && <Countdown d={d} t={t} lang={lang} />}
+            {d.program && d.program.length > 0 && (
+              <section className="ig-card"><h3 className="ig-h">{t.program}</h3>
+                <ul className="ig-prog">{d.program.map((p, i) => <li key={i}><span>{p.title}</span><b>{fmtTime(p.time, lang).replace('الساعة ', '')}</b></li>)}</ul>
+              </section>
             )}
-            {(inv.venue || inv.address) && (
-              <div className="ig-card"><h3 className="ig-h">{t.place}</h3>
-                <p className="ig-venue"><Icon n="pin" size={22} /><span><b>{inv.venue}</b>{inv.address && <><br />{inv.address}</>}</span></p>
-                <p className="ig-when">{fmtDate(inv.date, lang)}، {fmtTime(inv.time, lang)}</p>
+            {(d.venue || d.address) && (
+              <section className="ig-card"><h3 className="ig-h">{t.place}</h3>
+                <p className="ig-venue"><Icon n="pin" size={22} /><span><b>{d.venue}</b>{d.address && <><br />{d.address}</>}</span></p>
+                <p className="ig-when">{fmtDate(d.date, lang)}، {fmtTime(d.time, lang)}</p>
+                {mapQuery && <iframe className="ig-map" title={t.place} loading="lazy" referrerPolicy="no-referrer-when-downgrade" src={`https://maps.google.com/maps?q=${encodeURIComponent(mapQuery)}&z=15&output=embed`} />}
                 <div className="ig-row">
                   {mapUrl && <a className="ig-btn" href={mapUrl} target="_blank" rel="noopener"><Icon n="pin" size={18} />{t.map}</a>}
-                  <a className="ig-btn ig-btn--ghost" href={ics} download="invitation.ics"><Icon n="cal" size={18} />{t.cal}</a>
+                  <a className="ig-btn ig-btn--ghost" href={gcalUrl(d)} target="_blank" rel="noopener"><Icon n="cal" size={18} />{t.gcal}</a>
+                  <a className="ig-btn ig-btn--ghost" href={icsUrl(d, sid)} download="invitation.ics"><Icon n="cal" size={18} />{t.cal}</a>
                 </div>
-              </div>
+                {d.dress && <p className="ig-dress"><b>{t.dress}:</b> {d.dress}</p>}
+              </section>
             )}
-            <Rsvp inv={{ ...inv, lang }} guest={guest} t={t} />
-            <a className="ig-made" href="/"><Mark size={22} />{inv.demo ? <>{t.demo}</> : t.made}</a>
+            {d.story && d.story.length > 0 && (
+              <section className="ig-card"><h3 className="ig-h">{t.story}</h3>
+                <ol className="ig-story">{d.story.map((s, i) => <li key={i}><b>{num(s.year, lang)}</b><span>{s.text}</span></li>)}</ol>
+              </section>
+            )}
+            <Rsvp ctx={ctxL} t={t} lang={lang} />
+            <Gifts ctx={ctxL} t={t} lang={lang} />
+            <Faq d={d} t={t} />
+            <Social ctx={ctxL} t={t} />
+            <a className="ig-made" href="/"><Mark size={22} />{mode === 'demo' ? t.demo : t.made}</a>
+            {mode === 'live' && <button type="button" className="ig-link" style={{ alignSelf: 'center' }} onClick={() => { ls.write('talla.opened.' + sid, false); location.reload(); }}><Icon n="repeat" size={14} /> {t.replay}</button>}
           </div>
         )}
       </div>
     </div>
+  );
+}
+
+function Social({ ctx, t }) {
+  const [items, setItems, reload] = useAlbum(ctx);
+  return (
+    <>
+      <Wishes ctx={ctx} t={t} items={items} reload={reload} />
+      {ctx.d.album !== false && <Album ctx={ctx} t={t} items={items} setItems={setItems} reload={reload} />}
+    </>
   );
 }
 

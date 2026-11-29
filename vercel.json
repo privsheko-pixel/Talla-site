@@ -1,5 +1,19 @@
 {
   "cleanUrls": true,
+  "rewrites": [
+    {
+      "source": "/i/:id",
+      "destination": "/api/t?a=page&id=:id"
+    },
+    {
+      "source": "/w/:id",
+      "destination": "/wall.html"
+    },
+    {
+      "source": "/q/:id/:gid",
+      "destination": "/door.html"
+    }
+  ],
   "headers": [
     {
       "source": "/assets/js/(.*)",
@@ -20,11 +34,11 @@
       ]
     },
     {
-      "source": "/(assets/art|fonts)/(.*)",
+      "source": "/(assets/art|assets/music|fonts)/(.*)",
       "headers": [
         {
           "key": "Cache-Control",
-          "value": "public, max-age=86400"
+          "value": "public, max-age=604800"
         }
       ]
     }

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { designById, occById, fmtDate, fmtTime } from './designs.js';
+import { initPixels, track } from './api.js';
 
 export const PHONE = '201090858139';
 export const PHONE_SHOW = '0109 085 8139';
@@ -114,10 +115,11 @@ export function Footer() {
 }
 
 export function HelpButton() {
-  return <a className="help" href={HELP_URL} target="_blank" rel="noopener"><Icon n="chat" size={22} /><span>محتاج مساعدة؟</span></a>;
+  return <a className="help" href={HELP_URL} target="_blank" rel="noopener" onClick={() => track('contact')}><Icon n="chat" size={22} /><span>محتاج مساعدة؟</span></a>;
 }
 
 export function Page({ current, children, help = true, footer = true }) {
+  useEffect(() => { initPixels(); }, []);
   return (
     <>
       <Header current={current} />
@@ -158,20 +160,22 @@ function seeded(n, seed) {
 }
 const nameSize = (t) => { const L = (t || '').length; return L <= 4 ? 16 : L <= 6 ? 14 : L <= 9 ? 11.5 : L <= 13 ? 9 : 7.5; };
 
-export function Invitation({ design, occ = 'wedding', n1, n2, date = '2027-05-13', time = '20:00', venue, lang = 'ar', small = false, line, style, className = '' }) {
+export function Invitation({ design, occ = 'wedding', n1, n2, date = '2027-05-13', time = '20:00', venue, lang = 'ar', small = false, line, style, className = '', font = '', still = false, hideBride = false }) {
   const d = typeof design === 'string' ? designById(design) : design;
   const o = occById(occ);
-  const two = o.two && n2 !== null;
-  const a = (n1 || '').trim() || o.d1;
+  const hide = hideBride && o.two;
+  const two = o.two && n2 !== null && !hide;
+  const a = hide ? ((n2 || '').trim() || o.d2) : (n1 || '').trim() || o.d1;
   const b = (n2 || '').trim() || o.d2 || '';
+  if (hide && !line) line = lang === 'en' ? 'invite you to celebrate the wedding of' : 'يتشرّفون بدعوتكم لحفل زفاف';
   const dust = useMemo(() => seeded(14, d.id.length * 7 + 3), [d.id]);
   const en = lang === 'en';
   const nameCls = 'inv__name foil foil--' + d.foil + (en ? ' inv__en' : '');
   return (
-    <div className={`inv inv--${d.tone} ${className}`} style={{ '--ink': d.ink, '--soft': d.soft, '--base': d.base, ...style }} dir={en ? 'ltr' : 'rtl'} lang={en ? 'en' : 'ar'}>
+    <div className={`inv inv--${d.tone}${font ? ' inv--f-' + font : ''}${still ? ' inv--still' : ''} ${className}`} style={{ '--ink': d.ink, '--soft': d.soft, '--base': d.base, ...style }} dir={en ? 'ltr' : 'rtl'} lang={en ? 'en' : 'ar'}>
       <img className="inv__bg" src={`/assets/art/${d.id}${small ? '-sm' : ''}.jpg`} alt="" loading={small ? 'lazy' : 'eager'} decoding="async" />
       <div className="inv__sheen" />
-      {d.tone === 'dark' && <div className="dust" aria-hidden="true">{dust.map((p, i) => <i key={i} style={{ left: p.l + '%', top: p.t + '%', animationDelay: p.d + 's', transform: `scale(${p.s})` }} />)}</div>}
+      {d.tone === 'dark' && !still && <div className="dust" aria-hidden="true">{dust.map((p, i) => <i key={i} style={{ left: p.l + '%', top: p.t + '%', animationDelay: p.d + 's', transform: `scale(${p.s})` }} />)}</div>}
       <div className="inv__text" style={{ top: d.zone[0] + '%', height: d.zone[1] - d.zone[0] + '%' }}>
         <p className="inv__line">{line || (en ? o.lineEn : o.line)}</p>
         <p className={nameCls} style={{ '--nsize': nameSize(a) + 'cqw' }}>{a}</p>
@@ -197,7 +201,7 @@ export function PhoneScreen({ design, children, overlay }) {
 }
 
 /* ---------- opener ---------- */
-export function Opener({ kind = 'curtain', seal = 'wine', guest, title, onOpen, autoOpenMs, fixed = false }) {
+export function Opener({ kind = 'curtain', seal = 'wine', guest, title, onOpen, autoOpenMs, fixed = false, mono = '', lang = 'ar' }) {
   const [state, setState] = useState(0); // 0 closed, 1 opening, 2 done
   const open = () => {
     if (state) return;
@@ -209,7 +213,7 @@ export function Opener({ kind = 'curtain', seal = 'wine', guest, title, onOpen, 
   if (kind === 'none' || state === 2) return null;
   const cls = `op op--${kind}${fixed ? ' op--fixed' : ''}${state ? ' is-open' : ''}`;
   return (
-    <button type="button" className={cls} onClick={open} aria-label="افتح الدعوة">
+    <button type="button" className={cls} onClick={open} aria-label={lang === 'en' ? 'Open the invitation' : 'افتح الدعوة'}>
       {kind === 'curtain' && <>
         <span className="op__leaf op__leaf--l op__leaf--curtain" />
         <span className="op__leaf op__leaf--r op__leaf--curtain" />
@@ -222,7 +226,7 @@ export function Opener({ kind = 'curtain', seal = 'wine', guest, title, onOpen, 
       {kind === 'seal' && <span className="op__env"><span className="op__envin">
         <span className="op__paper" />
         <span className="op__flap" />
-        <span className="op__seal"><img className="half-l" src={`/assets/art/seal-${seal}.webp`} alt="" /><img className="half-r" src={`/assets/art/seal-${seal}.webp`} alt="" /></span>
+        <span className="op__seal"><img className="half-l" src={`/assets/art/seal-${seal}.webp`} alt="" /><img className="half-r" src={`/assets/art/seal-${seal}.webp`} alt="" />{mono && <em className="op__mono" aria-hidden="true">{mono}</em>}</span>
       </span></span>}
       {kind === 'ribbon' && <>
         <span className="op__wrap" />
@@ -231,8 +235,8 @@ export function Opener({ kind = 'curtain', seal = 'wine', guest, title, onOpen, 
         <img className="op__bow" src="/assets/art/bow.webp" alt="" />
       </>}
       <span className="op__hint">
-        <span className="op__card">{guest ? <><small>دعوة خاصة لـ</small><b>{guest}</b></> : <b>{title || 'افتح دعوتك'}</b>}</span>
-        <span className="op__touch"><span className="op__tap" />المس عشان تفتح</span>
+        <span className="op__card">{guest ? <><small>{lang === 'en' ? 'A special invitation for' : 'دعوة خاصة لـ'}</small><b>{guest}</b></> : <b>{title || (lang === 'en' ? 'Open your invitation' : 'افتح دعوتك')}</b>}</span>
+        <span className="op__touch"><span className="op__tap" />{lang === 'en' ? 'Tap to open' : 'المس عشان تفتح'}</span>
       </span>
     </button>
   );
@@ -250,13 +254,28 @@ export const CUR = [
 ];
 export const PRICES = { inv: [765, 29.5], per: [2199, 195], biz: [3385, 485] };
 export const ADDONS = [
-  { id: 'wa', title: 'إرسال واتساب لكل ضيف', desc: 'رسالة باسم كل ضيف فيها لينكه، وتفكير قبل اليوم بيوم.', p: [249, 9], icon: 'send' },
-  { id: 'door', title: 'وضع الباب', desc: 'كود دخول لكل ضيف، ومسحة على الباب بتسجّل الحضور.', p: [299, 11], icon: 'qr' },
-  { id: 'seat', title: 'ترتيب الترابيزات', desc: 'كل ضيف يعرف ترابيزته من جوه الدعوة.', p: [199, 7], icon: 'table' },
-  { id: 'extra', title: 'مناسبة تانية بنفس القايمة', desc: 'الحنّة أو كتب الكتاب، بنفس الضيوف والردود.', p: [299, 11], icon: 'cal' },
-  { id: 'video', title: 'فيديو دعوة للستوري', desc: 'نفس تصميمكم متحرك، جاهز للواتساب والإنستجرام.', p: [199, 7], icon: 'video' },
-  { id: 'domain', title: 'لينك باسمكم', desc: 'دومين خاص باسمكم لمدة سنة.', p: [449, 15], icon: 'link' },
-  { id: 'custom', title: 'تصميم مخصوص', desc: 'مصمم بيرسم دعوتكم من الأول على ذوقكم.', p: [1499, 49], icon: 'edit' }
+  { id: 'vip', title: 'فريق VIP بيكلّم ضيوفك', desc: 'فريقنا بيتصل بالضيوف اللي مردّوش ويأكد الحضور، وبيبعتلك التقرير.', p: [1499, 49], icon: 'phone' },
+  { id: 'custom', title: 'تصميم مخصوص', desc: 'مصمم بيرسم دعوتكم من الأول على ذوقكم.', p: [1499, 49], icon: 'edit' },
+  { id: 'video', title: 'فيديو دعوة للستوري', desc: 'نفس تصميمكم متحرك بالموسيقى، جاهز للواتساب والإنستجرام.', p: [199, 7], icon: 'video' },
+  { id: 'domain', title: 'لينك باسمكم', desc: 'دومين خاص باسمكم لمدة سنة.', p: [449, 15], icon: 'link' }
+];
+// Everything below comes in every invitation, no extra charge.
+export const INCLUDED = [
+  ['spark', 'تصميم فاخر متحرك أو ثابت، وفتحة سينمائية باسم كل ضيف'],
+  ['music', 'موسيقى خلفية، أو أغنيتكم انتو'],
+  ['users', 'لينك خاص لكل ضيف باسمه، وضيوف من غير حد'],
+  ['check', 'تأكيد حضور: جاي، مش جاي، يمكن، مع عدد الأفراد'],
+  ['send', 'إرسال على واتساب برسالة باسم كل ضيف، وتذكير للي مردّوش'],
+  ['qr', 'كود دخول لكل ضيف ووضع الباب بيسجّل الحضور'],
+  ['table', 'كل ضيف يعرف ترابيزته من جوه الدعوة'],
+  ['photo', 'ألبوم بيرفع فيه الضيوف صورهم ورسايل صوتية، وشاشة صور لايف للقاعة'],
+  ['gift', 'قايمة هدايا وهدية نقدي'],
+  ['chat', 'مساعد بيرد على أسئلة الضيوف: الدريس كود، الباركينج، الأطفال'],
+  ['chart', 'داشبورد لايف: الردود، اللي فتح، مصدر كل فتحة، ومدن الضيوف'],
+  ['edit', 'تعدّل الميعاد أو المكان في أي وقت، واللينك هو هو'],
+  ['cal', 'عدّ تنازلي، تاريخ هجري، خريطة، وإضافة للتقويم'],
+  ['globe', 'عربي وإنجليزي، والضيف يختار'],
+  ['card', 'تقرير حضور بعد الفرح، وتصدير الضيوف Excel']
 ];
 export function detectCur() {
   try {

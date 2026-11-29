@@ -12,11 +12,21 @@ const require = createRequire(path.join(NODE_MODULES, 'x.js'));
 const esbuild = require('esbuild');
 
 const SITE = 'https://talla-ochre.vercel.app';
+const HOME_DESC = 'دعوات فرح وخطوبة وكتب كتاب وسبوع وعيد ميلاد ديجيتال بتصاميم فاخرة متحركة وموسيقى. كل ضيف بياخد لينك باسمه، والردود بتتعدّ لوحدها. ابنيها ببلاش وادفع لما تنشر.';
+const GULF_DESC = 'دعوات زواج وملكة وخطوبة ومواليد إلكترونية بتصاميم فاخرة متحركة وموسيقى. كل ضيف يوصله رابط باسمه، والردود تنحسب لحالها، وتاريخ هجري. سوّها ببلاش وادفع لما تنشرها.';
 const PAGES = [
-  { file: 'index.html', entry: 'home', title: 'طلّة | دعوات ديجيتال بتتفتح زي الهدية', desc: 'دعوات فرح وخطوبة وسبوع وعيد ميلاد ديجيتال بتصاميم فاخرة متحركة. كل ضيف بياخد لينك باسمه، والردود بتتعدّ لوحدها. ابنيها ببلاش وادفع لما تنشر.' },
-  { file: 'create.html', entry: 'create', title: 'اعمل دعوتك | طلّة', desc: 'اختار المناسبة والتصميم واكتب أساميكم، وشوفوا دعوتكم زي ما الضيوف هيشوفوها.' },
+  { file: 'index.html', entry: 'home', title: 'طلّة | دعوات ديجيتال بتتفتح زي الهدية', desc: HOME_DESC },
+  { file: 'sa.html', entry: 'home', market: 'sa', locale: 'ar_SA', title: 'طلّة السعودية | دعوات زواج إلكترونية فاخرة', desc: GULF_DESC },
+  { file: 'kw.html', entry: 'home', market: 'kw', locale: 'ar_KW', title: 'طلّة الكويت | دعوات أعراس إلكترونية فاخرة', desc: GULF_DESC },
+  { file: 'om.html', entry: 'home', market: 'om', locale: 'ar_OM', title: 'طلّة عُمان | دعوات أعراس إلكترونية فاخرة', desc: GULF_DESC },
+  { file: 'ae.html', entry: 'home', market: 'ae', locale: 'ar_AE', title: 'طلّة الإمارات | دعوات زواج إلكترونية فاخرة', desc: GULF_DESC },
+  { file: 'qa.html', entry: 'home', market: 'qa', locale: 'ar_QA', title: 'طلّة قطر | دعوات زواج إلكترونية فاخرة', desc: GULF_DESC },
+  { file: 'create.html', entry: 'create', title: 'اعمل دعوتك | طلّة', desc: 'اختار المناسبة والتصميم والموسيقى واكتب أساميكم، وشوفوا دعوتكم كاملة زي ما الضيوف هيشوفوها.' },
   { file: 'i.html', entry: 'invite', title: 'دعوة | طلّة', desc: 'افتح الدعوة.', noindex: true },
   { file: 'dashboard.html', entry: 'dashboard', title: 'دعواتي | طلّة', desc: 'تابع ضيوفك وردودهم وابعتلهم الدعوة.', noindex: true },
+  { file: 'admin.html', entry: 'admin', title: 'الإدارة | طلّة', desc: 'إدارة طلّة.', noindex: true },
+  { file: 'wall.html', entry: 'wall', title: 'شاشة الصور | طلّة', desc: 'صور الضيوف لايف.', noindex: true },
+  { file: 'door.html', entry: 'door', title: 'الباب | طلّة', desc: 'تسجيل وصول الضيوف.', noindex: true },
   { file: 'sites.html', entry: 'sites', title: 'موقعك من حسابك في دقيقة | طلّة', desc: 'موقع شخصي أو موقع لشغلك بيتبني من حسابك على إنستجرام أو تيك توك، بزرار واتساب ونموذج استفسارات.' },
   { file: 'partners.html', entry: 'partners', title: 'برنامج شركاء طلّة', desc: 'لمنظمي الأفراح والمصورين والقاعات وصنّاع المحتوى: كود ولينك باسمك ونسبة من كل طلب.' },
   { file: 'privacy.html', entry: 'legal', doc: 'privacy', title: 'سياسة الخصوصية | طلّة', desc: 'إزاي طلّة بتتعامل مع بياناتك وبيانات ضيوفك.' },
@@ -57,7 +67,7 @@ for (const p of PAGES) {
 ${p.noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${SITE}/${p.file === 'index.html' ? '' : p.file.replace('.html', '')}">`}
 <meta name="theme-color" content="#140A33">
 <meta property="og:type" content="website">
-<meta property="og:locale" content="ar_EG">
+<meta property="og:locale" content="${p.locale || 'ar_EG'}">
 <meta property="og:site_name" content="طلّة">
 <meta property="og:title" content="${p.title}">
 <meta property="og:description" content="${p.desc}">
@@ -67,12 +77,14 @@ ${p.noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" 
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="${fav}" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/icon-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="طلّة">
 <link rel="preload" href="/fonts/ArefRuqaa-Bold.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="/fonts/Alexandria.woff" as="font" type="font/woff" crossorigin>
 <link rel="stylesheet" href="/assets/css/${cssName}">
-<script>/* ads pixels go here when ready (Meta / TikTok / Google) */</script>
 </head>
-<body${p.doc ? ` data-doc="${p.doc}"` : ''}>
+<body${p.doc ? ` data-doc="${p.doc}"` : ''}${p.market ? ` data-market="${p.market}"` : ''}>
 <div id="app"></div>
 <noscript><p style="padding:24px;color:#FFF4E6">شغّل الجافاسكريبت عشان تشوف طلّة.</p></noscript>
 <script type="module" src="${entryFile[p.entry]}"></script>
@@ -86,13 +98,23 @@ fs.writeFileSync(path.join(root, '404.html'), `<!doctype html><html lang="ar" di
 
 fs.writeFileSync(path.join(root, 'vercel.json'), JSON.stringify({
   cleanUrls: true,
+  rewrites: [
+    { source: '/i/:id', destination: '/api/t?a=page&id=:id' },
+    { source: '/w/:id', destination: '/wall.html' },
+    { source: '/q/:id/:gid', destination: '/door.html' }
+  ],
   headers: [
     { source: '/assets/js/(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
     { source: '/assets/css/(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
-    { source: '/(assets/art|fonts)/(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=86400' }] }
+    { source: '/(assets/art|assets/music|fonts)/(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=604800' }] }
   ]
 }, null, 2) + '\n');
 
-fs.writeFileSync(path.join(root, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /i\nDisallow: /dashboard\nSitemap: ${SITE}/sitemap.xml\n`);
+fs.writeFileSync(path.join(root, 'manifest.webmanifest'), JSON.stringify({
+  name: 'طلّة', short_name: 'طلّة', lang: 'ar', dir: 'rtl', start_url: '/dashboard', display: 'standalone',
+  background_color: '#140A33', theme_color: '#140A33', icons: [{ src: '/assets/icon-180.png', sizes: '180x180', type: 'image/png' }, { src: '/assets/icon-512.png', sizes: '512x512', type: 'image/png' }]
+}, null, 2) + '\n');
+
+fs.writeFileSync(path.join(root, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /i\nDisallow: /dashboard\nDisallow: /admin\nDisallow: /door\nDisallow: /w/\nDisallow: /q/\nDisallow: /api/\nSitemap: ${SITE}/sitemap.xml\n`);
 fs.writeFileSync(path.join(root, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${PAGES.filter((p) => !p.noindex).map((p) => `  <url><loc>${SITE}/${p.file === 'index.html' ? '' : p.file.replace('.html', '')}</loc></url>`).join('\n')}\n</urlset>\n`);
 console.log('built', Object.keys(entryFile).length, 'entries', cssName);

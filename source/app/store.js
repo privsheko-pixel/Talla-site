@@ -1,13 +1,18 @@
-// Local data layer. Everything lives in this browser for now; swap these functions for API calls
-// when a backend (accounts, RSVP collection, payments) is connected.
+// Data layer. Drafts live in this browser; once submitted, invitations live on the server
+// (id = sid) and this browser keeps the host key that unlocks them.
+import { api } from './api.js';
+import { musicFor } from './designs.js';
+
 const KEY = 'talla.invites.v1';
-export const newId = () => Math.random().toString(36).slice(2, 10);
+const ABC = 'abcdefghijkmnpqrstuvwxyz23456789';
+export const newId = (n = 8) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, (x) => ABC[x % ABC.length]).join(''); };
 
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
-const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage full or blocked */ } };
+const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
+export const ls = { read, write };
 
 export const listInvites = () => read(KEY, []);
-export const getInvite = (id) => listInvites().find((x) => x.id === id) || null;
+export const getInvite = (id) => listInvites().find((x) => x.id === id || (x.sid && x.sid === id)) || null;
 export function saveInvite(inv) {
   const all = listInvites();
   const i = all.findIndex((x) => x.id === inv.id);
@@ -25,70 +30,108 @@ export function defaultDate() {
 
 export function blankInvite(occ = 'wedding') {
   return {
-    id: newId(), occ, n1: '', n2: '', design: 'velvet', opener: 'curtain', date: defaultDate(), time: '20:00',
-    venue: '', address: '', map: '', message: '', hosts: '', program: [], story: [], lang: 'ar', addons: [],
+    id: newId(), occ, n1: '', n2: '', design: 'velvet', opener: 'curtain', still: false, music: musicFor(occ), font: '', hijri: true, hideBride: false,
+    date: defaultDate(), time: '20:00', venue: '', address: '', map: '', message: '', hosts: '', dress: '', contact: '',
+    program: [], story: [], faq: [], gifts: [], cash: '', album: true, rsvpBy: '', lang: 'ar', addons: [],
     status: 'draft', guests: [], createdAt: Date.now()
   };
 }
 
-/* ---------- guests & replies (local) ---------- */
-export function addGuests(inv, lines) {
+export const CONTENT = ['occ', 'n1', 'n2', 'design', 'opener', 'still', 'music', 'songV', 'font', 'hijri', 'hideBride', 'date', 'time', 'venue', 'address', 'map', 'message', 'hosts', 'program', 'story', 'lang', 'faq', 'gifts', 'cash', 'contact', 'dress', 'album', 'rsvpBy'];
+export const content = (inv) => {
+  const o = {};
+  for (const k of CONTENT) if (inv[k] !== undefined) o[k] = inv[k];
+  o.program = (o.program || []).filter((p) => p && (p.title || p.time));
+  o.story = (o.story || []).filter((p) => p && (p.text || p.year));
+  o.faq = (o.faq || []).filter((p) => p && p.q && p.a);
+  o.gifts = (o.gifts || []).filter((g) => g && g.name);
+  return o;
+};
+
+/* ---------- guests ---------- */
+const PHONE_RE = /((?:\+|00)?\d[\d\s-]{7,}\d)/;
+export function parseGuests(text) {
   const out = [];
-  lines.forEach((raw) => {
-    const t = raw.trim();
-    if (!t) return;
-    const m = t.match(/^(.*?)[\s,،:\-]*((?:\+|00)?\d[\d\s-]{7,})$/);
-    const name = (m ? m[1] : t).trim() || t;
-    const phone = m ? m[2].replace(/[\s-]/g, '') : '';
-    out.push({ id: newId(), name, phone, group: '', status: 'pending', count: 0, checkedIn: false });
+  String(text || '').split(/\r?\n/).forEach((raw) => {
+    const line = raw.trim();
+    if (!line) return;
+    let cells = line.includes('\t') ? line.split('\t') : line.includes(',') && line.split(',').length > 1 && PHONE_RE.test(line) ? line.split(',') : null;
+    let name = ''; let phone = ''; let group = ''; let table = '';
+    if (cells) {
+      cells = cells.map((c) => c.trim());
+      const pi = cells.findIndex((c) => PHONE_RE.test(c) && c.replace(/\D/g, '').length >= 8);
+      if (pi >= 0) { phone = cells[pi].replace(/[\s-]/g, ''); cells.splice(pi, 1); }
+      [name = '', group = '', table = ''] = cells;
+    } else {
+      const m = line.match(/^(.*?)[\s,،:\-]*((?:\+|00)?\d[\d\s-]{7,})$/);
+      name = (m ? m[1] : line).trim() || line;
+      phone = m ? m[2].replace(/[\s-]/g, '') : '';
+    }
+    if (!name || /^(name|الاسم|اسم)$/i.test(name)) return;
+    out.push({ id: newId(6), name: name.slice(0, 60), phone, group: group.slice(0, 40), table: table.slice(0, 12), max: 0, status: 'pending', count: 0 });
   });
-  return { ...inv, guests: [...(inv.guests || []), ...out] };
+  return out;
+}
+export function addGuests(inv, text) {
+  const add = parseGuests(text);
+  const have = new Set((inv.guests || []).map((g) => g.name + '|' + g.phone));
+  return { ...inv, guests: [...(inv.guests || []), ...add.filter((g) => !have.has(g.name + '|' + g.phone))] };
 }
 
+/* ---------- links ---------- */
+const origin = () => (typeof location !== 'undefined' ? location.origin : '');
+export const inviteUrl = (inv, g, src) => {
+  if (!inv || !inv.sid) return '';
+  const q = [];
+  if (g) q.push('g=' + g.id);
+  if (src) q.push('s=' + src);
+  return `${origin()}/i/${inv.sid}${q.length ? '?' + q.join('&') : ''}`;
+};
+export const entryUrl = (inv, g) => `${origin()}/q/${inv.sid}/${g.id}`;
+export const doorUrl = (inv) => `${origin()}/door#${inv.sid}.${inv.dk || ''}`;
+export const wallUrl = (inv) => `${origin()}/w/${inv.sid}`;
+
+/* ---------- server sync ---------- */
+export async function submitInvite(inv, pay, proof) {
+  const r = await api('submit', { body: { inv: content(inv), pay, proof, id: inv.sid || undefined, key: inv.sid ? inv.key : undefined } });
+  const next = saveInvite({ ...inv, sid: r.id, key: r.key || inv.key, dk: r.dk || inv.dk, status: r.status, note: '', pay: { ...pay, at: Date.now() } });
+  if (next.guests && next.guests.length) pushGuests(next).catch(() => {});
+  return next;
+}
+export const pullHost = (inv) => api('host', { q: { id: inv.sid, key: inv.key } });
+export const pushContent = (inv) => api('save', { body: { id: inv.sid, key: inv.key, inv: content(inv) } });
+export const pushGuests = (inv) => api('save', { body: { id: inv.sid, key: inv.key, guests: (inv.guests || []).map(({ id, name, phone, group, table, max, status, count, sentAt }) => ({ id, name, phone, group, table, max, status, count, sentAt })) } });
+
+/* ---------- preview of a draft on the real guest page ---------- */
+export const setPreview = (inv) => write('talla.preview', content(inv));
+export const getPreview = () => read('talla.preview', null);
+
+/* ---------- this guest's own reply (kept on their phone too) ---------- */
 export const rsvpKey = (id) => 'talla.rsvp.' + id;
 export const getMyRsvp = (id) => read(rsvpKey(id), null);
 export const saveMyRsvp = (id, r) => write(rsvpKey(id), { ...r, at: Date.now() });
 
-/* ---------- share links: invitation packed into the URL ---------- */
-const FIELDS = [['occ', 'o'], ['n1', 'a'], ['n2', 'b'], ['design', 'd'], ['opener', 'p'], ['date', 't'], ['time', 'h'], ['venue', 'v'], ['address', 'ad'], ['map', 'm'], ['message', 'ms'], ['hosts', 'ho'], ['program', 'pr'], ['story', 'st'], ['lang', 'l'], ['id', 'i'], ['phone', 'ph']];
-
-const b64u = (u8) => { let s = ''; for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
-const unb64u = (s) => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
-async function pipe(u8, Stream) { const s = new Stream('deflate-raw'); const w = s.writable.getWriter(); w.write(u8); w.close(); return new Uint8Array(await new Response(s.readable).arrayBuffer()); }
-
-export async function encodeInvite(inv) {
-  const o = {};
-  FIELDS.forEach(([k, s]) => { const v = inv[k]; if (v !== undefined && v !== '' && !(Array.isArray(v) && !v.length)) o[s] = v; });
-  const u8 = new TextEncoder().encode(JSON.stringify(o));
-  if (typeof CompressionStream !== 'undefined') {
-    try { return 'z' + b64u(await pipe(u8, CompressionStream)); } catch (e) { /* fall through */ }
-  }
-  return 'p' + b64u(u8);
-}
-export async function decodeInvite(code) {
-  if (!code) return null;
-  try {
-    let u8 = unb64u(code.slice(1));
-    if (code[0] === 'z') u8 = await pipe(u8, DecompressionStream);
-    const o = JSON.parse(new TextDecoder().decode(u8));
-    const inv = {};
-    FIELDS.forEach(([k, s]) => { if (o[s] !== undefined) inv[k] = o[s]; });
-    return inv;
-  } catch (e) { return null; }
-}
-export async function shareUrl(inv, guest) {
-  const code = await encodeInvite(inv);
-  const base = (typeof location !== 'undefined' ? location.origin : '') + '/i#' + code;
-  return guest ? base + '~' + encodeURIComponent(guest) : base;
+/* ---------- sample content ---------- */
+export function demoContent(design = 'velvet', occ = 'wedding', music) {
+  const two = ['wedding', 'engage', 'katb'].includes(occ);
+  const names = { wedding: ['سلمى', 'آدم'], engage: ['مريم', 'يوسف'], katb: ['نور', 'عمر'], henna: ['سلمى', ''], sebou: ['يونس', ''], bday: ['ملك', ''], grad: ['زياد', ''], gather: ['لمّة العيلة', ''] }[occ] || ['سلمى', 'آدم'];
+  return {
+    occ, n1: names[0], n2: two ? names[1] : '', design, opener: '', music: music || musicFor(occ), date: '2027-05-13', time: '20:00',
+    venue: 'قاعة النيل، المعادي', address: 'كورنيش المعادي، القاهرة', lang: 'both', dress: 'سواريه',
+    hosts: two ? 'عائلتي الشافعي والمصري' : '', message: 'بكل الحب، بندعوكم تشاركونا فرحتنا. وجودكم هو أحلى هدية.',
+    program: [{ time: '18:00', title: 'كتب الكتاب' }, { time: '20:00', title: 'الزفّة' }, { time: '21:30', title: 'العشا' }],
+    story: two ? [{ year: '2019', text: 'اتقابلنا أول مرة في الجامعة' }, { year: '2024', text: 'آدم طلبها على البحر في إسكندرية' }, { year: '2027', text: 'والليلة الكبيرة جاية' }] : [],
+    faq: [{ q: 'الدريس كود إيه؟', a: 'سواريه، والألوان الفاتحة منورة.' }, { q: 'فيه مكان للعربيات؟', a: 'أيوه، فيه جراج قدام القاعة ببلاش.' }, { q: 'ينفع أجيب الأطفال؟', a: 'الأطفال منورين، وفيه ركن ليهم.' }],
+    gifts: [{ id: 'g1', name: 'طقم فناجين قهوة', link: '' }, { id: 'g2', name: 'خلاط كهربائي', link: '' }, { id: 'g3', name: 'سجادة للصالة', link: '' }],
+    cash: '', album: true, demo: true
+  };
 }
 
-/* ---------- demo data for an empty dashboard ---------- */
 const DEMO_NAMES = ['خالتو منى', 'عمرو وهبة', 'دينا وجوزها', 'عم صلاح', 'مروة صاحبة سلمى', 'كريم ومراته', 'تيتا فاطمة', 'هند', 'محمود عبد الله', 'سارة', 'أحمد سمير', 'ريم', 'عائلة الشافعي', 'نهى', 'باسم', 'ليلى', 'يوسف', 'جيران الدور التالت', 'شيرين', 'حسام'];
 export function demoInvite() {
   const st = ['yes', 'yes', 'yes', 'maybe', 'yes', 'opened', 'yes', 'no', 'sent', 'yes', 'yes', 'pending', 'yes', 'opened', 'yes', 'maybe', 'yes', 'sent', 'yes', 'yes'];
   return {
-    ...blankInvite('wedding'), id: 'demo', n1: 'سلمى', n2: 'آدم', design: 'velvet', opener: 'curtain', date: '2027-05-13', time: '20:00',
-    venue: 'قاعة النيل، المعادي', address: 'كورنيش المعادي، القاهرة', status: 'published', demo: true,
-    guests: DEMO_NAMES.map((n, i) => ({ id: 'g' + i, name: n, phone: '', group: i < 7 ? 'العيلة' : i < 14 ? 'الصحاب' : 'الجيران', status: st[i], count: st[i] === 'yes' ? 1 + (i % 4) : 0, checkedIn: i % 5 === 0 && st[i] === 'yes' }))
+    ...blankInvite('wedding'), ...demoContent('velvet', 'wedding'), id: 'demo', opener: 'curtain', status: 'live', demo: true,
+    guests: DEMO_NAMES.map((n, i) => ({ id: 'g' + i, name: n, phone: '', group: i < 7 ? 'العيلة' : i < 14 ? 'الصحاب' : 'الجيران', table: String(1 + (i % 6)), max: 0, status: st[i], count: st[i] === 'yes' ? 1 + (i % 4) : 0, checkedIn: i % 5 === 0 && st[i] === 'yes' }))
   };
 }

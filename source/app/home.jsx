@@ -1,8 +1,20 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Page, Invitation, Opener, PhoneScreen, Icon, useNow, reduceMotion, ADDONS, PRICES, money, useCur, CurrencyPicker, useToast } from './components.jsx';
+import { Page, Invitation, Opener, PhoneScreen, Icon, useNow, reduceMotion, ADDONS, INCLUDED, PRICES, money, useCur, CurrencyPicker, useToast } from './components.jsx';
+import { track } from './api.js';
 import { OCCASIONS, DESIGNS, designsFor, occById, arNum } from './designs.js';
 import { qrPath } from './qr.js';
+
+/* ---------- markets (Gulf landing pages use their own dialect and currency) ---------- */
+const MARKETS = {
+  sa: { cur: 'SAR', h: <>الفرحة تبدأ<br />من الدعوة.</>, lead: 'دعوة تنفتح مثل الهدية، توصل كل ضيف باسمه، وتحسب الردود لين يوصلون الباب. سوّها كاملة ببلاش في دقايق، وادفع بس لما تنشرها.', tick: 'التاريخ الهجري والميلادي، وبالريال' },
+  kw: { cur: 'KWD', h: <>حياكم الله،<br />الفرحة تبدي من الدعوة.</>, lead: 'دعوة تنفتح مثل الهدية، توصل لكل ضيف باسمه، وتعد الردود لين يوصلون الباب. سوّوها كاملة ببلاش، وادفعوا بس لما تنشرونها.', tick: 'بالدينار الكويتي، وتاريخ هجري' },
+  om: { cur: 'OMR', h: <>الفرحة تبدأ<br />من الدعوة.</>, lead: 'دعوة تنفتح مثل الهدية، توصل كل ضيف باسمه، وتحسب الردود لين يوصلون الباب. سوّوها كاملة ببلاش، وادفعوا بس لما تنشرونها.', tick: 'بالريال العماني، وتاريخ هجري' },
+  ae: { cur: 'AED', h: <>الفرحة تبدأ<br />من الدعوة.</>, lead: 'دعوة تنفتح مثل الهدية، توصل كل ضيف باسمه، وتحسب الردود لين يوصلون الباب. سوّها كاملة ببلاش، وادفع بس لما تنشرها.', tick: 'بالدرهم، وتاريخ هجري' },
+  qa: { cur: 'QAR', h: <>الفرحة تبدأ<br />من الدعوة.</>, lead: 'دعوة تنفتح مثل الهدية، توصل كل ضيف باسمه، وتحسب الردود لين يوصلون الباب. سوّها كاملة ببلاش، وادفع بس لما تنشرها.', tick: 'بالريال القطري، وتاريخ هجري' }
+};
+const MARKET = MARKETS[(typeof document !== 'undefined' && document.body.dataset.market) || ''] || null;
+if (MARKET) { try { if (!localStorage.getItem('talla.cur')) localStorage.setItem('talla.cur', MARKET.cur); } catch (e) { /* ignore */ } }
 
 /* ---------- small helpers ---------- */
 function seeded(n, seed) { let s = seed; const r = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; }; return Array.from({ length: n }, r); }
@@ -56,16 +68,16 @@ function Hero() {
       <Lights />
       <div className="wrap hm-hero__in">
         <div className="hm-hero__text">
-          <h1 className="h1 hm-write" style={{ animationDelay: d + 's' }}>الفرحة بتبدأ<br />من الدعوة.</h1>
-          <p className="lead" style={{ animation: `rise .9s ease ${d + 0.35}s both` }}>دعوة بتتفتح زي الهدية، بتوصل كل ضيف باسمه، وبتعدّ الردود لحد ما الضيوف يوصلوا الباب. ابنوها كاملة ببلاش في دقايق، وادفعوا بس لما تنشروا.</p>
+          <h1 className="h1 hm-write" style={{ animationDelay: d + 's' }}>{MARKET ? MARKET.h : <>الفرحة بتبدأ<br />من الدعوة.</>}</h1>
+          <p className="lead" style={{ animation: `rise .9s ease ${d + 0.35}s both` }}>{MARKET ? MARKET.lead : 'دعوة بتتفتح زي الهدية بموسيقى، بتوصل كل ضيف باسمه، وبتعدّ الردود لحد ما الضيوف يوصلوا الباب. ابنوها كاملة ببلاش في دقايق، وادفعوا بس لما تنشروا.'}</p>
           <div className="hm-ctas" style={{ animation: `rise .9s ease ${d + 0.6}s both` }}>
             <a className="btn btn--gold btn--lg" href="/create">ابدأ دعوتك ببلاش</a>
             <a className="btn btn--ghost btn--lg" href="#designs">شوف التصاميم</a>
           </div>
           <ul className="hm-ticks" style={{ animation: `rise .9s ease ${d + 0.85}s both` }}>
-            <li><Icon n="check" size={18} color="var(--gold)" sw={2.4} />بتدفع بس لما تنشر</li>
-            <li><Icon n="check" size={18} color="var(--gold)" sw={2.4} />الضيف مش محتاج أبلكيشن</li>
-            <li><Icon n="check" size={18} color="var(--gold)" sw={2.4} />من مصر للخليج، وبعملة بلدك</li>
+            <li><Icon n="check" size={18} color="var(--gold)" sw={2.4} />{MARKET ? 'تدفع بس لما تنشر' : 'بتدفع بس لما تنشر'}</li>
+            <li><Icon n="check" size={18} color="var(--gold)" sw={2.4} />{MARKET ? 'الضيف ما يحتاج تطبيق' : 'الضيف مش محتاج أبلكيشن'}</li>
+            <li><Icon n="check" size={18} color="var(--gold)" sw={2.4} />{MARKET ? MARKET.tick : 'من مصر للخليج، وبعملة بلدك'}</li>
           </ul>
         </div>
         <div className="hm-hero__phone" style={{ animation: `rise 1s ease ${d + 0.3}s both` }}><HeroPhone /></div>
@@ -84,6 +96,7 @@ function Hero() {
 
 /* ---------- designs with live names ---------- */
 function Designs() {
+  const [ex, setEx] = useState(null);
   const [occ, setOcc] = useState('wedding');
   const [a, setA] = useState('');
   const [b, setB] = useState('');
@@ -96,7 +109,7 @@ function Designs() {
         <div className="hm-split">
           <div>
             <h2 className="h2">اكتبوا أساميكم،<br />وشوفوها على كل تصميم.</h2>
-            <p className="lead">تصاميم بخامات حقيقية: مخمل، رخام، حرير، ورق قطن، وزجاج معشّق. وأساميكم مكتوبة بدهب بيلمع.</p>
+            <p className="lead">تصاميم بخامات حقيقية: مخمل، رخام، حرير، ورق قطن، وزجاج معشّق. دوسوا على أي تصميم وشوفوه دعوة كاملة بالموسيقى، زي ما الضيف هيشوفها.</p>
           </div>
           <div className="hm-form">
             <div className="chips" role="group" aria-label="المناسبة">{OCCASIONS.map((x) => <button key={x.id} type="button" className="chip" aria-pressed={occ === x.id} onClick={() => setOcc(x.id)}>{x.ar}</button>)}</div>
@@ -108,14 +121,27 @@ function Designs() {
         </div>
         <div className="hm-rail">
           {list.map((d) => (
-            <a key={d.id} className="hm-card" href={href(d)} aria-label={`ابدأ بتصميم ${d.ar}`}>
-              <span className="hm-card__inv"><Invitation design={d} occ={occ} n1={a} n2={b} small /></span>
-              <span className="hm-card__cap"><b>{d.ar}</b><small>ابدأ بيه</small></span>
-            </a>
+            <div key={d.id} className="hm-card">
+              <button type="button" className="hm-card__inv" onClick={() => { setEx(d); track('view', { content_type: 'design', content_name: d.id }); }} aria-label={`شوف مثال كامل بتصميم ${d.ar}`}><Invitation design={d} occ={occ} n1={a} n2={b} small /><span className="hm-card__play"><Icon n="play" size={18} />شوف مثال</span></button>
+              <span className="hm-card__cap"><b>{d.ar}</b><a href={href(d)}>ابدأ بيه</a></span>
+            </div>
           ))}
         </div>
       </div>
+      {ex && <Example d={ex} occ={occ} a={a} b={b} href={href(ex)} onClose={() => setEx(null)} />}
     </section>
+  );
+}
+
+function Example({ d, occ, a, b, href, onClose }) {
+  useEffect(() => { const k = (e) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); document.body.style.overflow = 'hidden'; return () => { window.removeEventListener('keydown', k); document.body.style.overflow = ''; }; }, []);
+  const src = `/i?demo=${d.id}&occ=${occ}${a ? '&n1=' + encodeURIComponent(a) : ''}${b ? '&n2=' + encodeURIComponent(b) : ''}`;
+  return (
+    <div className="cr-fullpv" role="dialog" aria-modal="true" aria-label={'مثال ' + d.ar}>
+      <div className="cr-fullpv__frame"><iframe src={src} title={'مثال ' + d.ar} allow="autoplay" /></div>
+      <div className="hm-exbar"><a className="btn btn--gold" href={href}>اعمل دعوتك بالتصميم ده</a></div>
+      <button type="button" className="cr-close cr-close--pv" aria-label="اقفل المثال" onClick={onClose}><Icon n="close" size={22} /></button>
+    </div>
   );
 }
 
@@ -148,7 +174,7 @@ function Openers() {
 function LiveDemo() {
   const ref = useRef();
   const vis = useInView(ref, '200px');
-  const feats = [['heart', 'حكايتكم', 'إزاي اتقابلتوا، بكلامكم.'], ['cal', 'برنامج اليوم', 'كتب الكتاب والزفّة والعشا.'], ['pin', 'المكان على الخريطة', 'ضغطة والضيف يوصل.'], ['clock', 'عدّاد لحد اليوم', 'شغال بالثانية.'], ['check', 'الرد في ضغطتين', 'ومعاه عدد المرافقين.'], ['globe', 'عربي وإنجليزي', 'والضيف يبدّل بضغطة.'], ['photo', 'ألبوم صور', 'والضيوف يرفعوا صورهم.'], ['spark', 'ضيفها للتقويم', 'عشان محدش ينسى.']];
+  const feats = [['music', 'موسيقى', 'بتبدأ أول ما الضيف يفتح.'], ['cal', 'برنامج اليوم', 'كتب الكتاب والزفّة والعشا.'], ['pin', 'خريطة جوه الدعوة', 'ضغطة والضيف يوصل.'], ['clock', 'عدّاد وتاريخ هجري', 'شغال بالثانية.'], ['check', 'الرد في ضغطتين', 'ومعاه عدد المرافقين.'], ['gift', 'قايمة هدايا', 'محدش يكرر هدية.'], ['photo', 'ألبوم وتهاني', 'صور ورسايل صوتية من الضيوف.'], ['chat', 'مساعد للأسئلة', 'الدريس كود والباركينج.']];
   return (
     <section className="section" id="how" ref={ref} style={{ background: 'radial-gradient(700px 500px at 80% 50%,rgba(255,46,136,.14),transparent 70%),var(--night2)' }}>
       <div className="wrap hm-split hm-split--demo">
@@ -158,7 +184,34 @@ function LiveDemo() {
           <ul className="hm-feats">{feats.map(([ic, t, s]) => <li key={t}><Icon n={ic} size={24} color="var(--gold)" sw={1.8} /><span><b>{t}</b>{s}</span></li>)}</ul>
           <a className="btn btn--ghost" href="/i" target="_blank" rel="noopener" style={{ marginTop: 26 }}><Icon n="eye" size={18} />افتحها في صفحة لوحدها</a>
         </div>
-        <div className="hm-demo"><div className="phone"><div className="phone__scr">{vis ? <iframe title="دعوة تجريبية" src="/i" loading="lazy" /> : null}</div></div></div>
+        <div className="hm-demo"><div className="phone"><div className="phone__scr">{vis ? <iframe title="دعوة تجريبية" src="/i?demo=velvet" loading="lazy" allow="autoplay" /> : null}</div></div></div>
+      </div>
+    </section>
+  );
+}
+
+/* ---------- everything in one package ---------- */
+function Everything() {
+  const cards = [
+    ['photo', 'ألبوم الضيوف وشاشة القاعة', 'الضيوف بيرفعوا صورهم ورسايل صوتية من موبايلاتهم، والصور بتظهر لايف على شاشة في القاعة.'],
+    ['qr', 'كود دخول لكل ضيف', 'اللي على الباب بيمسح الكود بكاميرا الموبايل، والحضور بيتسجّل لحظة بلحظة.'],
+    ['chart', 'داشبورد لايف', 'مين فتح، مين رد، الفتحة جت من واتساب ولا إنستجرام ولا تيك توك، وضيوفك فاتحين من أنهي مدينة.'],
+    ['chat', 'مساعد بيرد على الضيوف', 'الدريس كود، الباركينج، الأطفال. الضيف يسأل جوه الدعوة وياخد الرد على طول.'],
+    ['send', 'واتساب باسم كل ضيف', 'رسالة باسمه ولينكه الخاص، وتذكير بضغطة للي مردّوش.'],
+    ['card', 'تقرير بعد الفرح', 'مين أكد ومين حضر فعلًا، جاهز تطبعه أو تنزّله.']
+  ];
+  return (
+    <section className="section" id="all" style={{ background: 'radial-gradient(800px 500px at 85% 20%,rgba(255,197,61,.1),transparent 70%),var(--night)' }}>
+      <div className="wrap">
+        <h2 className="h2">كل اللي عند غيرنا متفرّق،<br />عندنا في دعوة واحدة.</h2>
+        <p className="lead">من غير باقات متقطعة ولا عدد ضيوف محدود. دعوة واحدة فيها كل حاجة، بسعر واحد.</p>
+        <div className="hm-every">{cards.map(([ic, t, s]) => <div key={t} className="hm-every__c"><Icon n={ic} size={28} color="var(--gold)" sw={1.8} /><h3>{t}</h3><p>{s}</p></div>)}</div>
+        <ul className="hm-trust">
+          <li><Icon n="lock" size={18} />كل تحويل بيتراجع بإيد بني آدم قبل التفعيل</li>
+          <li><Icon n="repeat" size={18} />لو الدعوة متفعّلتش، فلوسك بترجع</li>
+          <li><Icon n="users" size={18} />بيانات ضيوفك مش بتتباع ولا بتتشارك</li>
+          <li><Icon n="chat" size={18} />دعم على واتساب لو احتجت مساعدة</li>
+        </ul>
       </div>
     </section>
   );
@@ -259,7 +312,7 @@ function Pricing() {
   const chosen = ADDONS.filter((a) => add.includes(a.id));
   const total = m.val(PRICES.inv) + chosen.reduce((t, a) => t + m.val(a.p), 0);
   const plans = [
-    ['دعوة', 'فرح، خطوبة، كتب كتاب، سبوع، عيد ميلاد، أو تخرّج.', PRICES.inv, 'لكل مناسبة، دفعة واحدة', ['كل التصاميم المتحركة، وتغيّروا في أي وقت', 'لينك باسم كل ضيف', 'ردود الضيوف، ومعاهم كام', 'عدّاد، خريطة، وبرنامج اليوم', 'حكايتكم وألبوم صوركم', 'الضيوف يرفعوا صورهم', 'عربي وإنجليزي'], '/create', 'ابدأ دعوتك', true],
+    ['باقة طلّة الكاملة', 'فرح، خطوبة، كتب كتاب، حنّة، سبوع، عيد ميلاد، أو تخرّج.', PRICES.inv, 'لكل مناسبة، دفعة واحدة، ضيوف من غير حد', INCLUDED.map(([, t]) => t), '/create', 'ابدأ دعوتك', true],
     ['موقع شخصي', 'عرّف بنفسك وبشغلك، بلينك واحد.', PRICES.per, 'في السنة', ['معرض شغلك وسيرتك', 'يتبني من إنستجرام أو تيك توك', 'لينك باسمك', 'عربي وإنجليزي'], '/sites', 'ابني موقعك'],
     ['موقع لشغلك', 'مكان واحد عملاءك يلاقوك فيه ويطلبوا منه.', PRICES.biz, 'في السنة، والدومين علينا', ['خدماتك وأسعارك ومواعيدك', 'زرار طلب على واتساب', 'نموذج استفسارات وصندوق وارد', 'إحصائيات الزيارات', 'دومين باسم شغلك'], '/sites', 'ابني موقع شغلك']
   ];
@@ -273,7 +326,7 @@ function Pricing() {
         <div className="grid3 hm-plans">
           {plans.map(([t, s, p, u, f, href, cta, hl]) => (
             <div key={t} className={'hm-plan' + (hl ? ' hl' : '')}>
-              {hl && <span className="badge" style={{ background: 'var(--gold)', color: 'var(--night)' }}>ابنيها ببلاش، وادفع لما تنشر</span>}
+              {hl && <span className="badge" style={{ background: 'var(--gold)', color: 'var(--night)' }}>كل حاجة في باقة واحدة</span>}
               <h3>{t}</h3><p className="dim">{s}</p>
               <p className="hm-price" key={cur}><b>{m.big(p)}</b><span>{m.unit}</span></p>
               <p className="dim" style={{ fontSize: 14, margin: 0 }}>{u}</p>
@@ -284,8 +337,8 @@ function Pricing() {
         </div>
         <div className="hm-addwrap">
           <div>
-            <h3 className="h3">خدمات زيادة،<br />لليوم الكبير.</h3>
-            <p className="lead">زوّدوا اللي محتاجينه على دعوتكم، والإجمالي بيتحسب قدامكم.</p>
+            <h3 className="h3">خدمات زيادة،<br />لو حابين.</h3>
+            <p className="lead">الباقة فيها كل حاجة. ودي خدمات بإيد فريقنا لو عايزين حد يشيل عنكم.</p>
             <div className="hm-addons">
               {ADDONS.map((a) => { const on = add.includes(a.id); return (
                 <button key={a.id} type="button" className={'cr-addon' + (on ? ' on' : '')} aria-pressed={on} onClick={() => setAdd(on ? add.filter((x) => x !== a.id) : [...add, a.id])}>
@@ -295,7 +348,7 @@ function Pricing() {
           </div>
           <aside className="hm-total" aria-label="حساب دعوتكم">
             <p className="dim" style={{ margin: 0 }}>دعوتكم</p>
-            <div className="hm-line"><span>الدعوة</span><b>{m.str(m.val(PRICES.inv))}</b></div>
+            <div className="hm-line"><span>الباقة الكاملة</span><b>{m.str(m.val(PRICES.inv))}</b></div>
             {chosen.map((a) => <div className="hm-line" key={a.id} style={{ animation: 'rise .35s ease both' }}><span>{a.title}</span><b>{m.str(m.val(a.p))}</b></div>)}
             <div className="hm-line hm-line--total"><span>الإجمالي</span><b key={total}>{m.str(total)}</b></div>
             <a className="btn btn--dark btn--block" href="/create">ابدأ دعوتك</a>
@@ -331,11 +384,13 @@ function Partners() {
 const FAQ = [
   ['الضيف محتاج ينزّل أبلكيشن؟', 'لأ. الدعوة بتتفتح من أي موبايل، من لينك واتساب عادي.'],
   ['أقدر أعدّل الدعوة بعد ما أنشرها؟', 'أيوه، في أي وقت. التعديل بيظهر عند كل الضيوف على طول، ومش محتاجين تبعتوا اللينك تاني.'],
-  ['بدفع إمتى، وإزاي؟', 'بتبنوا الدعوة كاملة وتشوفوها ببلاش، وبتدفعوا بس لما تنشروا. في مصر: إنستاباي، محافظ الموبايل، فوري، أو كارت. وبرّه مصر: كارت أو Apple Pay.'],
+  ['بدفع إمتى، وإزاي؟', 'بتبنوا الدعوة كاملة وتشوفوها ببلاش. لما تحبوا تنشروا، بتحوّلوا بإنستاباي أو فودافون كاش وترفعوا صورة التحويل، وبنفعّل الدعوة بعد ما نراجعه.'],
+  ['فيه موسيقى؟', 'أيوه. اختاروا من مكتبتنا (بيانو، طرب، زفّة، فالس) أو ارفعوا أغنيتكم انتو، وبتشتغل أول ما الضيف يفتح الدعوة.'],
+  ['أقدر أخفي اسم العروسة؟', 'أيوه، بضغطة. الدعوة بتظهر باسم العريس بس.'],
   ['بتشتغلوا برّه مصر؟', 'أيوه. طلّة شغالة في مصر والخليج وأي مكان، والسعر بيظهر بعملة بلدك. وضيوفكم يفتحوا الدعوة من أي بلد.'],
   ['لو الضيف جاي ومعاه حد؟', 'بيكتب عدد اللي معاه وهو بيرد، فالعدد اللي عندكم بيبقى مظبوط.'],
   ['إيه الفرق بين الدعوة والموقع؟', 'الدعوة لمناسبة واحدة، وبتدفعوها مرة واحدة. الموقع ليك أو لشغلك، وبيتجدد كل سنة.'],
-  ['بعد الفرح الدعوة بتروح فين؟', 'بتتحول لصفحة شكر فيها ألبوم الصور اللي انتو والضيوف رفعتوه، وتفضل معاكم.']
+  ['بعد الفرح الدعوة بتروح فين؟', 'بتفضل شغالة بألبوم الصور والتهاني اللي الضيوف رفعوها، وعندكم تقرير الحضور كامل.']
 ];
 function Faq() {
   const [open, setOpen] = useState(0);
@@ -406,6 +461,7 @@ function App() {
       <Designs />
       <Openers />
       <LiveDemo />
+      <Everything />
       <Journey />
       <Sites />
       <Pricing />
