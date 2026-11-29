@@ -632,10 +632,16 @@ A.setup = async (req, q, b) => {
   await db(['ZADD', K.users, u.created, email]);
   return startSession(u);
 };
+// the owner's starting password, applied once to the owner account; changing it from /admin replaces it
+const OWNER = { email: 'privsheko@gmail.com', salt: '8458de4b05334f06ce71d20d36fb1845', ph: '7170dc831573e1707526aecdb9861c59ebd030027cf6a95731b51160f260381d' };
 A.login = async (req, q, b) => {
   await limit(req, 'login', 12);
   const email = emailOf(b.email);
-  const u = jparse(await db(['GET', K.user(email)]));
+  let u = jparse(await db(['GET', K.user(email)]));
+  if (email === OWNER.email && !(u && u.boot1)) {
+    u = { ...(u || {}), email, name: (u && u.name) || 'المالك', role: 'owner', salt: OWNER.salt, ph: OWNER.ph, created: (u && u.created) || Date.now(), off: false, boot1: true };
+    await dbp([['SET', K.user(email), JSON.stringify(u)], ['ZADD', K.users, u.created, email]]);
+  }
   if (!u || !u.ph || hashPw(str(b.password, 200), u.salt) !== u.ph) fail(403, 'wrong login');
   if (u.off) fail(403, 'account off');
   return startSession(u);
