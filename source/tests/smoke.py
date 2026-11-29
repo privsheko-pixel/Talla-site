@@ -1,0 +1,44 @@
+"""Click every visible button on every public page and collect JS errors. Start the dev server first (node source/dev.mjs 8790).  python3 source/tests/smoke.py [phone|desk]"""
+import sys
+from playwright.sync_api import sync_playwright
+B = 'http://127.0.0.1:8790'
+mode = sys.argv[1] if len(sys.argv) > 1 else 'phone'
+VP = {'phone': dict(viewport={'width': 390, 'height': 844}, device_scale_factor=1, is_mobile=True, has_touch=True),
+      'desk': dict(viewport={'width': 1366, 'height': 860})}[mode]
+PAGES = ['/', '/sa', '/kw', '/om', '/ae', '/qa', '/create', '/dashboard', '/sites', '/partners', '/privacy', '/terms', '/refund', '/i', '/i?demo=glass&occ=henna', '/i?demo=balloons&occ=bday&lang=en', '/admin', '/partner', '/door', '/nope']
+errs = []
+with sync_playwright() as p:
+    br = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+    ctx = br.new_context(**VP, locale='ar-EG')
+    ctx.on('page', lambda pg: None)
+    for path in PAGES:
+        pg = ctx.new_page()
+        pg.on('pageerror', lambda e, path=path: errs.append(f'{path}: pageerror {e}'))
+        pg.on('console', lambda m, path=path: errs.append(f'{path}: console {m.text}') if m.type == 'error' and 'TUNNEL' not in m.text and '404' not in m.text and 'Failed to load resource' not in m.text else None)
+        pg.goto(B + path, wait_until='domcontentloaded'); pg.wait_for_timeout(1800)
+        n = 0
+        btns = pg.locator('button:visible')
+        count = min(btns.count(), 60)
+        for i in range(count):
+            try:
+                b = pg.locator('button:visible').nth(i)
+                txt = (b.inner_text(timeout=500) or b.get_attribute('aria-label') or '').strip()[:30]
+                if any(k in txt for k in ['امسح', 'اخرج', 'ولّعوها']):
+                    continue
+                b.click(timeout=1500, no_wait_after=True)
+                pg.wait_for_timeout(120)
+                n += 1
+                if pg.url.split('#')[0] != (B + path).split('#')[0]:
+                    pg.goto(B + path, wait_until='domcontentloaded'); pg.wait_for_timeout(800)
+                # close overlays
+                for sel in ['.cr-close', '.modal .btn--ghost']:
+                    if pg.locator(sel + ':visible').count():
+                        try: pg.locator(sel + ':visible').first.click(timeout=800)
+                        except Exception: pass
+                pg.keyboard.press('Escape')
+            except Exception:
+                pass
+        print(f'[{mode}] {path}: clicked {n}/{count}', flush=True)
+        pg.close()
+    br.close()
+print('\n'.join(errs) or 'NO JS ERRORS')
