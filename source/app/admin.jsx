@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Icon, Mark, useToast, Invitation } from './components.jsx';
+import { Icon, Mark, useToast, Invitation, copyText } from './components.jsx';
 import { occById, fmtDate } from './designs.js';
 import { api, errText } from './api.js';
 import { ls } from './store.js';
@@ -45,6 +45,7 @@ function Order({ o, k, onDone, show }) {
           <li><span>رقمه</span><b dir="ltr">{p.phone || '—'}</b></li>
           <li><span>ميعاد الفرح</span><b>{o.date ? fmtDate(o.date) : '—'}</b></li>
           {p.addons && p.addons.length > 0 && <li><span>خدمات زيادة</span><b>{p.addons.join('، ')}</b></li>}
+          {p.ref && <li><span>كود شريك</span><b>{p.ref} · خصم {p.disc || 0}% · عمولته {p.comm || 0}%</b></li>}
         </ul>
         {o.status !== 'live' && (
           <>
@@ -64,7 +65,9 @@ function Order({ o, k, onDone, show }) {
 
 function Settings({ k, show }) {
   const [c, setC] = useState(null);
-  useEffect(() => { api('config').then((r) => setC({ meta: r.meta || '', tiktok: r.tiktok || '', pay: r.pay || { instapay: '01090858139', vf: '01090858139', name: 'طلّة' } })).catch(() => setC({ meta: '', tiktok: '', pay: { instapay: '01090858139', vf: '01090858139', name: 'طلّة' } })); }, []);
+  const PAY0 = { instapay: '01090858139', vf: '01090858139', name: 'طلّة' };
+  useEffect(() => { api('adminconfig', { admin: k }).then((r) => setC({ meta: r.meta || '', tiktok: r.tiktok || '', pay: r.pay || PAY0, partners: r.partners || [] })).catch(() => setC({ meta: '', tiktok: '', pay: PAY0, partners: [] })); }, []);
+  const setP = (i, patch) => setC({ ...c, partners: c.partners.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
   if (!c) return null;
   const save = async () => { try { await api('setconfig', { body: c, admin: k }); show('اتحفظ. ممكن ياخد دقيقتين ويظهر في الموقع.'); } catch (e) { show(errText(e)); } };
   return (
@@ -83,7 +86,56 @@ function Settings({ k, show }) {
         <label className="field">TikTok Pixel ID<input className="input" dir="ltr" value={c.tiktok} placeholder="CXXXXXXXXXXXXXXXXX" onChange={(e) => setC({ ...c, tiktok: e.target.value })} /></label>
       </div>
       <p className="dim" style={{ fontSize: 13 }}>بعد الحفظ، البكسل بيشتغل في كل صفحات الموقع، وبيسجّل: مشاهدة تصميم، بداية الدفع، رفع صورة التحويل، والشراء بقيمته.</p>
+      <h3 className="cr-label">الشركاء</h3>
+      <p className="dim" style={{ fontSize: 13, marginTop: 0 }}>كل شريك ليه كود. العميل اللي يدخل من لينكه أو يكتب كوده بياخد الخصم، والعمولة بتتحسب على سعر الدعوة الأساسي.</p>
+      {c.partners.length > 0 && <div className="ad-pt ad-pt__head"><span>الكود</span><span>الاسم</span><span>الموبايل</span><span>خصم %</span><span>عمولة %</span><span /><span /></div>}
+      {c.partners.map((x, i) => (
+        <div key={i} className="ad-pt">
+          <input className="input" dir="ltr" aria-label="الكود" placeholder="OMAR" value={x.code} maxLength={16} onChange={(e) => setP(i, { code: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} />
+          <input className="input" aria-label="الاسم" placeholder="عمر للتصوير" value={x.name} onChange={(e) => setP(i, { name: e.target.value })} />
+          <input className="input" dir="ltr" aria-label="الموبايل" placeholder="010…" value={x.phone || ''} onChange={(e) => setP(i, { phone: e.target.value })} />
+          <input className="input" dir="ltr" type="number" min="0" max="50" aria-label="خصم العميل %" value={x.disc} onChange={(e) => setP(i, { disc: e.target.value })} />
+          <input className="input" dir="ltr" type="number" min="0" max="60" aria-label="عمولة الشريك %" value={x.comm} onChange={(e) => setP(i, { comm: e.target.value })} />
+          <label><input type="checkbox" checked={x.on !== false} onChange={(e) => setP(i, { on: e.target.checked })} />شغال</label>
+          <button type="button" className="btn btn--ghost btn--sm" aria-label={'امسح ' + (x.code || 'الشريك')} onClick={() => setC({ ...c, partners: c.partners.filter((_, j) => j !== i) })}>امسح</button>
+        </div>
+      ))}
+      <button type="button" className="btn btn--ghost btn--sm" style={{ marginBottom: 18 }} onClick={() => setC({ ...c, partners: [...c.partners, { code: '', name: '', phone: '', disc: 10, comm: 20, on: true }] })}><Icon n="plus" size={16} />ضيف شريك</button>
       <button type="button" className="btn btn--gold" onClick={save}>احفظ الإعدادات</button>
+    </div>
+  );
+}
+
+function Partners({ k, orders, show }) {
+  const [list, setList] = useState(null);
+  useEffect(() => { api('adminconfig', { admin: k }).then((r) => setList(r.partners || [])).catch(() => setList([])); }, []);
+  if (list === null || orders === null) return <p className="dim">بنحمّل…</p>;
+  if (!list.length) return <p className="dim">مفيش شركاء لسه. ضيفهم من الإعدادات.</p>;
+  const cur = (c) => (c === 'EGP' ? 'ج.م' : c);
+  return (
+    <div className="ad-prt">
+      {list.map((x) => {
+        const mine = orders.filter((o) => o.pay && o.pay.ref === x.code);
+        const live = mine.filter((o) => o.status === 'live');
+        const due = {};
+        live.forEach((o) => { const p = o.pay; due[p.cur] = (due[p.cur] || 0) + ((p.base || 0) * (p.comm || 0)) / 100; });
+        const link = location.origin + '/?ref=' + x.code;
+        return (
+          <article key={x.code} className="panel">
+            <h3>{x.name || x.code} <span className="dim" style={{ fontSize: 14, fontWeight: 400 }}>{x.code}{x.on === false ? ' · موقوف' : ''}</span></h3>
+            <ul className="ad-kv">
+              <li><span>اللينك</span><b dir="ltr">{link}</b></li>
+              <li><span>خصم العميل</span><b>{x.disc}%</b></li>
+              <li><span>عمولته</span><b>{x.comm}%</b></li>
+              <li><span>الطلبات</span><b>{mine.length} طلب، منهم {live.length} شغالة</b></li>
+              <li><span>مستحق ليه</span><b>{Object.keys(due).length ? Object.entries(due).map(([c, v]) => `${Math.round(v * 100) / 100} ${cur(c)}`).join(' + ') : '0'}</b></li>
+              {x.phone && <li><span>الموبايل</span><b dir="ltr">{x.phone}</b></li>}
+            </ul>
+            <button type="button" className="btn btn--ghost btn--sm" style={{ marginTop: 10 }} onClick={async () => { await copyText(link); show('اتنسخ لينك ' + (x.name || x.code)); }}><Icon n="copy" size={16} />انسخ اللينك</button>
+          </article>
+        );
+      })}
+      <p className="dim" style={{ fontSize: 13 }}>المستحق محسوب على الدعوات الشغالة بس، بسعر الدعوة الأساسي ونسبة العمولة وقت الطلب.</p>
     </div>
   );
 }
@@ -135,9 +187,9 @@ function App() {
       )}
       {err && <p className="cr-err" role="alert">{err}</p>}
       <div className="chips db-tabs" role="tablist">
-        {[['pending', 'مستني مراجعة'], ['live', 'شغالة'], ['rejected', 'مرفوضة'], ['all', 'الكل'], ['set', 'الإعدادات']].map(([t, l]) => <button key={t} type="button" role="tab" className="chip" aria-selected={tab === t} aria-pressed={tab === t} onClick={() => setTab(t)}>{l}</button>)}
+        {[['pending', 'مستني مراجعة'], ['live', 'شغالة'], ['rejected', 'مرفوضة'], ['all', 'الكل'], ['pt', 'الشركاء'], ['set', 'الإعدادات']].map(([t, l]) => <button key={t} type="button" role="tab" className="chip" aria-selected={tab === t} aria-pressed={tab === t} onClick={() => setTab(t)}>{l}</button>)}
       </div>
-      {tab === 'set' ? <Settings k={k} show={show} /> : (
+      {tab === 'set' ? <Settings k={k} show={show} /> : tab === 'pt' ? <Partners k={k} orders={orders} show={show} /> : (
         <div className="ad-list">
           {orders === null && <p className="dim">بنحمّل…</p>}
           {orders && !shown.length && <p className="dim">مفيش طلبات هنا.</p>}

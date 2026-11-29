@@ -1,5 +1,12 @@
 // English for the Talla site. Keys are the Arabic text as it appears on the page.
 export default {
+"الكود ده مش شغال. اتأكد منه.": "This code isn't valid. Check it and try again.",
+"شيل الكود": "Remove code",
+"معاك كود شريك؟": "Have a partner code?",
+"كود الشريك": "Partner code",
+"بنتأكد…": "Checking…",
+"طبّق الكود": "Apply code",
+
 "حاجات تانية جوه الباقة": "more things in the package",
 "جنيه": "EGP",
 "على:": "to:",

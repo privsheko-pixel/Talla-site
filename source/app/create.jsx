@@ -3,7 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { Invitation, PhoneScreen, Icon, Mark, HelpButton, HELP_URL, useToast, copyText, ADDONS, INCLUDED, PRICES, money, useCur, CurrencyPicker } from './components.jsx';
 import { OCCASIONS, DESIGNS, OPENERS, MUSIC, FAQ_IDEAS, designsFor, occById, designById, musicFor, musicUrl } from './designs.js';
 import { blankInvite, getInvite, saveInvite, submitInvite, pushContent, setPreview, newId } from './store.js';
-import { getConfig, initPixels, track, shrinkImage, errText } from './api.js';
+import { api, getConfig, initPixels, track, shrinkImage, errText, savedRef, saveRef, clearRef } from './api.js';
+import { t } from './i18n.js';
 
 const STEPS = ['المناسبة', 'الأسامي', 'التصميم', 'التفاصيل', 'الدفع والنشر'];
 const OCC_ICON = { wedding: 'heart', engage: 'spark', katb: 'edit', henna: 'spark', sebou: 'gift', bday: 'gift', grad: 'user', gather: 'users' };
@@ -100,7 +101,43 @@ function FullPreview({ inv, onClose }) {
   );
 }
 
-function Payment({ inv, upd, total, egp, cur, m, onSubmitted, show }) {
+function RefCode({ refc, setRefc }) {
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const check = async () => {
+    const c = code.trim();
+    if (!c) return;
+    setBusy(true); setMsg('');
+    try {
+      const r = await api('ref', { q: { code: c } });
+      if (r.ok) { setRefc(r); saveRef(r.code); } else setMsg('الكود ده مش شغال. اتأكد منه.');
+    } catch (e) { setMsg(errText(e)); }
+    setBusy(false);
+  };
+  if (refc) {
+    return (
+      <div className="cr-ref cr-ref--ok">
+        <Icon n="check" size={18} />
+        <span>{t(`كود ${refc.code} من ${refc.name}: خصم ${refc.disc}%`, `Code ${refc.code} from ${refc.name}: ${refc.disc}% off`)}</span>
+        <button type="button" className="cr-ref__x" onClick={() => { setRefc(null); clearRef(); setCode(''); }}>شيل الكود</button>
+      </div>
+    );
+  }
+  if (!open) return <button type="button" className="cr-ref__open" onClick={() => setOpen(true)}>معاك كود شريك؟</button>;
+  return (
+    <div className="cr-ref">
+      <div className="cr-row">
+        <input className="input" dir="ltr" value={code} maxLength={16} placeholder="كود الشريك" aria-label="كود الشريك" onChange={(e) => setCode(e.target.value.toUpperCase())} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); check(); } }} />
+        <button type="button" className="btn btn--ghost btn--sm" disabled={busy || !code.trim()} onClick={check}>{busy ? 'بنتأكد…' : 'طبّق الكود'}</button>
+      </div>
+      {msg && <p className="cr-err" role="alert">{msg}</p>}
+    </div>
+  );
+}
+
+function Payment({ inv, upd, total, egp, cur, m, onSubmitted, show, refc }) {
   const [cfg, setCfg] = useState(null);
   const [method, setMethod] = useState('instapay');
   const [payer, setPayer] = useState(inv.pay ? inv.pay.payer : '');
@@ -125,7 +162,7 @@ function Payment({ inv, upd, total, egp, cur, m, onSubmitted, show }) {
     setBusy(true); setErr('');
     try {
       const isIntl = method === 'intl';
-      const next = await submitInvite(inv, { method, payer: payer.trim(), phone: phone.trim(), amount: isIntl ? total : egp, cur: isIntl ? cur : 'EGP', addons: inv.addons || [] }, proof);
+      const next = await submitInvite(inv, { method, payer: payer.trim(), phone: phone.trim(), amount: isIntl ? total : egp, cur: isIntl ? cur : 'EGP', addons: inv.addons || [], ref: refc ? refc.code : '', base: isIntl ? m.val(PRICES.inv) : PRICES.inv[0] }, proof);
       track('purchase', { value: isIntl ? total : egp, currency: isIntl ? cur : 'EGP', content_type: 'product', content_name: 'invitation' });
       onSubmitted(next);
     } catch (e) { setErr(errText(e)); }
@@ -189,8 +226,12 @@ function App() {
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); if (step === 4 && !live) track('start', { value: PRICES.inv[0], currency: 'EGP' }); }, [step]);
   const designs = useMemo(() => designsFor(inv.occ), [inv.occ]);
   const chosen = ADDONS.filter((a) => (inv.addons || []).includes(a.id));
-  const total = m.val(PRICES.inv) + chosen.reduce((t, a) => t + m.val(a.p), 0);
-  const egp = PRICES.inv[0] + chosen.reduce((t, a) => t + a.p[0], 0);
+  const [refc, setRefc] = useState(null);
+  useEffect(() => { const c = savedRef(); if (c) api('ref', { q: { code: c } }).then((r) => r.ok && setRefc(r)).catch(() => {}); }, []);
+  const invPrice = m.val(PRICES.inv);
+  const off = refc ? (cur === 'EGP' ? Math.round((invPrice * refc.disc) / 100) : Math.round(invPrice * refc.disc) / 100) : 0;
+  const total = Math.round((invPrice - off + chosen.reduce((s2, a) => s2 + m.val(a.p), 0)) * 100) / 100;
+  const egp = PRICES.inv[0] - (refc ? Math.round((PRICES.inv[0] * refc.disc) / 100) : 0) + chosen.reduce((s2, a) => s2 + a.p[0], 0);
   const canNext = step !== 1 || (inv.n1 || '').trim().length > 0 || (inv.hideBride && (inv.n2 || '').trim());
   const go = (s) => setStep(s);
 
@@ -354,11 +395,13 @@ function App() {
                     );
                   })}
                 </div>
+                {!live && inv.status !== 'pending' && <RefCode refc={refc} setRefc={setRefc} />}
+                {refc && <div className="cr-total cr-total--off"><span>{t(`خصم ${refc.name}`, `${refc.name} discount`)} ({refc.disc}%)</span><b>−{m.str(off)}</b></div>}
                 <div className="cr-total"><span>الإجمالي</span><b>{m.str(total)}</b></div>
                 {inv.status === 'pending' ? (
                   <div className="cr-wait"><Icon n="clock" size={22} /><span>بنراجع تحويلكم. هتلاقوا الدعوة اتفعّلت في <a href={'/dashboard?id=' + inv.id}>دعواتي</a>.</span></div>
                 ) : (
-                  <Payment inv={inv} upd={upd} total={total} egp={egp} cur={cur} m={m} show={show} onSubmitted={(next) => { setInv(next); setDone(next); }} />
+                  <Payment inv={inv} upd={upd} total={total} egp={egp} cur={cur} m={m} show={show} refc={refc} onSubmitted={(next) => { setInv(next); setDone(next); }} />
                 )}
               </div>
             </div>

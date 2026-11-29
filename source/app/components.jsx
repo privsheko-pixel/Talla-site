@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { designById, occById, fmtDate, fmtTime } from './designs.js';
-import { initPixels, track } from './api.js';
+import { initPixels, track, captureRef } from './api.js';
 import { EN, t, tr, enOf, setLang } from './i18n.js';
+
+if (typeof location !== 'undefined') captureRef();
 
 export const PHONE = '201090858139';
 export const PHONE_SHOW = '0109 085 8139';

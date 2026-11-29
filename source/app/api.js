@@ -96,3 +96,15 @@ export function shrinkImage(file, max = 1600, quality = 0.8, maxB64 = 520000) {
 }
 
 export const blobToB64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
+
+/* ---------- partner codes: ?ref=CODE on any page, kept for 30 days ---------- */
+const REF_KEY = 'talla.ref';
+const refCode = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
+export function saveRef(code) { try { const c = refCode(code); if (c.length >= 3) localStorage.setItem(REF_KEY, JSON.stringify({ c, at: Date.now() })); } catch (e) { /* storage blocked */ } }
+export function clearRef() { try { localStorage.removeItem(REF_KEY); } catch (e) { /* ignore */ } }
+export function savedRef() {
+  try { const x = JSON.parse(localStorage.getItem(REF_KEY) || 'null'); return x && Date.now() - x.at < 30 * 864e5 ? x.c : ''; } catch (e) { return ''; }
+}
+export function captureRef() {
+  try { const r = new URLSearchParams(location.search).get('ref'); if (r) saveRef(r); } catch (e) { /* ignore */ }
+}

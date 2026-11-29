@@ -48,6 +48,9 @@ const asObj = (v) => {
 const jparse = (s, d = null) => { try { return s == null ? d : JSON.parse(s); } catch (e) { return d; } };
 const rid = (n, abc = 'abcdefghijkmnpqrstuvwxyz23456789') => { const b = crypto.randomBytes(n); let s = ''; for (let i = 0; i < n; i++) s += abc[b[i] % abc.length]; return s; };
 const str = (v, max = 200) => (typeof v === 'string' ? v : v == null ? '' : String(v)).slice(0, max);
+const pint = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(v) || 0)));
+const pcode = (v) => str(v, 24).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
+const partnerOf = (cfg, code) => { const c = pcode(code); return c ? (cfg.partners || []).find((x) => x.on !== false && x.code === c) || null : null; };
 
 const K = {
   inv: (id) => 't:inv:' + id,
@@ -131,6 +134,9 @@ A.submit = async (req, q, b) => {
     method: ['vf', 'intl'].includes(pay.method) ? pay.method : 'instapay', payer: str(pay.payer, 80), phone: str(pay.phone, 30),
     amount: Math.max(0, Math.round(Number(pay.amount) || 0)), cur: str(pay.cur || 'EGP', 4), addons: Array.isArray(pay.addons) ? pay.addons.slice(0, 12).map((x) => str(x, 20)) : [], at: Date.now()
   };
+  const partner = pay.ref ? partnerOf(jparse(await db(['GET', K.config]), {}) || {}, pay.ref) : null;
+  if (partner) { p.ref = partner.code; p.disc = partner.disc; p.comm = partner.comm; }
+  p.base = Math.max(0, Math.round((Number(pay.base) || 0) * 100) / 100);
   const proof = typeof b.proof === 'string' ? b.proof : '';
   if (!/^data:image\/(png|jpe?g|webp|heic|heif);base64,/.test(proof) || proof.length > MAX_PROOF) fail(400, 'proof');
   const now = Date.now();
@@ -309,6 +315,19 @@ A.page = async (req, q, b, res) => {
   res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=600');
   res.status(200).send(html);
   return undefined;
+};
+
+// a customer checks a partner code before paying
+A.ref = async (req, q) => {
+  await limit(req, 'ref', 40);
+  const p = partnerOf(jparse(await db(['GET', K.config]), {}) || {}, q.code);
+  return p ? { ok: true, code: p.code, name: p.name, disc: p.disc } : { ok: false };
+};
+
+// the full settings for the admin page, partners included
+A.adminconfig = async (req) => {
+  adminOk(req);
+  return jparse(await db(['GET', K.config]), {}) || {};
 };
 
 // site settings the owner edits from /admin (payment numbers, ad pixels)
@@ -493,6 +512,11 @@ A.setconfig = async (req, q, b) => {
   if (b.meta !== undefined) c.meta = str(b.meta, 30).replace(/\D/g, '');
   if (b.tiktok !== undefined) c.tiktok = str(b.tiktok, 40).replace(/[^A-Za-z0-9]/g, '');
   if (b.pay) c.pay = { instapay: str(b.pay.instapay, 60), vf: str(b.pay.vf, 20), name: str(b.pay.name, 60), intl: str(b.pay.intl, 600) };
+  if (Array.isArray(b.partners)) {
+    const seen = new Set();
+    c.partners = b.partners.slice(0, 300).map((x) => ({ code: pcode(x && x.code), name: str(x && x.name, 60), phone: str(x && x.phone, 30), disc: pint(x && x.disc, 0, 50), comm: pint(x && x.comm, 0, 60), on: !(x && x.on === false), since: Number(x && x.since) || Date.now() }))
+      .filter((x) => x.code.length >= 3 && !seen.has(x.code) && seen.add(x.code));
+  }
   await db(['SET', K.config, JSON.stringify(c)]);
   return c;
 };
