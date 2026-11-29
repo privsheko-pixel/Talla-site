@@ -11,20 +11,52 @@ export const OCCASIONS = [
 ];
 
 export const DESIGNS = [
-  { id: 'velvet', ar: 'مخمل ملكي', en: 'Royal Velvet', occ: ['wedding', 'katb', 'engage'], opener: 'curtain', foil: 'gold', ink: '#5E0B22', soft: '#7A4B3A', zone: [36, 76], seal: 'wine', tone: 'light', base: '#5E0B22' },
-  { id: 'marble', ar: 'رخام ودهب', en: 'Marble & Gold', occ: ['wedding', 'katb', 'engage', 'gather'], opener: 'seal', foil: 'gold', ink: '#3A3128', soft: '#6E655B', zone: [30, 73], seal: 'gold', tone: 'light', base: '#EDEBE7' },
-  { id: 'nile', ar: 'غروب النيل', en: 'Nile Sunset', occ: ['wedding', 'engage', 'bday', 'gather'], opener: 'ribbon', foil: 'none', ink: '#FFF6E6', soft: '#FFE7CF', zone: [12, 44], seal: 'gold', tone: 'dark', base: '#6E3478' },
-  { id: 'glass', ar: 'زجاج معشّق', en: 'Stained Glass', occ: ['henna', 'gather', 'wedding'], opener: 'door', foil: 'gold', ink: '#F3E6C8', soft: '#D9C7A4', zone: [65, 94], seal: 'gold', tone: 'dark', base: '#1B1018' },
-  { id: 'silk', ar: 'حرير شامبين', en: 'Champagne Silk', occ: ['engage', 'wedding', 'katb'], opener: 'ribbon', foil: 'rose', ink: '#5A3B26', soft: '#7C5C45', zone: [30, 70], seal: 'blush', tone: 'light', base: '#E2C9A6' },
-  { id: 'cairo_night', ar: 'ليل القاهرة', en: 'Cairo Night', occ: ['henna', 'wedding', 'gather'], opener: 'door', foil: 'silver', ink: '#F2F2FA', soft: '#C9CBE6', zone: [22, 58], seal: 'navy', tone: 'dark', base: '#0A1030' },
-  { id: 'paper_seal', ar: 'ورق وختم', en: 'Paper & Seal', occ: ['katb', 'wedding', 'engage'], opener: 'seal', foil: 'gold', ink: '#3B2E22', soft: '#6A5A48', zone: [20, 66], seal: 'wine', tone: 'light', base: '#F7F1E4' },
-  { id: 'leather', ar: 'جلد زمرّد', en: 'Emerald Leather', occ: ['katb', 'engage', 'grad'], opener: 'door', foil: 'gold', ink: '#F1E6C9', soft: '#CFC1A0', zone: [36, 68], seal: 'gold', tone: 'dark', base: '#0E4A3A' },
-  { id: 'marble_black', ar: 'رخام أسود', en: 'Black Marble', occ: ['grad', 'bday', 'wedding'], opener: 'seal', foil: 'gold', ink: '#F4EBD8', soft: '#CFC5B2', zone: [30, 73], seal: 'gold', tone: 'dark', base: '#101113' },
-  { id: 'balloons', ar: 'بالونات', en: 'Balloons', occ: ['bday', 'sebou'], opener: 'ribbon', foil: 'gold', ink: '#6B4038', soft: '#8A6A60', zone: [38, 74], seal: 'blush', tone: 'light', base: '#FCE7E4' },
-  { id: 'clouds', ar: 'غيوم وقمر', en: 'Clouds & Moon', occ: ['sebou', 'bday'], opener: 'curtain', foil: 'rose', ink: '#4B3B72', soft: '#6C5A8E', zone: [40, 70], seal: 'blush', tone: 'light', base: '#C9C3EF' },
-  { id: 'velvet_emerald', ar: 'زمرّد ملكي', en: 'Royal Emerald', occ: ['katb', 'wedding', 'engage', 'henna'], opener: 'door', foil: 'gold', ink: '#0B3A2A', soft: '#4F5A4C', zone: [36, 76], seal: 'gold', tone: 'light', base: '#0A4632' },
-  { id: 'velvet_navy', ar: 'كحلي ملكي', en: 'Royal Navy', occ: ['wedding', 'katb', 'grad', 'engage'], opener: 'curtain', foil: 'gold', ink: '#0E1A4A', soft: '#4A4F6A', zone: [36, 76], seal: 'navy', tone: 'light', base: '#0C1747' },
-  { id: 'marble_rose', ar: 'رخام وردي', en: 'Rose Marble', occ: ['engage', 'wedding', 'bday', 'sebou'], opener: 'seal', foil: 'rose', ink: '#5A3A34', soft: '#8A6A60', zone: [30, 73], seal: 'blush', tone: 'light', base: '#EFE0DB' }
+  { id: 'velvet', ar: 'مخمل ملكي', en: 'Royal Velvet', occ: ['wedding',  'katb'], opener: 'curtain', foil: 'gold', ink: '#5E0B22', soft: '#7A4B3A', zone: [36, 76], seal: 'wine', tone: 'light', base: '#5E0B22', style: 'intl' },
+  { id: 'marble', ar: 'رخام ودهب', en: 'Marble & Gold', occ: ['wedding',  'engage'], opener: 'seal', foil: 'gold', ink: '#3A3128', soft: '#6E655B', zone: [30, 73], seal: 'gold', tone: 'light', base: '#EDEBE7', style: 'intl' },
+  { id: 'nile', ar: 'غروب النيل', en: 'Nile Sunset', occ: ['gather',  'engage'], opener: 'ribbon', foil: 'none', ink: '#FFF6E6', soft: '#FFE7CF', zone: [12, 44], seal: 'gold', tone: 'dark', base: '#6E3478', style: 'eg' },
+  { id: 'glass', ar: 'زجاج معشّق', en: 'Stained Glass', occ: ['henna',  'katb'], opener: 'door', foil: 'gold', ink: '#F3E6C8', soft: '#D9C7A4', zone: [65, 94], seal: 'gold', tone: 'dark', base: '#1B1018', style: 'eg' },
+  { id: 'silk', ar: 'حرير شامبين', en: 'Champagne Silk', occ: ['engage',  'wedding'], opener: 'ribbon', foil: 'rose', ink: '#5A3B26', soft: '#7C5C45', zone: [30, 70], seal: 'blush', tone: 'light', base: '#E2C9A6', style: 'intl' },
+  { id: 'cairo_night', ar: 'ليل القاهرة', en: 'Cairo Night', occ: ['henna',  'gather'], opener: 'door', foil: 'silver', ink: '#F2F2FA', soft: '#C9CBE6', zone: [22, 58], seal: 'navy', tone: 'dark', base: '#0A1030', style: 'eg' },
+  { id: 'paper_seal', ar: 'ورق وختم', en: 'Paper & Seal', occ: ['katb'], opener: 'seal', foil: 'gold', ink: '#3B2E22', soft: '#6A5A48', zone: [20, 66], seal: 'wine', tone: 'light', base: '#F7F1E4', style: 'intl' },
+  { id: 'leather', ar: 'جلد زمرّد', en: 'Emerald Leather', occ: ['grad',  'katb'], opener: 'door', foil: 'gold', ink: '#F1E6C9', soft: '#CFC1A0', zone: [36, 68], seal: 'gold', tone: 'dark', base: '#0E4A3A', style: 'intl' },
+  { id: 'marble_black', ar: 'رخام أسود', en: 'Black Marble', occ: ['grad',  'bday'], opener: 'seal', foil: 'gold', ink: '#F4EBD8', soft: '#CFC5B2', zone: [30, 73], seal: 'gold', tone: 'dark', base: '#101113', style: 'intl' },
+  { id: 'balloons', ar: 'بالونات', en: 'Balloons', occ: ['bday'], opener: 'ribbon', foil: 'gold', ink: '#6B4038', soft: '#8A6A60', zone: [38, 74], seal: 'blush', tone: 'light', base: '#FCE7E4', style: 'intl' },
+  { id: 'clouds', ar: 'غيوم وقمر', en: 'Clouds & Moon', occ: ['sebou'], opener: 'curtain', foil: 'rose', ink: '#4B3B72', soft: '#6C5A8E', zone: [40, 70], seal: 'blush', tone: 'light', base: '#C9C3EF', style: 'intl' },
+  { id: 'velvet_emerald', ar: 'زمرّد ملكي', en: 'Royal Emerald', occ: ['katb',  'henna'], opener: 'door', foil: 'gold', ink: '#0B3A2A', soft: '#4F5A4C', zone: [36, 76], seal: 'gold', tone: 'light', base: '#0A4632', style: 'intl' },
+  { id: 'velvet_navy', ar: 'كحلي ملكي', en: 'Royal Navy', occ: ['wedding',  'grad'], opener: 'curtain', foil: 'gold', ink: '#0E1A4A', soft: '#4A4F6A', zone: [36, 76], seal: 'navy', tone: 'light', base: '#0C1747', style: 'intl' },
+  { id: 'marble_rose', ar: 'رخام وردي', en: 'Rose Marble', occ: ['engage',  'sebou'], opener: 'seal', foil: 'rose', ink: '#5A3A34', soft: '#8A6A60', zone: [30, 73], seal: 'blush', tone: 'light', base: '#EFE0DB', style: 'intl' },
+  { id: 'najdi', ar: 'نجدي ذهبي', en: 'Najdi Gold', occ: ['wedding', 'katb'], style: 'sa', opener: 'door', foil: 'gold', ink: '#4A2E1A', soft: '#7A5A40', zone: [27, 83], seal: 'gold', tone: 'light', base: '#8A5A2B' },
+  { id: 'najdi_door', ar: 'باب نجدي', en: 'Najdi Door', occ: ['katb', 'gather'], style: 'sa', opener: 'door', foil: 'gold', ink: '#4A2E1A', soft: '#7A5A40', zone: [23, 58], seal: 'gold', tone: 'light', base: '#6E4426' },
+  { id: 'asiri', ar: 'قط عسيري', en: 'Asiri Colours', occ: ['henna', 'gather'], style: 'sa', opener: 'ribbon', foil: 'gold', ink: '#2A1E1A', soft: '#5A4A40', zone: [27, 74], seal: 'wine', tone: 'light', base: '#C52430' },
+  { id: 'sadu_blush', ar: 'سدو وردي', en: 'Blush Sadu', occ: ['engage', 'henna'], style: 'kw', opener: 'seal', foil: 'rose', ink: '#5B2A33', soft: '#8B5F66', zone: [25, 76], seal: 'blush', tone: 'light', base: '#C66D7B' },
+  { id: 'sadu_heritage', ar: 'سدو تراثي', en: 'Heritage Sadu', occ: ['gather', 'wedding'], style: 'gulf', opener: 'door', foil: 'gold', ink: '#3B1F1A', soft: '#6B4A3A', zone: [27, 74], seal: 'wine', tone: 'light', base: '#7A1E22' },
+  { id: 'talli', ar: 'تلّي إماراتي', en: 'Emirati Talli', occ: ['wedding', 'engage'], style: 'ae', opener: 'ribbon', foil: 'gold', ink: '#3B2A1E', soft: '#7B6650', zone: [25, 76], seal: 'gold', tone: 'light', base: '#EFE3CD' },
+  { id: 'nashl_green', ar: 'ليلة الحنّاء', en: 'Henna Night Green', occ: ['henna'], style: 'gulf', opener: 'curtain', foil: 'gold', ink: '#F3E6C4', soft: '#CBBE98', zone: [46, 87], seal: 'gold', tone: 'dark', base: '#0A4532' },
+  { id: 'mashrabiya', ar: 'مشربية', en: 'Mashrabiya', occ: ['wedding', 'katb'], style: 'eg', opener: 'door', foil: 'gold', ink: '#4A1420', soft: '#7A4A50', zone: [24, 82], seal: 'wine', tone: 'light', base: '#43101C' },
+  { id: 'khayamiya', ar: 'خيامية', en: 'Khayamiya', occ: ['henna', 'gather'], style: 'eg', opener: 'curtain', foil: 'gold', ink: '#7A1A1E', soft: '#7A4A40', zone: [22, 76], seal: 'wine', tone: 'light', base: '#A9242C' },
+  { id: 'girih', ar: 'نجمة إسلامية', en: 'Islamic Star', occ: ['katb', 'wedding'], style: 'gulf', opener: 'door', foil: 'gold', ink: '#F2E6C9', soft: '#C9BB98', zone: [24, 82], seal: 'gold', tone: 'dark', base: '#0D2B3E' },
+  { id: 'andalus_arch', ar: 'قوس أندلسي', en: 'Andalusian Arch', occ: ['katb', 'engage'], style: 'intl', opener: 'seal', foil: 'gold', ink: '#3E2E1E', soft: '#6E5E4A', zone: [26, 86], seal: 'wine', tone: 'light', base: '#B4533A' },
+  { id: 'lotus', ar: 'لوتس فرعوني', en: 'Pharaonic Lotus', occ: ['engage', 'wedding'], style: 'eg', opener: 'curtain', foil: 'gold', ink: '#4A3418', soft: '#7A6440', zone: [29, 79], seal: 'gold', tone: 'light', base: '#2A5DA8' },
+  { id: 'pearl_sea', ar: 'لؤلؤ الخليج', en: 'Gulf Pearls', occ: ['wedding', 'engage'], style: 'kw', opener: 'curtain', foil: 'gold', ink: '#F3ECE2', soft: '#BFD3D6', zone: [26, 81], seal: 'gold', tone: 'dark', base: '#0A3A47' },
+  { id: 'dunes', ar: 'كثبان وردية', en: 'Rose Dunes', occ: ['engage', 'wedding'], style: 'ae', opener: 'ribbon', foil: 'rose', ink: '#6A3A40', soft: '#946065', zone: [20, 60], seal: 'blush', tone: 'light', base: '#E2A48D' },
+  { id: 'cairo_dawn', ar: 'فجر القاهرة', en: 'Cairo Dawn', occ: ['katb', 'gather'], style: 'eg', opener: 'curtain', foil: 'gold', ink: '#3A3550', soft: '#6A6480', zone: [23, 68], seal: 'navy', tone: 'light', base: '#3A3550' },
+  { id: 'palms', ar: 'نخيل وبراجيل', en: 'Palms & Barjeel', occ: ['gather', 'wedding'], style: 'ae', opener: 'door', foil: 'gold', ink: '#4A2E1E', soft: '#7A5A40', zone: [16, 62], seal: 'gold', tone: 'light', base: '#8A5A2B' },
+  { id: 'ghabga', ar: 'غبقة الكويت', en: 'Kuwait Ghabga', occ: ['gather'], style: 'kw', opener: 'seal', foil: 'gold', ink: '#F3EAD3', soft: '#BFD0D0', zone: [22, 56], seal: 'navy', tone: 'dark', base: '#06283A' },
+  { id: 'fanous', ar: 'فوانيس رمضان', en: 'Ramadan Lanterns', occ: ['gather'], style: 'eg', opener: 'curtain', foil: 'gold', ink: '#FFF1D6', soft: '#C9C3E6', zone: [34, 84], seal: 'gold', tone: 'dark', base: '#0E1A4A' },
+  { id: 'dallah', ar: 'دلّة وفنجان', en: 'Dallah & Finjan', occ: ['gather'], style: 'gulf', opener: 'door', foil: 'gold', ink: '#F3E3C3', soft: '#CBB596', zone: [16, 62], seal: 'gold', tone: 'dark', base: '#3A1F14' },
+  { id: 'rings', ar: 'دبلتين', en: 'Two Rings', occ: ['engage'], style: 'intl', opener: 'ribbon', foil: 'gold', ink: '#5A3A3A', soft: '#8A6A68', zone: [30, 79], seal: 'blush', tone: 'light', base: '#F3D9D4' },
+  { id: 'mehndi', ar: 'نقش الحنّة', en: 'Henna Lace', occ: ['henna'], style: 'gulf', opener: 'ribbon', foil: 'gold', ink: '#5A2410', soft: '#8A5A40', zone: [24, 80], seal: 'wine', tone: 'light', base: '#C8642C' },
+  { id: 'ibrik', ar: 'إبريق السبوع', en: 'Sebou Ewer', occ: ['sebou'], style: 'eg', opener: 'ribbon', foil: 'gold', ink: '#1F3A5A', soft: '#4A6A8A', zone: [19, 54], seal: 'navy', tone: 'light', base: '#8EC0E6' },
+  { id: 'qolla', ar: 'قلّة السبوع', en: 'Sebou Jug', occ: ['sebou'], style: 'eg', opener: 'ribbon', foil: 'rose', ink: '#6A2A40', soft: '#9A5A70', zone: [19, 54], seal: 'blush', tone: 'light', base: '#F2AFC2' },
+  { id: 'crescent_baby', ar: 'هلال ونجوم', en: 'Moon & Stars', occ: ['sebou'], style: 'gulf', opener: 'curtain', foil: 'gold', ink: '#5A4A3A', soft: '#8A7A6A', zone: [41, 84], seal: 'gold', tone: 'light', base: '#E8D5C4' },
+  { id: 'bunting', ar: 'أعلام ملوّنة', en: 'Pastel Bunting', occ: ['bday', 'sebou'], style: 'intl', opener: 'ribbon', foil: 'gold', ink: '#4A4060', soft: '#7A7090', zone: [27, 76], seal: 'blush', tone: 'light', base: '#F5B5C3' },
+  { id: 'confetti_noir', ar: 'كونفيتي دهبي', en: 'Gold Confetti', occ: ['bday', 'grad'], style: 'intl', opener: 'seal', foil: 'gold', ink: '#F4E9D2', soft: '#BFB49E', zone: [25, 77], seal: 'gold', tone: 'dark', base: '#17161B' },
+  { id: 'neon', ar: 'نيون', en: 'Neon Night', occ: ['bday'], style: 'intl', opener: 'curtain', foil: 'none', ink: '#FFE9F6', soft: '#D7C2E6', zone: [22, 79], seal: 'blush', tone: 'dark', base: '#2A1636' },
+  { id: 'sprinkles', ar: 'سبرينكلز', en: 'Sprinkles', occ: ['bday'], style: 'intl', opener: 'ribbon', foil: 'rose', ink: '#4A3550', soft: '#7A6580', zone: [29, 72], seal: 'blush', tone: 'light', base: '#F6B9C9' },
+  { id: 'cake', ar: 'تورتة', en: 'Birthday Cake', occ: ['bday'], style: 'intl', opener: 'ribbon', foil: 'gold', ink: '#5A3A48', soft: '#8A6A78', zone: [10, 55], seal: 'blush', tone: 'light', base: '#F3C1CF' },
+  { id: 'caps', ar: 'قبعات التخرّج', en: 'Graduation Caps', occ: ['grad'], style: 'intl', opener: 'curtain', foil: 'gold', ink: '#F2E8D0', soft: '#B8C0D8', zone: [30, 82], seal: 'navy', tone: 'dark', base: '#0A1434' },
+  { id: 'laurel', ar: 'إكليل الغار', en: 'Laurel Wreath', occ: ['grad'], style: 'intl', opener: 'seal', foil: 'gold', ink: '#1F3A2E', soft: '#5A6A58', zone: [32, 69], seal: 'wine', tone: 'light', base: '#1F3A2E' },
+  { id: 'diploma', ar: 'شهادة', en: 'Diploma', occ: ['grad'], style: 'intl', opener: 'seal', foil: 'gold', ink: '#2A2418', soft: '#5A5040', zone: [22, 76], seal: 'gold', tone: 'light', base: '#163A2C' }
 ];
 
 export const OPENERS = [
@@ -58,12 +90,34 @@ export const FAQ_IDEAS = [
 
 export const designById = (id) => DESIGNS.find((d) => d.id === id) || DESIGNS[0];
 export const occById = (id) => OCCASIONS.find((o) => o.id === id) || OCCASIONS[0];
-export const designsFor = (occ) => {
-  const shown = DESIGNS.filter((d) => !HIDDEN.has(d.id));
-  const a = shown.filter((d) => d.occ.includes(occ));
-  const b = shown.filter((d) => !d.occ.includes(occ));
-  return a.concat(b);
+// design styles: Egyptian, Saudi, Kuwaiti, Emirati, pan-Gulf (shown under all three) and classic
+export const STYLES = [['all', 'الكل'], ['eg', 'مصري'], ['sa', 'سعودي'], ['kw', 'كويتي'], ['ae', 'إماراتي'], ['intl', 'كلاسيك']];
+const GULF_STYLES = ['sa', 'kw', 'ae'];
+export const styleOf = (d) => d.style || 'intl';
+export const styleOk = (d, st) => !st || st === 'all' || styleOf(d) === st || (styleOf(d) === 'gulf' && GULF_STYLES.includes(st));
+// the visitor's own style first: market page, then time zone
+export function homeStyle() {
+  let c = '';
+  try {
+    c = (document.body.dataset.market || '').toUpperCase();
+    if (!c) c = { 'Africa/Cairo': 'EG', 'Asia/Riyadh': 'SA', 'Asia/Kuwait': 'KW', 'Asia/Dubai': 'AE', 'Asia/Qatar': 'QA', 'Asia/Muscat': 'OM', 'Asia/Bahrain': 'BH' }[Intl.DateTimeFormat().resolvedOptions().timeZone] || '';
+  } catch (e) { /* no document */ }
+  return { EG: 'eg', SA: 'sa', KW: 'kw', AE: 'ae', QA: 'gulf', OM: 'gulf', BH: 'gulf' }[c] || '';
+}
+export const designsFor = (occ, st = 'all') => {
+  const home = homeStyle();
+  const rank = (d) => {
+    const x = styleOf(d);
+    if (!home) return x === 'intl' ? 0 : 1;
+    if (x === home) return 0;
+    if (home === 'eg') return x === 'intl' ? 1 : 2;
+    if (x === 'gulf' || (home === 'gulf' && GULF_STYLES.includes(x))) return 1;
+    if (GULF_STYLES.includes(x)) return 2;
+    return x === 'intl' ? 3 : 4;
+  };
+  return DESIGNS.filter((d) => !HIDDEN.has(d.id) && d.occ.includes(occ) && styleOk(d, st)).map((d, i) => [d, rank(d), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((x) => x[0]);
 };
+export const stylesFor = (occ) => STYLES.filter(([k]) => k === 'all' || DESIGNS.some((d) => !HIDDEN.has(d.id) && d.occ.includes(occ) && styleOk(d, k)));
 
 export const artOf = (d, small) => (d && d.img ? (d.local ? d.img : d.img + (small ? '&s=1' : '')) : `/assets/art/${d ? d.id : 'velvet'}${small ? '-sm' : ''}.jpg`);
 export const ART = (id, small) => artOf(DESIGNS.find((x) => x.id === id) || { id }, small);

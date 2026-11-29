@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Page, Invitation, Opener, PhoneScreen, Icon, useNow, reduceMotion, ADDONS, INCLUDED, PRICES, money, useCur, useToast } from './components.jsx';
 import { track } from './api.js';
-import { OCCASIONS, DESIGNS, designsFor, occById, arNum, loadDesigns } from './designs.js';
+import { OCCASIONS, DESIGNS, designsFor, stylesFor, occById, arNum, loadDesigns } from './designs.js';
 import { qrPath } from './qr.js';
 import { EN, LANG, t, tr, tzCountry, GULF } from './i18n.js';
 
@@ -103,7 +103,8 @@ function Designs() {
   const [a, setA] = useState('');
   const [b, setB] = useState('');
   const o = occById(occ);
-  const list = useMemo(() => designsFor(occ), [occ]);
+  const [st, setSt] = useState('all');
+  const list = useMemo(() => designsFor(occ, st), [occ, st]);
   const href = (d) => `/create?occ=${occ}&design=${d.id}${a ? '&n1=' + encodeURIComponent(a) : ''}${b && o.two ? '&n2=' + encodeURIComponent(b) : ''}`;
   return (
     <section className="section hm-designs" id="designs">
@@ -111,10 +112,11 @@ function Designs() {
         <div className="hm-split">
           <div>
             <h2 className="h2">اكتبوا أساميكم،<br />وشوفوها على كل تصميم.</h2>
-            <p className="lead">تصاميم بخامات حقيقية: مخمل، رخام، حرير، ورق قطن، وزجاج معشّق. دوسوا على أي تصميم وشوفوه دعوة كاملة بالموسيقى، زي ما الضيف هيشوفها.</p>
+            <p className="lead">تصاميم مختلفة لكل مناسبة، من تراث مصر والخليج: سدو، وتلّي إماراتي، وقط عسيري، ومشربية، وخيامية، ولوتس فرعوني، وكمان مخمل ورخام وحرير. دوسوا على أي تصميم وشوفوه دعوة كاملة بالموسيقى، زي ما الضيف هيشوفها.</p>
           </div>
           <div className="hm-form">
-            <div className="chips" role="group" aria-label="المناسبة">{OCCASIONS.map((x) => <button key={x.id} type="button" className="chip" aria-pressed={occ === x.id} onClick={() => setOcc(x.id)}>{x.ar}</button>)}</div>
+            <div className="chips" role="group" aria-label="المناسبة">{OCCASIONS.map((x) => <button key={x.id} type="button" className="chip" aria-pressed={occ === x.id} onClick={() => { setOcc(x.id); setSt('all'); }}>{x.ar}</button>)}</div>
+            <div className="chips hm-styles" role="group" aria-label="ستايل التصميم">{stylesFor(occ).map(([k, l]) => <button key={k} type="button" className="chip chip--sm" aria-pressed={st === k} onClick={() => setSt(k)}>{l}</button>)}</div>
             <div className="hm-names">
               <label className="field">{o.l1}<input className="input" value={a} placeholder={o.d1} maxLength={20} onChange={(e) => setA(e.target.value)} /></label>
               {o.two && <label className="field">{o.l2}<input className="input" value={b} placeholder={o.d2} maxLength={20} onChange={(e) => setB(e.target.value)} /></label>}

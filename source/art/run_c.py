@@ -1,0 +1,23 @@
+"""Render designs from parts C-E.  python3 run_c.py OUT_DIR name [name ...]"""
+import sys
+import time
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent))
+from lib import save_jpg  # noqa: E402
+import designs_c as DC  # noqa: E402
+mods = [DC]
+for m in ('designs_d', 'designs_e'):
+    try:
+        mods.append(__import__(m))
+    except ModuleNotFoundError:
+        pass
+
+OUT = Path(sys.argv[1])
+OUT.mkdir(parents=True, exist_ok=True)
+for name in sys.argv[2:]:
+    t = time.time()
+    fn = next(getattr(m, 'd_' + name) for m in mods if hasattr(m, 'd_' + name))
+    img = fn()
+    save_jpg(img, OUT / f'{name}.jpg', q=86)
+    save_jpg(img, OUT / f'{name}-sm.jpg', q=82, size=(450, 800))
+    print(name, round(time.time() - t, 1), 's', flush=True)

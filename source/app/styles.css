@@ -1046,3 +1046,7 @@ html[lang=en] .h1,html[lang=en] .h2,html[lang=en] .h3{letter-spacing:-.01em}
   .hm-cmp thead th small{font-size:11px}
   .hm-cmp__add{font-size:11px}
 }
+/* ---------- design style filter ---------- */
+.chip--sm{min-height:36px;padding:0 14px;font-size:14px}
+.hm-styles{margin-top:12px}
+.cr-styles{margin:4px 0 16px}

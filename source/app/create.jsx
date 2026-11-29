@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Invitation, PhoneScreen, Icon, Mark, HelpButton, HELP_URL, useToast, copyText, ADDONS, INCLUDED, PRICES, money, useCur } from './components.jsx';
-import { OCCASIONS, DESIGNS, OPENERS, MUSIC, FAQ_IDEAS, designsFor, occById, designById, musicFor, musicUrl, loadDesigns } from './designs.js';
+import { OCCASIONS, DESIGNS, OPENERS, MUSIC, FAQ_IDEAS, designsFor, stylesFor, occById, designById, musicFor, musicUrl, loadDesigns } from './designs.js';
 import { blankInvite, getInvite, saveInvite, submitInvite, pushContent, setPreview, newId } from './store.js';
 import { api, getConfig, initPixels, track, shrinkImage, errText, savedRef, saveRef, clearRef, hit } from './api.js';
 import { t } from './i18n.js';
@@ -250,7 +250,8 @@ function App() {
   useEffect(() => { const e = step >= 1 && step < 4 ? 'start' : step === 4 ? 'pay' : ''; if (e && !sent.current[e]) { sent.current[e] = 1; hit(e); } }, [step]);
   useEffect(() => { if (step > 0 || inv.n1) saveInvite(inv); }, [inv, step]);
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); if (step === 4 && !live) track('start', { value: PRICES.inv[0], currency: 'EGP' }); }, [step]);
-  const designs = useMemo(() => designsFor(inv.occ), [inv.occ]);
+  const [dstyle, setDstyle] = useState('all');
+  const designs = useMemo(() => designsFor(inv.occ, dstyle), [inv.occ, dstyle]);
   const chosen = ADDONS.filter((a) => (inv.addons || []).includes(a.id));
   const [refc, setRefc] = useState(null);
   useEffect(() => { const c = savedRef(); if (c) api('ref', { q: { code: c } }).then((r) => r.ok && setRefc(r)).catch(() => {}); }, []);
@@ -321,7 +322,8 @@ function App() {
           {step === 2 && (
             <div className="cr-step">
               <h1 className="h3">اختاروا التصميم</h1>
-              <p className="lead">كل تصميم عليه أساميكم. اللي فوق هما الأنسب لـ{o.ar}.</p>
+              <p className="lead">كل تصميم عليه أساميكم، وكلهم معمولين لـ{o.ar}.</p>
+              <div className="chips cr-styles" role="group" aria-label="ستايل التصميم">{stylesFor(inv.occ).map(([k, l]) => <button key={k} type="button" className="chip" aria-pressed={dstyle === k} onClick={() => setDstyle(k)}>{l}</button>)}</div>
               <div className="cr-designs">
                 {designs.map((d) => (
                   <button type="button" key={d.id} className={'cr-design' + (inv.design === d.id ? ' on' : '')} aria-pressed={inv.design === d.id} onClick={() => upd({ design: d.id, opener: d.opener })}>
