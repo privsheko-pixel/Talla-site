@@ -56,7 +56,11 @@ export const DESIGNS = [
   { id: 'cake', ar: 'تورتة', en: 'Birthday Cake', occ: ['bday'], style: 'intl', opener: 'ribbon', foil: 'gold', ink: '#5A3A48', soft: '#8A6A78', zone: [10, 55], seal: 'blush', tone: 'light', base: '#F3C1CF' },
   { id: 'caps', ar: 'قبعات التخرّج', en: 'Graduation Caps', occ: ['grad'], style: 'intl', opener: 'curtain', foil: 'gold', ink: '#F2E8D0', soft: '#B8C0D8', zone: [30, 82], seal: 'navy', tone: 'dark', base: '#0A1434' },
   { id: 'laurel', ar: 'إكليل الغار', en: 'Laurel Wreath', occ: ['grad'], style: 'intl', opener: 'seal', foil: 'gold', ink: '#1F3A2E', soft: '#5A6A58', zone: [32, 69], seal: 'wine', tone: 'light', base: '#1F3A2E' },
-  { id: 'diploma', ar: 'شهادة', en: 'Diploma', occ: ['grad'], style: 'intl', opener: 'seal', foil: 'gold', ink: '#2A2418', soft: '#5A5040', zone: [22, 76], seal: 'gold', tone: 'light', base: '#163A2C' }
+  { id: 'diploma', ar: 'شهادة', en: 'Diploma', occ: ['grad'], style: 'intl', opener: 'seal', foil: 'gold', ink: '#2A2418', soft: '#5A5040', zone: [22, 76], seal: 'gold', tone: 'light', base: '#163A2C' },
+  { id: 'full_yasmin', ar: 'فل وياسمين', en: 'Jasmine Garlands', occ: ['wedding', 'katb', 'henna'], style: 'eg', opener: 'curtain', foil: 'gold', ink: '#F6EEDC', soft: '#C9D8CE', zone: [34, 76], seal: 'gold', tone: 'dark', base: '#0C3A30' },
+  { id: 'ward_taifi', ar: 'ورد طائفي', en: 'Taif Roses', occ: ['wedding', 'engage'], style: 'sa', opener: 'ribbon', foil: 'rose', ink: '#5A2A38', soft: '#8A5A68', zone: [31, 71], seal: 'blush', tone: 'light', base: '#E07A93' },
+  { id: 'zahr', ar: 'زهر البرتقال', en: 'Orange Blossom', occ: ['engage', 'wedding'], style: 'intl', opener: 'seal', foil: 'gold', ink: '#3A4A32', soft: '#6A7A60', zone: [37, 84], seal: 'gold', tone: 'light', base: '#2F5B33' },
+  { id: 'jidariya', ar: 'جدارية', en: 'Fresco', occ: ['wedding', 'engage', 'gather'], style: 'intl', opener: 'door', foil: 'gold', ink: '#5A3020', soft: '#8A6A50', zone: [20, 81], seal: 'wine', tone: 'light', base: '#A8553E' }
 ];
 
 export const OPENERS = [

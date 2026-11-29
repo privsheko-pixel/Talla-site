@@ -1010,5 +1010,9 @@ export default {
 "كلام جاهز لضيوفكم": "Ready messages for your guests",
 "فصحى": "Formal Arabic",
 "آية ودعاء": "Verse & prayer",
-"رومانسي": "Romantic"
+"رومانسي": "Romantic",
+"فل وياسمين": "Jasmine Garlands",
+"ورد طائفي": "Taif Roses",
+"زهر البرتقال": "Orange Blossom",
+"جدارية": "Fresco"
 };

@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from lib import save_jpg  # noqa: E402
 import designs_c as DC  # noqa: E402
 mods = [DC]
-for m in ('designs_d', 'designs_e'):
+for m in ('designs_d', 'designs_e', 'designs_f'):
     try:
         mods.append(__import__(m))
     except ModuleNotFoundError:
