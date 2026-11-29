@@ -105,7 +105,7 @@ export function Footer() {
             <p className="dim" style={{ margin: '14px 0 0', fontSize: 15, maxWidth: 300 }}>دعوات ديجيتال لكل مناسبة حلوة، ومواقع لشغلك ولنفسك. من مصر للخليج.</p>
           </div>
           <div><h4>المنتج</h4><a href="/create">اعمل دعوة</a><a href="/#designs">التصاميم</a><a href="/sites">المواقع</a><a href="/#pricing">الأسعار</a></div>
-          <div><h4>طلّة</h4><a href="/partners">برنامج الشركاء</a><a href="/dashboard">دعواتي</a><a href={HELP_URL}>محتاج مساعدة؟</a></div>
+          <div><h4>طلّة</h4><a href="/about">عن طلّة</a><a href="/partners">برنامج الشركاء</a><a href="/dashboard">دعواتي</a><a href="/contact">تواصل معانا</a></div>
           <div><h4>قانوني</h4><a href="/privacy">سياسة الخصوصية</a><a href="/terms">الشروط والأحكام</a><a href="/refund">سياسة الاسترجاع</a></div>
         </div>
         <div className="ftr__bot"><span>© 2026 طلّة. كل الحقوق محفوظة.</span><span>الأسعار بتظهر بعملة بلدك.</span></div>

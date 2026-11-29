@@ -29,6 +29,8 @@ const PAGES = [
   { file: 'door.html', entry: 'door', title: 'الباب | طلّة', desc: 'تسجيل وصول الضيوف.', noindex: true },
   { file: 'sites.html', entry: 'sites', title: 'موقعك من حسابك في دقيقة | طلّة', desc: 'موقع شخصي أو موقع لشغلك بيتبني من حسابك على إنستجرام أو تيك توك، بزرار واتساب ونموذج استفسارات.' },
   { file: 'partners.html', entry: 'partners', title: 'برنامج شركاء طلّة', desc: 'لمنظمي الأفراح والمصورين والقاعات وصنّاع المحتوى: كود ولينك باسمك ونسبة من كل طلب.' },
+  { file: 'about.html', entry: 'legal', doc: 'about', title: 'عن طلّة | دعوات ديجيتال من مصر للخليج', desc: 'طلّة منصة مصرية للدعوات الديجيتال والمواقع، لعملاء في مصر والخليج وكل الدول.' },
+  { file: 'contact.html', entry: 'legal', doc: 'contact', title: 'تواصل معانا | طلّة', desc: 'كلّم طلّة على واتساب أو الإيميل.' },
   { file: 'privacy.html', entry: 'legal', doc: 'privacy', title: 'سياسة الخصوصية | طلّة', desc: 'إزاي طلّة بتتعامل مع بياناتك وبيانات ضيوفك.' },
   { file: 'terms.html', entry: 'legal', doc: 'terms', title: 'الشروط والأحكام | طلّة', desc: 'شروط استخدام طلّة.' },
   { file: 'refund.html', entry: 'legal', doc: 'refund', title: 'سياسة الاسترجاع | طلّة', desc: 'سياسة الاسترجاع في طلّة.' }
