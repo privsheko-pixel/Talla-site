@@ -1,7 +1,7 @@
 // Data layer. Drafts live in this browser; once submitted, invitations live on the server
 // (id = sid) and this browser keeps the host key that unlocks them.
 import { api } from './api.js';
-import { musicFor } from './designs.js';
+import { musicFor, musicForDesign, DESIGNS } from './designs.js';
 import { EN } from './i18n.js';
 
 const KEY = 'talla.invites.v1';
@@ -116,7 +116,7 @@ export const saveMyRsvp = (id, r) => write(rsvpKey(id), { ...r, at: Date.now() }
 const DEMO_EN = (design, occ, music, two) => {
   const names = { wedding: ['Salma', 'Adam'], engage: ['Mariam', 'Youssef'], katb: ['Nour', 'Omar'], henna: ['Salma', ''], sebou: ['Younis', ''], bday: ['Malak', ''], grad: ['Ziad', ''], gather: ['Family gathering', ''] }[occ] || ['Salma', 'Adam'];
   return {
-    occ, n1: names[0], n2: two ? names[1] : '', design, opener: '', music: music || musicFor(occ), date: '2027-05-13', time: '20:00',
+    occ, n1: names[0], n2: two ? names[1] : '', design, opener: '', music: music || musicForDesign(DESIGNS.find((x) => x.id === design), occ), date: '2027-05-13', time: '20:00',
     venue: 'Nile Hall, Maadi', address: 'Maadi Corniche, Cairo', lang: 'en', dress: 'Evening wear',
     hosts: two ? 'The Shafei and Masry families' : '', message: 'With all our love, we invite you to share our joy. Your presence is the best gift.',
     program: [{ time: '18:00', title: 'Ceremony' }, { time: '20:00', title: 'Zaffa' }, { time: '21:30', title: 'Dinner' }],
@@ -131,7 +131,7 @@ export function demoContent(design = 'velvet', occ = 'wedding', music, lang) {
   if (lang === 'en' || (lang === undefined && EN)) return DEMO_EN(design, occ, music, two);
   const names = { wedding: ['سلمى', 'آدم'], engage: ['مريم', 'يوسف'], katb: ['نور', 'عمر'], henna: ['سلمى', ''], sebou: ['يونس', ''], bday: ['ملك', ''], grad: ['زياد', ''], gather: ['لمّة العيلة', ''] }[occ] || ['سلمى', 'آدم'];
   return {
-    occ, n1: names[0], n2: two ? names[1] : '', design, opener: '', music: music || musicFor(occ), date: '2027-05-13', time: '20:00',
+    occ, n1: names[0], n2: two ? names[1] : '', design, opener: '', music: music || musicForDesign(DESIGNS.find((x) => x.id === design), occ), date: '2027-05-13', time: '20:00',
     venue: 'قاعة النيل، المعادي', address: 'كورنيش المعادي، القاهرة', lang: 'both', dress: 'سواريه',
     hosts: two ? 'عائلتي الشافعي والمصري' : '', message: 'بكل الحب، بندعوكم تشاركونا فرحتنا. وجودكم هو أحلى هدية.',
     program: [{ time: '18:00', title: 'كتب الكتاب' }, { time: '20:00', title: 'الزفّة' }, { time: '21:30', title: 'العشا' }],

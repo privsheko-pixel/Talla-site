@@ -82,6 +82,18 @@ export const MUSIC = [
   { id: 'none', ar: 'من غير موسيقى', note: '' }
 ];
 export const musicFor = (occ) => ({ wedding: 'romance', engage: 'waltz', katb: 'tarab', henna: 'zaffa', sebou: 'dream', bday: 'dream', grad: 'zaffa', gather: 'sharqi' }[occ] || 'romance');
+// background music that suits a design: Gulf and Egyptian designs get oud and qanun, kids' designs a music box
+export function musicForDesign(d, occ) {
+  if (!d) return musicFor(occ);
+  if (d.music) return d.music;
+  const st = d.style || 'intl';
+  if (occ === 'sebou') return 'dream';
+  if (occ === 'bday') return ['neon', 'confetti_noir', 'marble_black'].includes(d.id) ? 'zaffa' : 'dream';
+  if (occ === 'grad' || occ === 'henna') return 'zaffa';
+  if (st === 'eg') return occ === 'engage' ? 'waltz' : occ === 'gather' ? 'sharqi' : 'tarab';
+  if (st !== 'intl') return occ === 'engage' ? 'waltz' : 'sharqi';
+  return musicFor(occ);
+}
 export const musicUrl = (id) => (id && id !== 'none' ? `/assets/music/${id}.mp3` : '');
 
 export const FAQ_IDEAS = [

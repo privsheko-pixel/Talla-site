@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Invitation, PhoneScreen, Icon, Mark, HelpButton, HELP_URL, useToast, copyText, ADDONS, INCLUDED, PRICES, money, useCur } from './components.jsx';
 import { LINES, MESSAGES, TAGS } from './wording.js';
-import { OCCASIONS, DESIGNS, OPENERS, MUSIC, FAQ_IDEAS, designsFor, stylesFor, occById, designById, musicFor, musicUrl, loadDesigns } from './designs.js';
+import { OCCASIONS, DESIGNS, OPENERS, MUSIC, FAQ_IDEAS, designsFor, stylesFor, occById, designById, musicFor, musicForDesign, musicUrl, loadDesigns } from './designs.js';
 import { blankInvite, getInvite, saveInvite, submitInvite, pushContent, setPreview, newId } from './store.js';
 import { api, getConfig, initPixels, track, shrinkImage, errText, savedRef, saveRef, clearRef, hit } from './api.js';
 import { t } from './i18n.js';
@@ -353,7 +353,7 @@ function App() {
               <div className="chips cr-styles" role="group" aria-label="ستايل التصميم">{stylesFor(inv.occ).map(([k, l]) => <button key={k} type="button" className="chip" aria-pressed={dstyle === k} onClick={() => setDstyle(k)}>{l}</button>)}</div>
               <div className="cr-designs">
                 {designs.map((d) => (
-                  <button type="button" key={d.id} className={'cr-design' + (inv.design === d.id ? ' on' : '')} aria-pressed={inv.design === d.id} onClick={() => upd({ design: d.id, opener: d.opener })}>
+                  <button type="button" key={d.id} className={'cr-design' + (inv.design === d.id ? ' on' : '')} aria-pressed={inv.design === d.id} onClick={() => upd({ design: d.id, opener: d.opener, ...(inv.music !== 'custom' ? { music: musicForDesign(d, inv.occ) } : {}) })}>
                     <span className="cr-design__card"><Invitation {...card(inv, { design: d, time: '', small: true, still: true })} /></span>
                     <span className="cr-design__name">{d.ar}</span>
                     {inv.design === d.id && <span className="cr-design__tick"><Icon n="check" size={16} sw={3} /></span>}
