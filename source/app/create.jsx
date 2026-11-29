@@ -25,6 +25,26 @@ function initial() {
   return [b, q.get('design') || q.get('occ') ? 1 : 0];
 }
 
+const PKGS = [['full', 'الكاملة', [], 'كل مزايا الدعوة، وضيوف من غير حد.'], ['vip', 'المميّزة', ['vip'], 'الكاملة، وفريقنا بيتصل باللي مردّوش ويأكد حضورهم.'], ['royal', 'الملكية', ['custom', 'vip', 'video', 'domain'], 'المميّزة، ومصمم بيرسم دعوتكم مخصوص، وفيديو للستوري، ولينك باسمكم.']];
+function PackagePick({ inv, upd, m }) {
+  const ids = inv.addons || [];
+  const key = [...ids].sort().join();
+  const cur = PKGS.find(([, , a]) => [...a].sort().join() === key);
+  const price = (a) => m.val(PRICES.inv) + ADDONS.filter((x) => a.includes(x.id)).reduce((t, x) => t + m.val(x.p), 0);
+  return (
+    <div className="cr-pkg">
+      <p className="cr-label" style={{ marginTop: 0 }}>اختاروا الباقة</p>
+      <div className="cr-pkg__list" role="radiogroup" aria-label="الباقة">
+        {PKGS.map(([id, name, a]) => {
+          const on = !!cur && cur[0] === id;
+          return <button key={id} type="button" role="radio" aria-checked={on} className={'cr-pkg__i' + (on ? ' on' : '')} onClick={() => upd({ addons: a })}><b>{name}</b><span>{m.str(price(a))}</span></button>;
+        })}
+      </div>
+      <p className="dim cr-pkg__note">{cur ? cur[3] : 'الكاملة، ومعاها الخدمات اللي اخترتوها تحت.'} <a href="/#compare" target="_blank" rel="noopener">قارنوا الباقات</a></p>
+    </div>
+  );
+}
+
 const card = (inv, extra = {}) => ({ design: designById(inv.design), occ: inv.occ, n1: inv.n1, n2: inv.n2, date: inv.date, time: inv.time, venue: inv.venue, lang: inv.lang === 'en' ? 'en' : 'ar', font: inv.font, still: inv.still, hideBride: inv.hideBride, ...extra });
 
 function Preview({ inv, big, onFull }) {
@@ -194,7 +214,7 @@ function Payment({ inv, upd, total, egp, cur, m, onSubmitted, show, refc }) {
         <li>بنراجع التحويل ونفعّل الدعوة، وبتوصلك في «دعواتي» على طول.</li>
       </ol>
       )}
-      {cur !== 'EGP' && method !== 'intl' && <p className="dim" style={{ fontSize: 13 }}>المبلغ بعملتك حوالي {m.str(total)}. الدفع بإنستاباي وفودافون كاش بالجنيه المصري.{!intl && <> لو برّه مصر <a href={HELP_URL} target="_blank" rel="noopener">كلّمنا</a> ونظبطلك طريقة تانية.</>}</p>}
+      {cur !== 'EGP' && method !== 'intl' && <p className="dim" style={{ fontSize: 13 }}>{t(`المبلغ بعملتك حوالي ${m.str(total)}. الدفع بإنستاباي وفودافون كاش بالجنيه المصري.`, `That's about ${m.str(total)} in your currency. InstaPay and Vodafone Cash payments are in Egyptian pounds.`)}{!intl && <> لو برّه مصر <a href={HELP_URL} target="_blank" rel="noopener">كلّمنا</a> ونظبطلك طريقة تانية.</>}</p>}
       <div className="cr-fields">
         <label className="field">اسم صاحب التحويل<input className="input" value={payer} onChange={(e) => setPayer(e.target.value)} autoComplete="name" /></label>
         <label className="field">الرقم اللي حوّلت منه<input className="input" dir="ltr" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="01xxxxxxxxx" /></label>
@@ -384,9 +404,8 @@ function App() {
               {inv.status === 'rejected' && <p className="cr-err" role="alert">{inv.note || 'التحويل مش واضح. ارفع صورة تانية.'}</p>}
               <div className="cr-only-m"><Preview inv={inv} onFull={() => setFull(true)} /></div>
               <div className="cr-pay panel">
-                <div className="cr-pay__head">
-                  <div><p className="dim" style={{ margin: 0, fontSize: 14 }}>باقة طلّة الكاملة، دفعة واحدة</p><p className="kpi" style={{ margin: '4px 0 0' }}>{m.str(m.val(PRICES.inv))}</p></div>
-                </div>
+                <PackagePick inv={inv} upd={upd} m={m} />
+                <p className="cr-label">في كل الباقات</p>
                 <ul className="cr-incl">{(showAll ? INCLUDED : INCLUDED.slice(0, 6)).map(([ic, t]) => <li key={t}><Icon n={ic} size={18} />{t}</li>)}</ul>
                 {!showAll && <button type="button" className="ig-link" onClick={() => setShowAll(true)}>وكمان {INCLUDED.length - 6} حاجات تانية جوه الباقة</button>}
                 <p className="cr-label">خدمات زيادة (اختياري)</p>

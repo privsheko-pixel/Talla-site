@@ -1011,3 +1011,38 @@ html[lang=en] .h1,html[lang=en] .h2,html[lang=en] .h3{letter-spacing:-.01em}
   .pp-link{grid-template-columns:1fr}
   .pp-qrbox{width:min(220px,100%)}
 }
+/* ---------- package comparison ---------- */
+.hm-plan__base{font-weight:700}
+.hm-plan__plus{display:block!important;padding-inline-start:30px;font-size:13px;color:var(--dim);margin-top:2px}
+.hm-plan__more a{color:var(--gold);font-weight:600;padding-inline-start:30px}
+.hm-cmp{margin-top:64px}
+.hm-cmp .lead{max-width:62ch}
+.hm-cmp__wrap{margin-top:22px;overflow-x:auto;border-radius:22px;border:1px solid var(--line);background:rgba(255,244,230,.03)}
+.hm-cmp table{width:100%;border-collapse:collapse;table-layout:fixed}
+.hm-cmp__f{width:46%}
+.hm-cmp th,.hm-cmp td{padding:13px 14px;border-bottom:1px solid var(--line);text-align:center;font-size:15px;vertical-align:middle}
+.hm-cmp thead th{font-size:17px;font-weight:800;padding-top:20px;padding-bottom:16px;vertical-align:bottom}
+.hm-cmp thead th small{display:block;color:var(--gold);font-size:14px;font-weight:700;margin-top:4px;white-space:nowrap}
+.hm-cmp tbody th{text-align:start;font-weight:500;line-height:1.65;color:var(--muted)}
+.hm-cmp__g th{padding:22px 14px 8px;font-size:14px;color:var(--gold)!important;font-weight:700!important;border-bottom:1px solid var(--line2)}
+.hm-cmp .hl{background:rgba(255,197,61,.06)}
+.hm-cmp td .icon{vertical-align:middle}
+.hm-cmp__add{font-size:13px;color:var(--dim);white-space:nowrap;font-variant-numeric:tabular-nums}
+.hm-cmp__note{font-size:14px;margin:12px 0 0}
+.cr-pkg{margin-bottom:6px}
+.cr-pkg__list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cr-pkg__i{display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 8px;border-radius:16px;border:1.5px solid var(--line2);background:transparent;color:var(--text);font:inherit;cursor:pointer;transition:border-color .2s,background .2s}
+.cr-pkg__i b{font-size:16px}
+.cr-pkg__i span{font-size:13px;color:var(--dim);white-space:nowrap}
+.cr-pkg__i.on{border-color:var(--gold);background:rgba(255,197,61,.1)}
+.cr-pkg__i.on span{color:var(--gold)}
+.cr-pkg__note{font-size:14px;line-height:1.8;margin:10px 0 0}
+.cr-pkg__note a{color:var(--gold);white-space:nowrap}
+@media (max-width:640px){
+  .hm-cmp__f{width:40%}
+  .hm-cmp th,.hm-cmp td{padding:11px 6px;font-size:13px}
+  .hm-cmp tbody th{padding-inline-start:12px}
+  .hm-cmp thead th{font-size:12.5px;padding-inline:2px}
+  .hm-cmp thead th small{font-size:11px}
+  .hm-cmp__add{font-size:11px}
+}

@@ -308,10 +308,49 @@ function Sites() {
 
 /* ---------- pricing ---------- */
 export const PACKAGES = [
-  { id: 'full', name: 'الكاملة', sub: 'كل مزايا طلّة في دعوة واحدة', add: [] },
+  { id: 'full', name: 'الكاملة', sub: 'كل مزايا الدعوة، وضيوف من غير حد', add: [] },
   { id: 'vip', name: 'المميّزة', sub: 'الكاملة، وفريقنا بيكلّم ضيوفكم', add: ['vip'], hl: true },
   { id: 'royal', name: 'الملكية', sub: 'كل حاجة، ومصمم بيرسم دعوتكم مخصوص', add: ['custom', 'vip', 'video', 'domain'] }
 ];
+
+// what each package has, row by row: true = included, an add-on id = can be added for its price
+const CMP = [
+  ['الدعوة', [[INCLUDED[0][1], true, true, true], [INCLUDED[1][1], true, true, true], [INCLUDED[13][1], true, true, true], [INCLUDED[12][1], true, true, true], [INCLUDED[11][1], true, true, true]]],
+  ['الضيوف والردود', [[INCLUDED[2][1], true, true, true], [INCLUDED[4][1], true, true, true], [INCLUDED[3][1], true, true, true], [INCLUDED[9][1], true, true, true], [INCLUDED[8][1], true, true, true]]],
+  ['يوم المناسبة', [[INCLUDED[5][1], true, true, true], [INCLUDED[6][1], true, true, true], [INCLUDED[7][1], true, true, true]]],
+  ['المتابعة', [[INCLUDED[10][1], true, true, true], [INCLUDED[14][1], true, true, true], ['فريق بيتصل باللي مردّوش ويأكد حضورهم', 'vip', true, true]]],
+  ['معمول مخصوص ليكم', [['تصميم مخصوص من مصمم، على ذوقكم', 'custom', 'custom', true], ['فيديو دعوة للستوري بالموسيقى', 'video', 'video', true], ['لينك باسمكم لمدة سنة', 'domain', 'domain', true]]]
+];
+
+function Compare({ m, sum }) {
+  const price = (id) => (m.C.sym || '') + m.fmt(m.val(ADDONS.find((a) => a.id === id).p));
+  return (
+    <div className="hm-cmp" id="compare">
+      <h3 className="h3">قارنوا الباقات.</h3>
+      <p className="lead">كل باقة فيها كل اللي في اللي قبلها، وزيادة. العلامة يعني الميزة جوه الباقة، والرقم يعني تقدروا تضيفوها لوحدها بالسعر ده.</p>
+      <div className="hm-cmp__wrap" role="region" aria-label="مقارنة الباقات" tabIndex={0}>
+        <table>
+          <colgroup><col className="hm-cmp__f" /><col /><col className="hl" /><col /></colgroup>
+          <thead><tr><th scope="col"><span className="ak-sr">الميزة</span></th>{PACKAGES.map((k) => <th key={k.id} scope="col" className={k.hl ? 'hl' : ''}>{k.name}<small>{(m.C.sym || '') + m.fmt(sum(k.add))} {m.unit}</small></th>)}</tr></thead>
+          <tbody>
+            {CMP.map(([g, rows]) => (
+              <React.Fragment key={g}>
+                <tr className="hm-cmp__g"><th colSpan={4} scope="colgroup">{g}</th></tr>
+                {rows.map(([label, ...cells]) => (
+                  <tr key={label}>
+                    <th scope="row">{label}</th>
+                    {cells.map((c, i) => <td key={i} className={PACKAGES[i].hl ? 'hl' : ''}>{c === true ? <Icon n="check" size={20} sw={2.6} color={PACKAGES[i].hl ? 'var(--gold)' : 'var(--mint)'} /> : <span className="hm-cmp__add" dir="ltr">+{price(c)}</span>}<span className="ak-sr">{c === true ? 'موجودة' : 'إضافة'}</span></td>)}
+                  </tr>
+                ))}
+              </React.Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="dim hm-cmp__note">الأسعار بعملة بلدك، ودفعة واحدة للمناسبة. والضيوف من غير حد في كل الباقات.</p>
+    </div>
+  );
+}
 
 function Pricing() {
   const [cur] = useCur();
@@ -321,9 +360,9 @@ function Pricing() {
   const chosen = ADDONS.filter((a) => add.includes(a.id));
   const total = sum(add);
   const feats = {
-    full: [...INCLUDED.slice(0, 5).map(([, x]) => x), 'و10 مزايا تانية جوه الباقة'],
-    vip: ['كل اللي في الكاملة', 'فريق بيتصل باللي مردّوش ويأكد حضورهم', 'تقرير الحضور بيوصلكم من الفريق', 'متابعة لحد يوم المناسبة'],
-    royal: ['كل اللي في المميّزة', 'تصميم مخصوص من مصمم، على ذوقكم', 'فيديو دعوة للستوري بالموسيقى', 'لينك باسمكم لمدة سنة']
+    full: { plus: INCLUDED.slice(0, 5).map(([, x]) => x) },
+    vip: { base: 'كل اللي في الكاملة', plus: ['فريق بيتصل باللي مردّوش ويأكد حضورهم', 'تقرير الحضور بيوصلكم من الفريق', 'متابعة لحد يوم المناسبة'] },
+    royal: { base: 'كل اللي في المميّزة', plus: ['تصميم مخصوص من مصمم، على ذوقكم', 'فيديو دعوة للستوري بالموسيقى', 'لينك باسمكم لمدة سنة'] }
   };
   const sites = [
     ['موقع شخصي', 'عرّف بنفسك وبشغلك، بلينك واحد.', PRICES.per, ['معرض صورك وفيديوهاتك', 'فيديوهاتك من تيك توك وإنستجرام جوه الموقع', 'زرار واتساب ولينك باسمك']],
@@ -337,15 +376,21 @@ function Pricing() {
         <div className="grid3 hm-plans">
           {PACKAGES.map((k) => (
             <div key={k.id} className={'hm-plan' + (k.hl ? ' hl' : '')}>
-              {k.hl && <span className="badge" style={{ background: 'var(--gold)', color: 'var(--night)' }}>الأكتر طلبًا</span>}
+              {k.hl && <span className="badge" style={{ background: 'var(--gold)', color: 'var(--night)' }}>ننصح بيها</span>}
               <h3>{k.name}</h3><p className="dim">{k.sub}</p>
               <p className="hm-price" key={cur}><b>{(m.C.sym || '') + m.fmt(sum(k.add))}</b><span>{m.unit}</span></p>
               <p className="dim" style={{ fontSize: 14, margin: 0 }}>للمناسبة، دفعة واحدة</p>
-              <ul>{feats[k.id].map((x) => <li key={x}><Icon n="check" size={18} sw={2.4} color={k.hl ? 'var(--gold)' : 'var(--mint)'} />{x}</li>)}</ul>
+              <ul>
+                {feats[k.id].base && <li className="hm-plan__base"><Icon n="check" size={18} sw={2.4} color={k.hl ? 'var(--gold)' : 'var(--mint)'} />{feats[k.id].base}</li>}
+                {feats[k.id].base && <li className="hm-plan__plus">وزيادة عليها:</li>}
+                {feats[k.id].plus.map((x) => <li key={x}><Icon n={feats[k.id].base ? 'plus' : 'check'} size={18} sw={2.4} color={k.hl ? 'var(--gold)' : 'var(--mint)'} />{x}</li>)}
+                {k.id === 'full' && <li className="hm-plan__more"><a href="#compare">و10 مزايا تانية جوه الباقة</a></li>}
+              </ul>
               <a className={'btn btn--block ' + (k.hl ? 'btn--gold' : 'btn--ghost')} href={'/create' + (k.id === 'full' ? '' : '?pkg=' + k.id)}>ابدأ بالباقة دي</a>
             </div>
           ))}
         </div>
+        <Compare m={m} sum={sum} />
         <h2 className="h2" style={{ marginTop: 72 }}>باقات المواقع.</h2>
         <p className="lead">موقعك بفيديوهاتك وصورك، باشتراك سنوي وتبنيه ببلاش الأول.</p>
         <div className="grid2 hm-plans">
