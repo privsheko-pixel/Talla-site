@@ -1095,3 +1095,13 @@ html[lang=en] .h1,html[lang=en] .h2,html[lang=en] .h3{letter-spacing:-.01em}
 @keyframes fxrise{0%{bottom:-8%;opacity:0}15%{opacity:.6}100%{bottom:108%;opacity:0;transform:translateX(var(--x))}}
 @keyframes fxtw{0%,100%{transform:scale(.2);opacity:0}50%{transform:scale(1) rotate(45deg);opacity:1}}
 @media (prefers-reduced-motion:reduce){.fx{display:none}}
+/* ---------- save the date ---------- */
+.ig-std{min-height:100vh;display:flex;align-items:center;justify-content:center}
+.ig-std__in{position:relative;z-index:1;width:min(420px,92vw);padding:28px 0 40px;text-align:center}
+.ig-std__k{margin:0 0 14px;font-family:var(--display);font-size:34px;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.4)}
+.ig-std__card{border-radius:22px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.45)}
+.ig-std__note{margin:18px 0 14px;color:#fff;font-size:16px;line-height:1.8;text-shadow:0 1px 8px rgba(0,0,0,.5)}
+.cr-split{margin:6px 0 14px;padding:16px 18px}
+.ak-today{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.ak-today h3{margin:0 0 4px}
+.ak-today p{margin:0}

@@ -396,6 +396,21 @@ function App() {
               <p className="cr-label">كلام جاهز لضيوفكم</p>
               <Wording items={MESSAGES[inv.occ] || []} lang={inv.lang} value={inv.message || ''} onPick={(ar, eng) => upd({ message: inv.lang === 'en' ? eng : ar })} />
               <p className="dim cr-hint" style={{ marginTop: 12 }}><Icon n="photo" size={16} /> صوركم (خطوبة، سيشن، أو أي صور بتحبوها) بترفعوها من «دعواتي» بعد ما تبعتوا الدعوة، وبتظهر للضيوف جوه الدعوة.</p>
+              <label className="cr-check"><input type="checkbox" checked={!!inv.split} onChange={(e) => upd({ split: e.target.checked ? { l1: 'حفل النساء', l2: 'حفل الرجال', date: inv.date, time: inv.time, venue: '', address: '', map: '' } : null })} /><span>الحفلة على مكانين (رجال ونساء) <small className="dim">كل ضيف بيشوف حفلته بس</small></span></label>
+              {inv.split && (
+                <div className="panel cr-split">
+                  <div className="cr-fields cr-fields--tight">
+                    <label className="field">اسم الحفلة الأولى (التفاصيل اللي فوق)<input className="input" value={inv.split.l1} onChange={(e) => upd({ split: { ...inv.split, l1: e.target.value } })} /></label>
+                    <label className="field">اسم الحفلة التانية<input className="input" value={inv.split.l2} onChange={(e) => upd({ split: { ...inv.split, l2: e.target.value } })} /></label>
+                    <label className="field">تاريخ الحفلة التانية<input className="input" type="date" value={inv.split.date || ''} onChange={(e) => upd({ split: { ...inv.split, date: e.target.value } })} /></label>
+                    <label className="field">الساعة<input className="input" type="time" value={inv.split.time || ''} onChange={(e) => upd({ split: { ...inv.split, time: e.target.value } })} /></label>
+                    <label className="field">المكان<input className="input" value={inv.split.venue || ''} placeholder="مجلس العائلة" onChange={(e) => upd({ split: { ...inv.split, venue: e.target.value } })} /></label>
+                    <label className="field">العنوان<input className="input" value={inv.split.address || ''} onChange={(e) => upd({ split: { ...inv.split, address: e.target.value } })} /></label>
+                    <label className="field cr-wide">لينك الخريطة (اختياري)<input className="input" dir="ltr" value={inv.split.map || ''} placeholder="https://maps.app.goo.gl/…" onChange={(e) => upd({ split: { ...inv.split, map: e.target.value } })} /></label>
+                  </div>
+                  <p className="dim cr-hint" style={{ margin: '10px 0 0' }}>من «دعواتي» بتحددوا كل ضيف معزوم على أنهي حفلة. اللي مش متحدد بيشوف الحفلتين.</p>
+                </div>
+              )}
               <label className="cr-check"><input type="checkbox" checked={inv.hijri !== false} onChange={(e) => upd({ hijri: e.target.checked })} /><span>اعرض التاريخ الهجري كمان</span></label>
               <label className="cr-check"><input type="checkbox" checked={inv.album !== false} onChange={(e) => upd({ album: e.target.checked })} /><span>ألبوم الضيوف: يرفعوا صور ورسايل صوتية</span></label>
 

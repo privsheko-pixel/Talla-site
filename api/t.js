@@ -133,7 +133,7 @@ async function limit(req, action, max) {
 
 function cleanData(d) {
   if (!d || typeof d !== 'object') fail(400, 'no data');
-  const keep = ['occ', 'n1', 'n2', 'design', 'opener', 'still', 'music', 'songV', 'font', 'hijri', 'hideBride', 'date', 'time', 'venue', 'address', 'map', 'message', 'hosts', 'program', 'story', 'lang', 'faq', 'gifts', 'cash', 'contact', 'dress', 'album', 'rsvpBy', 'line', 'lineEn'];
+  const keep = ['occ', 'n1', 'n2', 'design', 'opener', 'still', 'music', 'songV', 'font', 'hijri', 'hideBride', 'date', 'time', 'venue', 'address', 'map', 'message', 'hosts', 'program', 'story', 'lang', 'faq', 'gifts', 'cash', 'contact', 'dress', 'album', 'rsvpBy', 'line', 'lineEn', 'split'];
   const out = {};
   for (const k of keep) if (d[k] !== undefined) out[k] = d[k];
   const s = JSON.stringify(out);
@@ -504,14 +504,14 @@ A.save = async (req, q, b) => {
   }
   if (Array.isArray(b.guests)) {
     const guests = b.guests.slice(0, 3000).map((g) => ({
-      id: str(g.id, 24), name: str(g.name, 60), phone: str(g.phone, 30), group: str(g.group, 40), table: str(g.table, 12), max: Math.min(20, Math.max(0, parseInt(g.max, 10) || 0)), status: str(g.status, 10), count: Math.min(20, Math.max(0, parseInt(g.count, 10) || 0)), sentAt: Number(g.sentAt) || 0
+      id: str(g.id, 24), name: str(g.name, 60), phone: str(g.phone, 30), group: str(g.group, 40), table: str(g.table, 12), max: Math.min(20, Math.max(0, parseInt(g.max, 10) || 0)), status: str(g.status, 10), count: Math.min(20, Math.max(0, parseInt(g.count, 10) || 0)), sentAt: Number(g.sentAt) || 0, party: [1, 2].includes(Number(g.party)) ? Number(g.party) : 0
     })).filter((g) => g.id && g.name);
     const s = JSON.stringify(guests);
     if (s.length > 900000) fail(413, 'too many');
     ops.push(['SET', K.hostGuests(inv.id), s], ['DEL', K.guests(inv.id)]);
     if (guests.length) {
       const flat = [];
-      for (const g of guests) flat.push(g.id, JSON.stringify({ n: g.name, t: g.table || undefined, m: g.max || undefined }));
+      for (const g of guests) flat.push(g.id, JSON.stringify({ n: g.name, t: g.table || undefined, m: g.max || undefined, p: g.party || undefined }));
       ops.push(['HSET', K.guests(inv.id), ...flat]);
     }
   }

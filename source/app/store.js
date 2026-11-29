@@ -38,7 +38,7 @@ export function blankInvite(occ = 'wedding') {
   };
 }
 
-export const CONTENT = ['occ', 'n1', 'n2', 'design', 'opener', 'still', 'music', 'songV', 'font', 'hijri', 'hideBride', 'date', 'time', 'venue', 'address', 'map', 'message', 'hosts', 'program', 'story', 'lang', 'faq', 'gifts', 'cash', 'contact', 'dress', 'album', 'rsvpBy', 'line', 'lineEn'];
+export const CONTENT = ['occ', 'n1', 'n2', 'design', 'opener', 'still', 'music', 'songV', 'font', 'hijri', 'hideBride', 'date', 'time', 'venue', 'address', 'map', 'message', 'hosts', 'program', 'story', 'lang', 'faq', 'gifts', 'cash', 'contact', 'dress', 'album', 'rsvpBy', 'line', 'lineEn', 'split'];
 export const content = (inv) => {
   const o = {};
   for (const k of CONTENT) if (inv[k] !== undefined) o[k] = inv[k];
@@ -101,7 +101,7 @@ export async function submitInvite(inv, pay, proof) {
 }
 export const pullHost = (inv) => api('host', { q: { id: inv.sid, key: inv.key } });
 export const pushContent = (inv) => api('save', { body: { id: inv.sid, key: inv.key, inv: content(inv) } });
-export const pushGuests = (inv) => api('save', { body: { id: inv.sid, key: inv.key, guests: (inv.guests || []).map(({ id, name, phone, group, table, max, status, count, sentAt }) => ({ id, name, phone, group, table, max, status, count, sentAt })) } });
+export const pushGuests = (inv) => api('save', { body: { id: inv.sid, key: inv.key, guests: (inv.guests || []).map(({ id, name, phone, group, table, max, status, count, sentAt, party }) => ({ id, name, phone, group, table, max, status, count, sentAt, party })) } });
 
 /* ---------- preview of a draft on the real guest page ---------- */
 export const setPreview = (inv) => write('talla.preview', content(inv));

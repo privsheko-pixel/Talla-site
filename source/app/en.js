@@ -1024,5 +1024,18 @@ export default {
 "تشيلوا الصورة دي من الدعوة؟": "Remove this photo from the invitation?",
 "شيل الصورة": "Remove photo",
 "صوركم (خطوبة، سيشن، أو أي صور بتحبوها) بترفعوها من «دعواتي» بعد ما تبعتوا الدعوة، وبتظهر للضيوف جوه الدعوة.": "Upload your photos (engagement, photoshoot or any favourites) from My invitations after you send the invitation, and guests will see them inside it.",
-"خط التصميم": "Design's font"
+"خط التصميم": "Design's font",
+"الحفلة على مكانين (رجال ونساء)": "Two venues (men and women)",
+"كل ضيف بيشوف حفلته بس": "each guest sees only their own party",
+"اسم الحفلة الأولى (التفاصيل اللي فوق)": "First party name (the details above)",
+"اسم الحفلة التانية": "Second party name",
+"تاريخ الحفلة التانية": "Second party date",
+"مجلس العائلة": "Family majlis",
+"من «دعواتي» بتحددوا كل ضيف معزوم على أنهي حفلة. اللي مش متحدد بيشوف الحفلتين.": "In My invitations you choose which party each guest is invited to. Guests without a choice see both.",
+"الحفلة": "Party",
+"الأولى": "First",
+"التانية": "Second",
+"حفل النساء": "Women's party",
+"حفل الرجال": "Men's party",
+"ابعت «احفظ الميعاد»": "Send \"Save the date\""
 };

@@ -145,7 +145,7 @@ function Guests({ inv, setInv, gs, live, show }) {
       </div>
       <div className="scrollx">
         <table className="tbl">
-          <thead><tr><th>الضيف</th><th>الحالة</th><th>المقاعد</th><th>الترابيزة</th><th>إرسال</th><th><span className="sr">خيارات</span></th></tr></thead>
+          <thead><tr><th>الضيف</th><th>الحالة</th><th>المقاعد</th><th>الترابيزة</th>{inv.split && <th>الحفلة</th>}<th>إرسال</th><th><span className="sr">خيارات</span></th></tr></thead>
           <tbody>
             {shown.map((g) => (
               <tr key={g.id}>
@@ -155,6 +155,7 @@ function Guests({ inv, setInv, gs, live, show }) {
                 </td>
                 <td className="db-cnt"><span className="db-num"><span className="dim db-cnt__l">المقاعد</span><button type="button" aria-label="أقل" onClick={() => setG(g, { max: Math.max(0, (g.max || 0) - 1) })}>−</button>{g.max ? arNum(g.max) : '—'}<button type="button" aria-label="أكتر" onClick={() => setG(g, { max: Math.min(20, (g.max || 0) + 1) })}>+</button></span></td>
                 <td><input className="input db-table" value={g.table || ''} placeholder="—" aria-label={'ترابيزة ' + g.name} onChange={(e) => setG(g, { table: e.target.value.slice(0, 12) })} /></td>
+                {inv.split && <td><select className="db-st" value={g.party || 0} aria-label={'حفلة ' + g.name} onChange={(e) => setG(g, { party: Number(e.target.value) })}><option value={0}>الاتنين</option><option value={1}>{inv.split.l1 || 'الأولى'}</option><option value={2}>{inv.split.l2 || 'التانية'}</option></select></td>}
                 <td><button type="button" className="btn btn--ghost btn--sm" onClick={() => send(g, ['sent', 'opened'].includes(g.status) ? 'remind' : 'invite')}><Icon n="send" size={16} />{['sent', 'opened'].includes(g.status) ? 'ذكّره' : 'واتساب'}</button></td>
                 <td><div className="db-acts">
                   <button type="button" aria-label="انسخ لينك الضيف" title="انسخ اللينك" onClick={async () => { if (!live) { show('اللينك بيشتغل بعد التفعيل'); return; } await copyText(inviteUrl(inv, g)); show('اتنسخ لينك ' + g.name); }}><Icon n="link" size={18} /></button>
@@ -519,6 +520,7 @@ function App() {
             <div><h2 style={{ margin: 0, fontSize: 28 }}>{title(inv)}</h2><p className="dim" style={{ margin: '4px 0 0' }}><span className={'db-status db-status--' + (inv.demo ? 'live' : inv.status)}>{status}</span> {fmtDate(inv.date, LANG)}{inv.venue ? ' · ' + inv.venue : ''}</p></div>
             <div className="chips">
               {live && <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { await copyText(inviteUrl(inv)); show('اتنسخ لينك الدعوة'); }}><Icon n="link" size={16} />لينك الدعوة</button>}
+              {live && <a className="btn btn--ghost btn--sm" href={'https://wa.me/?text=' + encodeURIComponent((inv.lang === 'en' ? 'Save the date! ' : 'احفظوا الميعاد! ') + inviteUrl(inv) + '?std=1')} target="_blank" rel="noopener"><Icon n="cal" size={16} />ابعت «احفظ الميعاد»</a>}
               <a className="btn btn--ghost btn--sm" href={live ? inviteUrl(inv, null, 'link') + '&p=1' : '/i?demo=' + inv.design + '&occ=' + inv.occ} target="_blank" rel="noopener"><Icon n="eye" size={16} />افتحها</a>
               {!inv.demo && <a className="btn btn--ghost btn--sm" href={'/create?id=' + inv.id}><Icon n="edit" size={16} />عدّل</a>}
               {live && <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { await copyText(`${location.origin}/dashboard#k=${inv.sid}.${inv.key}`); show('اتنسخ لينك الإدارة. افتحه على أي جهاز تاني.'); }}><Icon n="lock" size={16} />لينك الإدارة</button>}

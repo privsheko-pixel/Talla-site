@@ -49,6 +49,7 @@ function Overview({ orders, an, days, setDays, go }) {
           {autoCheck > 0 && <button type="button" onClick={() => go('orders', 'auto')}><b>{num(autoCheck)}</b> دعوة اتفعّلت تلقائي ومحتاجة تبص على تحويلها</button>}
         </div>
       )}
+      <DailySummary orders={orders} an={a} />
       <div className="ak-kpis">
         <Kpi label="زيارات" value={num(sum('views'))} sub={num(a.uniq) + ' زائر مختلف'} />
         <Kpi label="بدأوا يعملوا دعوة" value={num(sum('start'))} />
@@ -84,6 +85,25 @@ function Overview({ orders, an, days, setDays, go }) {
         {orders.length > 0 && <button type="button" className="ak-link" onClick={() => go('orders', 'all')}>كل الطلبات</button>}
       </section>
     </>
+  );
+}
+
+function DailySummary({ orders, an }) {
+  const today = cairoDay(Date.now());
+  const todays = orders.filter((o) => cairoDay(o.created) === today);
+  const live = todays.filter((o) => o.status === 'live');
+  const rev = {};
+  live.forEach((o) => { const p = o.pay || {}; rev[p.cur || 'EGP'] = (rev[p.cur || 'EGP'] || 0) + (p.amount || 0); });
+  const row = an.series.find((x) => x.d === today) || { views: 0, uniq: 0, start: 0 };
+  const pending = orders.filter((o) => o.status === 'pending').length;
+  const byC = {};
+  todays.forEach((o) => { const c = (o.pay && o.pay.country) || 'XX'; byC[c] = (byC[c] || 0) + 1; });
+  const text = ['ملخص طلّة النهارده (' + today + ')', 'زيارات: ' + num(row.views) + ' (' + num(row.uniq) + ' زائر)', 'بدأوا يعملوا دعوة: ' + num(row.start), 'طلبات جديدة: ' + num(todays.length) + '، اتفعّل منها ' + num(live.length), 'الإيرادات: ' + moneyMap(rev), 'مستني مراجعة: ' + num(pending)].concat(Object.keys(byC).length ? ['من: ' + Object.entries(byC).map(([c, n]) => country(c) + ' ' + n).join('، ')] : []).join('\n');
+  return (
+    <section className="ak-card ak-today">
+      <div><h3>النهارده</h3><p className="dim">{num(row.views)} زيارة · {num(todays.length)} طلب · {moneyMap(rev)}</p></div>
+      <a className="btn btn--gold btn--sm" href={'https://wa.me/201090858139?text=' + encodeURIComponent(text)} target="_blank" rel="noopener"><Icon n="chat" size={16} />ابعت ملخص النهارده على واتساب</a>
+    </section>
   );
 }
 

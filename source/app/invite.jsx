@@ -16,7 +16,7 @@ const T = {
     passNote: 'وريه على الباب يوم الفرح. خد سكرين شوت عشان يبقى معاك.', gifts: 'قايمة الهدايا', giftsNote: 'لو حابب تجيب هدية، اختار حاجة واحجزها عشان محدش يكررها.', reserve: 'هحجزها',
     reserved: 'محجوزة', yours: 'حجزتها انت', cash: 'هدية نقدي', copy: 'انسخ', copied: 'اتنسخ', ask: 'عندك سؤال؟', askPh: 'اكتب سؤالك…', askBtn: 'اسأل',
     noAns: 'السؤال ده مالوش رد جاهز.', askHost: 'اسأل أصحاب الفرح على واتساب', wishes: 'دفتر التهاني', wishPh: 'اكتب تهنئتك…', wishBtn: 'ابعت التهنئة',
-    gallery: 'صورنا', album: 'ألبوم الفرح', albumNote: 'شاركونا صوركم ورسايلكم الصوتية من اليوم، كل الصور بتتجمع هنا.', addPhotos: 'ارفع صور', record: 'سجّل رسالة صوتية', stop: 'وقّف وابعت',
+    std: 'احفظوا الميعاد', stdNote: 'الدعوة الكاملة هتوصلكم قريب، بكل التفاصيل.', gallery: 'صورنا', album: 'ألبوم الفرح', albumNote: 'شاركونا صوركم ورسايلكم الصوتية من اليوم، كل الصور بتتجمع هنا.', addPhotos: 'ارفع صور', record: 'سجّل رسالة صوتية', stop: 'وقّف وابعت',
     uploading: 'بيترفع…', uploaded: 'اترفعت، شكرًا!', needName: 'اكتب اسمك الأول', yourName: 'اسمك', demoOnly: 'الرفع شغال في الدعوة الحقيقية بعد النشر.',
     music: 'الموسيقى', playMusic: 'شغّل الموسيقى', replay: 'افتحها تاني', more: 'انزل لتحت', pendingT: 'الدعوة دي بتتجهز', pendingS: 'أصحاب الدعوة لسه بيجهّزوها. جرّب تفتح اللينك كمان شوية.',
     missingT: 'اللينك ده مش شغال', missingS: 'اتأكد إن اللينك كامل، أو اطلب لينك جديد من صاحب الدعوة.', hijri: 'هجري'
@@ -30,7 +30,7 @@ const T = {
     passNote: 'Show it at the door on the day. Take a screenshot to keep it handy.', gifts: 'Gift list', giftsNote: 'If you would like to bring a gift, reserve one so nobody repeats it.', reserve: 'Reserve',
     reserved: 'Reserved', yours: 'Reserved by you', cash: 'Cash gift', copy: 'Copy', copied: 'Copied', ask: 'Got a question?', askPh: 'Type your question…', askBtn: 'Ask',
     noAns: 'No ready answer for that one.', askHost: 'Ask the hosts on WhatsApp', wishes: 'Guestbook', wishPh: 'Write your wishes…', wishBtn: 'Send wishes',
-    gallery: 'Our photos', album: 'Event album', albumNote: 'Share your photos and voice messages from the day. Everything gathers here.', addPhotos: 'Upload photos', record: 'Record a voice message', stop: 'Stop & send',
+    std: 'Save the date', stdNote: 'The full invitation will follow soon, with all the details.', gallery: 'Our photos', album: 'Event album', albumNote: 'Share your photos and voice messages from the day. Everything gathers here.', addPhotos: 'Upload photos', record: 'Record a voice message', stop: 'Stop & send',
     uploading: 'Uploading…', uploaded: 'Uploaded, thank you!', needName: 'Write your name first', yourName: 'Your name', demoOnly: 'Uploading works on the real invitation after publishing.',
     music: 'Music', playMusic: 'Play music', replay: 'Open again', more: 'Scroll down', pendingT: 'This invitation is almost ready', pendingS: 'The hosts are still preparing it. Please try again a little later.',
     missingT: 'This link is not working', missingS: 'Make sure the link is complete, or ask the host for a new one.', hijri: 'Hijri'
@@ -396,6 +396,9 @@ function App() {
       setLang(q.get('lang') === 'en' && c.d.lang === 'both' ? 'en' : L);
       document.title = `${titleOf(c.d)} | طلّة`;
       if (c.mode === 'live' && ls.read('talla.opened.' + c.sid, false)) setOpened(true);
+      const sp = c.d.split;
+      if (sp && c.guest && c.guest.p === 2) c.d = { ...c.d, date: sp.date || c.d.date, time: sp.time || c.d.time, venue: sp.venue, address: sp.address, map: sp.map, party: sp.l2 };
+      else if (sp && c.guest && c.guest.p === 1) c.d = { ...c.d, party: sp.l1 };
       setCtx(c);
       track('view', { content_type: 'invitation', content_name: c.d.design });
     })();
@@ -421,6 +424,23 @@ function App() {
   const { d, mode, guest, sid } = ctx;
   const t = T[lang];
   const design = designById(d.design);
+  if (new URLSearchParams(location.search).get('std') === '1') {
+    return (
+      <div className={'ig ig-std ' + (design.tone === 'light' ? 'ig--light' : 'ig--dark')} style={{ '--bg': design.base, '--ink': design.ink }} dir={lang === 'en' ? 'ltr' : 'rtl'} lang={lang}>
+        <div className="ig-backdrop" style={{ backgroundImage: `url(${artOf(design, true)})` }} aria-hidden="true" />
+        <div className="ig-std__in">
+          <p className="ig-std__k">{t.std}</p>
+          <div className="ig-std__card"><Invitation design={design} occ={d.occ} n1={d.n1} n2={d.n2} date={d.date} time="" lang={lang} font={d.font} hideBride={d.hideBride} line={(lang === 'en' ? d.lineEn : d.line) || undefined} /></div>
+          <p className="ig-std__note">{t.stdNote}</p>
+          <div className="ig-row" style={{ justifyContent: 'center' }}>
+            <a className="ig-btn" href={gcalUrl(d)} target="_blank" rel="noopener"><Icon n="cal" size={18} />{t.gcal}</a>
+            {sid && <a className="ig-btn ig-btn--ghost" href={icsUrl(d, sid)} download="save-the-date.ics"><Icon n="cal" size={18} />{t.cal}</a>}
+          </div>
+          <p className="ig-made"><a href="/">{t.made}</a></p>
+        </div>
+      </div>
+    );
+  }
   const mapQuery = [d.venue, d.address].filter(Boolean).join(' ');
   const mapUrl = d.map || (mapQuery ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(mapQuery) : '');
   const light = design.tone === 'light';
@@ -468,7 +488,7 @@ function App() {
               </section>
             )}
             {(d.venue || d.address) && (
-              <section className="ig-card"><h3 className="ig-h">{t.place}</h3>
+              <section className="ig-card"><h3 className="ig-h">{d.party || (d.split && d.split.l1) || t.place}</h3>
                 <p className="ig-venue"><Icon n="pin" size={22} /><span><b>{d.venue}</b>{d.address && <><br />{d.address}</>}</span></p>
                 <p className="ig-when">{fmtDate(d.date, lang)}، {fmtTime(d.time, lang)}</p>
                 {mapQuery && <iframe className="ig-map" title={t.place} loading="lazy" referrerPolicy="no-referrer-when-downgrade" src={`https://maps.google.com/maps?q=${encodeURIComponent(mapQuery)}&z=15&output=embed`} />}
@@ -478,6 +498,16 @@ function App() {
                   <a className="ig-btn ig-btn--ghost" href={icsUrl(d, sid)} download="invitation.ics"><Icon n="cal" size={18} />{t.cal}</a>
                 </div>
                 {d.dress && <p className="ig-dress"><b>{t.dress}:</b> {d.dress}</p>}
+              </section>
+            )}
+            {d.split && !d.party && (d.split.venue || d.split.address) && (
+              <section className="ig-card"><h3 className="ig-h">{d.split.l2}</h3>
+                <p className="ig-venue"><Icon n="pin" size={22} /><span><b>{d.split.venue}</b>{d.split.address && <><br />{d.split.address}</>}</span></p>
+                <p className="ig-when">{fmtDate(d.split.date || d.date, lang)}، {fmtTime(d.split.time || d.time, lang)}</p>
+                <div className="ig-row">
+                  <a className="ig-btn" href={d.split.map || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([d.split.venue, d.split.address].filter(Boolean).join(' '))} target="_blank" rel="noopener"><Icon n="pin" size={18} />{t.map}</a>
+                  <a className="ig-btn ig-btn--ghost" href={gcalUrl({ ...d, ...d.split })} target="_blank" rel="noopener"><Icon n="cal" size={18} />{t.gcal}</a>
+                </div>
               </section>
             )}
             {d.story && d.story.length > 0 && (
