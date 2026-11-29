@@ -1,0 +1,289 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { designById, occById, fmtDate, fmtTime } from './designs.js';
+
+export const PHONE = '201090858139';
+export const PHONE_SHOW = '0109 085 8139';
+export const wa = (text, phone = PHONE) => `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+export const HELP_URL = wa('محتاج مساعدة في طلّة');
+
+/* ---------- icons ---------- */
+const P = {
+  check: 'M5 12.5l4.2 4.2L19 7',
+  send: 'M21 3L10 14M21 3l-6.5 18-4.5-7-7-4.5z',
+  chat: 'M21 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20.5l1.6-5.2A8.5 8.5 0 1 1 21 11.5z',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  close: 'M6 6l12 12M18 6L6 18',
+  arrow: 'M19 12H5M11 6l-6 6 6 6',
+  next: 'M5 12h14M13 6l6 6-6 6',
+  plus: 'M12 5v14M5 12h14',
+  heart: 'M12 21s-7-4.4-9.3-9A5.3 5.3 0 0 1 12 6.6 5.3 5.3 0 0 1 21.3 12C19 16.6 12 21 12 21z',
+  cal: 'M4 5h16v15H4zM4 10h16M9 3v4M15 3v4',
+  pin: 'M12 22s7-6.5 7-12a7 7 0 0 0-14 0c0 5.5 7 12 7 12zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+  clock: 'M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 2.5M9 2h6',
+  photo: 'M4 5h16v14H4zM4 15l4.5-4.5 4 4 3-3L20 16',
+  music: 'M9 18V5l11-2v13M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM17 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  video: 'M3 6h13v12H3zM16 10l5-3v10l-5-3',
+  globe: 'M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0zM3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18',
+  qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18h2',
+  users: 'M16 20v-1.5a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V20M9.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM21 20v-1.5a4 4 0 0 0-3-3.9M15.5 4.2a3.5 3.5 0 0 1 0 6.7',
+  link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  edit: 'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3',
+  trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+  bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
+  spark: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z',
+  store: 'M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6',
+  user: 'M20 21v-1.5a4.5 4.5 0 0 0-4.5-4.5h-7A4.5 4.5 0 0 0 4 19.5V21M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+  lock: 'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4',
+  play: 'M8 5v14l11-7z',
+  pause: 'M7 5h4v14H7zM13 5h4v14h-4z',
+  share: 'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
+  table: 'M3 10h18M6 10v9M18 10v9M8 6h8a2 2 0 0 1 2 2v2H6V8a2 2 0 0 1 2-2z',
+  chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  gift: 'M4 11h16v10H4zM2 7h20v4H2zM12 7v14M12 7S10 3 7.5 3a2 2 0 0 0 0 4M12 7s2-4 4.5-4a2 2 0 0 1 0 4',
+  repeat: 'M20 12a8 8 0 0 1-14.3 4.9M4 12A8 8 0 0 1 18.3 7.1M18 3v4.5h-4.5M6 21v-4.5h4.5',
+  card: 'M3 6h18v12H3zM3 10h18M7 15h4',
+  wallet: 'M3 7h16v12H3zM3 7l12-3v3M15 13h3',
+  camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
+  phone: 'M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z'
+};
+export function Icon({ n, size = 20, sw = 2, color, className = 'icon', style }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" width={size} height={size} className={className} style={{ color, ...style }} fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round">
+      <path d={P[n] || ''} />
+    </svg>
+  );
+}
+
+export function Mark({ size = 30, bg = '#140A33' }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 40 40" width={size} height={size}>
+      <rect x="9" y="9" width="22" height="22" fill="#FFC53D" />
+      <rect x="9" y="9" width="22" height="22" fill="#FFC53D" transform="rotate(45 20 20)" />
+      <circle cx="20" cy="20" r="5" fill={bg} />
+    </svg>
+  );
+}
+
+/* ---------- layout ---------- */
+const NAV = [
+  ['/#designs', 'التصاميم'], ['/#how', 'بتشتغل إزاي'], ['/sites', 'المواقع'], ['/#pricing', 'الأسعار'], ['/partners', 'الشركاء']
+];
+export function Header({ current }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <header className="hdr">
+      <div className="wrap hdr__in">
+        <a className="logo" href="/" aria-label="طلّة، الصفحة الرئيسية"><Mark /><b>طلّة</b></a>
+        <nav className="nav" aria-label="الأقسام">
+          {NAV.map(([h, t]) => <a key={h} href={h} aria-current={current === h ? 'page' : undefined}>{t}</a>)}
+        </nav>
+        <div className="hdr__act">
+          <a className="btn btn--ghost btn--sm hdr__login" href="/dashboard">دعواتي</a>
+          <a className="btn btn--gold btn--sm" href="/create">ابدأ ببلاش</a>
+          <button type="button" className="burger" aria-label="القائمة" aria-expanded={open} onClick={() => setOpen(!open)}><Icon n={open ? 'close' : 'menu'} size={22} /></button>
+        </div>
+      </div>
+      <nav className={'mnav' + (open ? ' open' : '')} aria-label="القائمة">
+        {NAV.map(([h, t]) => <a key={h} href={h} onClick={() => setOpen(false)}>{t}</a>)}
+        <a href="/dashboard">دعواتي</a>
+        <a href="/create">ابدأ دعوتك</a>
+      </nav>
+    </header>
+  );
+}
+
+export function Footer() {
+  return (
+    <footer className="ftr">
+      <div className="wrap">
+        <div className="ftr__grid">
+          <div>
+            <a className="logo" href="/"><Mark bg="#0D0624" /><b>طلّة</b></a>
+            <p className="dim" style={{ margin: '14px 0 0', fontSize: 15, maxWidth: 300 }}>دعوات ديجيتال لكل مناسبة حلوة، ومواقع لشغلك ولنفسك. من مصر للخليج.</p>
+          </div>
+          <div><h4>المنتج</h4><a href="/create">اعمل دعوة</a><a href="/#designs">التصاميم</a><a href="/sites">المواقع</a><a href="/#pricing">الأسعار</a></div>
+          <div><h4>طلّة</h4><a href="/partners">برنامج الشركاء</a><a href="/dashboard">دعواتي</a><a href={HELP_URL}>محتاج مساعدة؟</a></div>
+          <div><h4>قانوني</h4><a href="/privacy">سياسة الخصوصية</a><a href="/terms">الشروط والأحكام</a><a href="/refund">سياسة الاسترجاع</a></div>
+        </div>
+        <div className="ftr__bot"><span>© 2026 طلّة. كل الحقوق محفوظة.</span><span>الأسعار بتظهر بعملة بلدك.</span></div>
+      </div>
+    </footer>
+  );
+}
+
+export function HelpButton() {
+  return <a className="help" href={HELP_URL} target="_blank" rel="noopener"><Icon n="chat" size={22} /><span>محتاج مساعدة؟</span></a>;
+}
+
+export function Page({ current, children, help = true, footer = true }) {
+  return (
+    <>
+      <Header current={current} />
+      <main id="main">{children}</main>
+      {footer && <Footer />}
+      {help && <HelpButton />}
+    </>
+  );
+}
+
+/* ---------- hooks ---------- */
+export function useNow(ms = 1000) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), ms); return () => clearInterval(t); }, [ms]);
+  return now;
+}
+export function useToast() {
+  const [msg, setMsg] = useState('');
+  const t = useRef();
+  const show = (m) => { setMsg(m); clearTimeout(t.current); t.current = setTimeout(() => setMsg(''), 2400); };
+  const node = msg ? <div className="toast" role="status">{msg}</div> : null;
+  return [node, show];
+}
+export const reduceMotion = () => typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); return true; } catch (e) {
+    const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); return true; } catch (e2) { return false; } finally { ta.remove(); }
+  }
+}
+
+/* ---------- invitation card ---------- */
+function seeded(n, seed) {
+  let s = seed;
+  const r = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+  return Array.from({ length: n }, () => ({ l: r() * 100, t: 20 + r() * 75, d: r() * 6, s: 0.6 + r() * 1.2 }));
+}
+const nameSize = (t) => { const L = (t || '').length; return L <= 4 ? 16 : L <= 6 ? 14 : L <= 9 ? 11.5 : L <= 13 ? 9 : 7.5; };
+
+export function Invitation({ design, occ = 'wedding', n1, n2, date = '2027-05-13', time = '20:00', venue, lang = 'ar', small = false, line, style, className = '' }) {
+  const d = typeof design === 'string' ? designById(design) : design;
+  const o = occById(occ);
+  const two = o.two && n2 !== null;
+  const a = (n1 || '').trim() || o.d1;
+  const b = (n2 || '').trim() || o.d2 || '';
+  const dust = useMemo(() => seeded(14, d.id.length * 7 + 3), [d.id]);
+  const en = lang === 'en';
+  const nameCls = 'inv__name foil foil--' + d.foil + (en ? ' inv__en' : '');
+  return (
+    <div className={`inv inv--${d.tone} ${className}`} style={{ '--ink': d.ink, '--soft': d.soft, '--base': d.base, ...style }} dir={en ? 'ltr' : 'rtl'} lang={en ? 'en' : 'ar'}>
+      <img className="inv__bg" src={`/assets/art/${d.id}${small ? '-sm' : ''}.jpg`} alt="" loading={small ? 'lazy' : 'eager'} decoding="async" />
+      <div className="inv__sheen" />
+      {d.tone === 'dark' && <div className="dust" aria-hidden="true">{dust.map((p, i) => <i key={i} style={{ left: p.l + '%', top: p.t + '%', animationDelay: p.d + 's', transform: `scale(${p.s})` }} />)}</div>}
+      <div className="inv__text" style={{ top: d.zone[0] + '%', height: d.zone[1] - d.zone[0] + '%' }}>
+        <p className="inv__line">{line || (en ? o.lineEn : o.line)}</p>
+        <p className={nameCls} style={{ '--nsize': nameSize(a) + 'cqw' }}>{a}</p>
+        {two && b && <><p className={'inv__amp foil foil--' + d.foil + (en ? ' inv__en' : '')}>{en ? '&' : 'و'}</p><p className={nameCls} style={{ '--nsize': nameSize(b) + 'cqw' }}>{b}</p></>}
+        {date && <p className="inv__date">{fmtDate(date, lang)}</p>}
+        {time && <p className="inv__time">{fmtTime(time, lang)}</p>}
+        {venue && <p className="inv__venue">{venue}</p>}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- phone screen with blurred art behind a centred card ---------- */
+export function PhoneScreen({ design, children, overlay }) {
+  const d = typeof design === 'string' ? designById(design) : design;
+  return (
+    <div className="phone__scr">
+      <div className="phone__blur" style={{ backgroundImage: `url(/assets/art/${d.id}-sm.jpg)` }} aria-hidden="true" />
+      <div className="phone__center">{children}</div>
+      {overlay}
+    </div>
+  );
+}
+
+/* ---------- opener ---------- */
+export function Opener({ kind = 'curtain', seal = 'wine', guest, title, onOpen, autoOpenMs, fixed = false }) {
+  const [state, setState] = useState(0); // 0 closed, 1 opening, 2 done
+  const open = () => {
+    if (state) return;
+    setState(1);
+    onOpen && onOpen();
+    setTimeout(() => setState(2), kind === 'seal' ? 2000 : 1800);
+  };
+  useEffect(() => { if (autoOpenMs) { const t = setTimeout(open, autoOpenMs); return () => clearTimeout(t); } }, [autoOpenMs]);
+  if (kind === 'none' || state === 2) return null;
+  const cls = `op op--${kind}${fixed ? ' op--fixed' : ''}${state ? ' is-open' : ''}`;
+  return (
+    <button type="button" className={cls} onClick={open} aria-label="افتح الدعوة">
+      {kind === 'curtain' && <>
+        <span className="op__leaf op__leaf--l op__leaf--curtain" />
+        <span className="op__leaf op__leaf--r op__leaf--curtain" />
+        <span className="op__valance" />
+      </>}
+      {kind === 'door' && <>
+        <span className="op__leaf op__leaf--l op__leaf--door" />
+        <span className="op__leaf op__leaf--r op__leaf--door" />
+      </>}
+      {kind === 'seal' && <span className="op__env"><span className="op__envin">
+        <span className="op__paper" />
+        <span className="op__flap" />
+        <span className="op__seal"><img className="half-l" src={`/assets/art/seal-${seal}.webp`} alt="" /><img className="half-r" src={`/assets/art/seal-${seal}.webp`} alt="" /></span>
+      </span></span>}
+      {kind === 'ribbon' && <>
+        <span className="op__wrap" />
+        <span className="op__rib op__rib--v" />
+        <span className="op__rib op__rib--h" />
+        <img className="op__bow" src="/assets/art/bow.webp" alt="" />
+      </>}
+      <span className="op__hint">
+        <span className="op__card">{guest ? <><small>دعوة خاصة لـ</small><b>{guest}</b></> : <b>{title || 'افتح دعوتك'}</b>}</span>
+        <span className="op__touch"><span className="op__tap" />المس عشان تفتح</span>
+      </span>
+    </button>
+  );
+}
+
+/* ---------- pricing ---------- */
+export const CUR = [
+  { id: 'EGP', label: 'ج.م', name: 'ج.م', aria: 'جنيه مصري' },
+  { id: 'SAR', label: 'ر.س', name: 'ر.س', aria: 'ريال سعودي', rate: 3.75 },
+  { id: 'AED', label: 'د.إ', name: 'د.إ', aria: 'درهم إماراتي', rate: 3.6725 },
+  { id: 'KWD', label: 'د.ك', name: 'د.ك', aria: 'دينار كويتي', rate: 0.307 },
+  { id: 'QAR', label: 'ر.ق', name: 'ر.ق', aria: 'ريال قطري', rate: 3.64 },
+  { id: 'OMR', label: 'ر.ع', name: 'ر.ع', aria: 'ريال عماني', rate: 0.3845 },
+  { id: 'USD', label: '$', name: '', aria: 'دولار أمريكي', rate: 1 }
+];
+export const PRICES = { inv: [765, 29.5], per: [2199, 195], biz: [3385, 485] };
+export const ADDONS = [
+  { id: 'wa', title: 'إرسال واتساب لكل ضيف', desc: 'رسالة باسم كل ضيف فيها لينكه، وتفكير قبل اليوم بيوم.', p: [249, 9], icon: 'send' },
+  { id: 'door', title: 'وضع الباب', desc: 'كود دخول لكل ضيف، ومسحة على الباب بتسجّل الحضور.', p: [299, 11], icon: 'qr' },
+  { id: 'seat', title: 'ترتيب الترابيزات', desc: 'كل ضيف يعرف ترابيزته من جوه الدعوة.', p: [199, 7], icon: 'table' },
+  { id: 'extra', title: 'مناسبة تانية بنفس القايمة', desc: 'الحنّة أو كتب الكتاب، بنفس الضيوف والردود.', p: [299, 11], icon: 'cal' },
+  { id: 'video', title: 'فيديو دعوة للستوري', desc: 'نفس تصميمكم متحرك، جاهز للواتساب والإنستجرام.', p: [199, 7], icon: 'video' },
+  { id: 'domain', title: 'لينك باسمكم', desc: 'دومين خاص باسمكم لمدة سنة.', p: [449, 15], icon: 'link' },
+  { id: 'custom', title: 'تصميم مخصوص', desc: 'مصمم بيرسم دعوتكم من الأول على ذوقكم.', p: [1499, 49], icon: 'edit' }
+];
+export function detectCur() {
+  try {
+    const saved = localStorage.getItem('talla.cur');
+    if (saved) return saved;
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    const map = { 'Africa/Cairo': 'EGP', 'Asia/Riyadh': 'SAR', 'Asia/Dubai': 'AED', 'Asia/Kuwait': 'KWD', 'Asia/Qatar': 'QAR', 'Asia/Muscat': 'OMR' };
+    return map[tz] || (tz ? 'USD' : 'EGP');
+  } catch (e) { return 'EGP'; }
+}
+export function useCur() {
+  const [cur, setCurState] = useState('EGP');
+  useEffect(() => { setCurState(detectCur()); }, []);
+  const setCur = (c) => { setCurState(c); try { localStorage.setItem('talla.cur', c); } catch (e) { /* ignore */ } };
+  return [cur, setCur];
+}
+export function money(cur) {
+  const C = CUR.find((c) => c.id === cur) || CUR[0];
+  const val = (p) => { if (C.id === 'EGP') return p[0]; if (C.id === 'USD') return p[1]; const v = p[1] * C.rate; return v >= 20 ? Math.round(v) : Math.round(v * 10) / 10; };
+  const fmt = (n) => (Math.round(n * 10) / 10).toLocaleString('en-US');
+  const str = (n) => (C.id === 'USD' ? '$' + fmt(n) : fmt(n) + ' ' + C.name);
+  return { C, val, fmt, str, big: (p) => (C.id === 'USD' ? '$' + fmt(val(p)) : fmt(val(p))), unit: C.id === 'USD' ? '' : C.name };
+}
+export function CurrencyPicker({ cur, setCur }) {
+  return (
+    <div role="group" aria-label="العملة" className="chips" style={{ padding: 6, borderRadius: 20, background: 'var(--card)', border: '1px solid var(--line)' }}>
+      {CUR.map((c) => <button key={c.id} type="button" className="chip" style={{ minWidth: 52, border: 'none' }} aria-pressed={c.id === cur} aria-label={c.aria} onClick={() => setCur(c.id)}>{c.label}</button>)}
+    </div>
+  );
+}

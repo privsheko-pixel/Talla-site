@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /i
+Disallow: /dashboard
+Sitemap: https://talla-ochre.vercel.app/sitemap.xml

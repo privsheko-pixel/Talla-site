@@ -1,0 +1,98 @@
+// Build the Talla static site into the repo root (served as-is by Vercel).
+// Usage: node source/build.mjs   (esbuild + React come from the local node_modules)
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { createRequire } from 'module';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '..');
+const NODE_MODULES = process.env.NODE_MODULES || '/opt/npm-tools/node_modules';
+const require = createRequire(path.join(NODE_MODULES, 'x.js'));
+const esbuild = require('esbuild');
+
+const SITE = 'https://talla-ochre.vercel.app';
+const PAGES = [
+  { file: 'index.html', entry: 'home', title: 'طلّة | دعوات ديجيتال بتتفتح زي الهدية', desc: 'دعوات فرح وخطوبة وسبوع وعيد ميلاد ديجيتال بتصاميم فاخرة متحركة. كل ضيف بياخد لينك باسمه، والردود بتتعدّ لوحدها. ابنيها ببلاش وادفع لما تنشر.' },
+  { file: 'create.html', entry: 'create', title: 'اعمل دعوتك | طلّة', desc: 'اختار المناسبة والتصميم واكتب أساميكم، وشوفوا دعوتكم زي ما الضيوف هيشوفوها.' },
+  { file: 'i.html', entry: 'invite', title: 'دعوة | طلّة', desc: 'افتح الدعوة.', noindex: true },
+  { file: 'dashboard.html', entry: 'dashboard', title: 'دعواتي | طلّة', desc: 'تابع ضيوفك وردودهم وابعتلهم الدعوة.', noindex: true },
+  { file: 'sites.html', entry: 'sites', title: 'موقعك من حسابك في دقيقة | طلّة', desc: 'موقع شخصي أو موقع لشغلك بيتبني من حسابك على إنستجرام أو تيك توك، بزرار واتساب ونموذج استفسارات.' },
+  { file: 'partners.html', entry: 'partners', title: 'برنامج شركاء طلّة', desc: 'لمنظمي الأفراح والمصورين والقاعات وصنّاع المحتوى: كود ولينك باسمك ونسبة من كل طلب.' },
+  { file: 'privacy.html', entry: 'legal', doc: 'privacy', title: 'سياسة الخصوصية | طلّة', desc: 'إزاي طلّة بتتعامل مع بياناتك وبيانات ضيوفك.' },
+  { file: 'terms.html', entry: 'legal', doc: 'terms', title: 'الشروط والأحكام | طلّة', desc: 'شروط استخدام طلّة.' },
+  { file: 'refund.html', entry: 'legal', doc: 'refund', title: 'سياسة الاسترجاع | طلّة', desc: 'سياسة الاسترجاع في طلّة.' }
+];
+
+const outJs = path.join(root, 'assets', 'js');
+fs.rmSync(outJs, { recursive: true, force: true });
+const entries = [...new Set(PAGES.map((p) => p.entry))];
+const result = await esbuild.build({
+  entryPoints: Object.fromEntries(entries.map((e) => [e, path.join(here, 'app', e + '.jsx')])),
+  bundle: true, splitting: true, format: 'esm', minify: true, target: ['es2020', 'safari15'],
+  outdir: outJs, entryNames: '[name]-[hash]', chunkNames: 'c-[hash]', jsx: 'automatic',
+  nodePaths: [NODE_MODULES], define: { 'process.env.NODE_ENV': '"production"' }, metafile: true, legalComments: 'none'
+});
+const css = await esbuild.build({ entryPoints: [path.join(here, 'app', 'styles.css')], bundle: true, minify: true, write: false, external: ['/assets/*', '/fonts/*'], loader: { '.css': 'css' } });
+const cssHash = (await import('crypto')).createHash('md5').update(css.outputFiles[0].contents).digest('hex').slice(0, 8);
+fs.mkdirSync(path.join(root, 'assets', 'css'), { recursive: true });
+for (const f of fs.readdirSync(path.join(root, 'assets', 'css'))) fs.rmSync(path.join(root, 'assets', 'css', f));
+const cssName = `app-${cssHash}.css`;
+fs.writeFileSync(path.join(root, 'assets', 'css', cssName), css.outputFiles[0].contents);
+
+const entryFile = {};
+for (const [out, meta] of Object.entries(result.metafile.outputs)) {
+  if (meta.entryPoint) entryFile[path.basename(meta.entryPoint, '.jsx')] = '/' + path.relative(root, out).split(path.sep).join('/');
+}
+
+const fav = '/favicon.svg';
+for (const p of PAGES) {
+  const html = `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>${p.title}</title>
+<meta name="description" content="${p.desc}">
+${p.noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${SITE}/${p.file === 'index.html' ? '' : p.file.replace('.html', '')}">`}
+<meta name="theme-color" content="#140A33">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ar_EG">
+<meta property="og:site_name" content="طلّة">
+<meta property="og:title" content="${p.title}">
+<meta property="og:description" content="${p.desc}">
+<meta property="og:image" content="${SITE}/assets/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="${fav}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/icon-180.png">
+<link rel="preload" href="/fonts/ArefRuqaa-Bold.woff" as="font" type="font/woff" crossorigin>
+<link rel="preload" href="/fonts/Alexandria.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="/assets/css/${cssName}">
+<script>/* ads pixels go here when ready (Meta / TikTok / Google) */</script>
+</head>
+<body${p.doc ? ` data-doc="${p.doc}"` : ''}>
+<div id="app"></div>
+<noscript><p style="padding:24px;color:#FFF4E6">شغّل الجافاسكريبت عشان تشوف طلّة.</p></noscript>
+<script type="module" src="${entryFile[p.entry]}"></script>
+</body>
+</html>
+`;
+  fs.writeFileSync(path.join(root, p.file), html);
+}
+
+fs.writeFileSync(path.join(root, '404.html'), `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>الصفحة مش موجودة | طلّة</title><link rel="icon" href="${fav}"><link rel="stylesheet" href="/assets/css/${cssName}"></head><body><main style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:24px"><p class="h2">الصفحة دي مش موجودة.</p><p class="muted">يمكن اللينك اتكتب غلط.</p><a class="btn btn--gold" href="/">ارجع للرئيسية</a></main></body></html>\n`);
+
+fs.writeFileSync(path.join(root, 'vercel.json'), JSON.stringify({
+  cleanUrls: true,
+  headers: [
+    { source: '/assets/js/(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
+    { source: '/assets/css/(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
+    { source: '/(assets/art|fonts)/(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=86400' }] }
+  ]
+}, null, 2) + '\n');
+
+fs.writeFileSync(path.join(root, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /i\nDisallow: /dashboard\nSitemap: ${SITE}/sitemap.xml\n`);
+fs.writeFileSync(path.join(root, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${PAGES.filter((p) => !p.noindex).map((p) => `  <url><loc>${SITE}/${p.file === 'index.html' ? '' : p.file.replace('.html', '')}</loc></url>`).join('\n')}\n</urlset>\n`);
+console.log('built', Object.keys(entryFile).length, 'entries', cssName);
