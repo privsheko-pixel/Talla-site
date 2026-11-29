@@ -16,7 +16,7 @@ const T = {
     passNote: 'وريه على الباب يوم الفرح. خد سكرين شوت عشان يبقى معاك.', gifts: 'قايمة الهدايا', giftsNote: 'لو حابب تجيب هدية، اختار حاجة واحجزها عشان محدش يكررها.', reserve: 'هحجزها',
     reserved: 'محجوزة', yours: 'حجزتها انت', cash: 'هدية نقدي', copy: 'انسخ', copied: 'اتنسخ', ask: 'عندك سؤال؟', askPh: 'اكتب سؤالك…', askBtn: 'اسأل',
     noAns: 'السؤال ده مالوش رد جاهز.', askHost: 'اسأل أصحاب الفرح على واتساب', wishes: 'دفتر التهاني', wishPh: 'اكتب تهنئتك…', wishBtn: 'ابعت التهنئة',
-    album: 'ألبوم الفرح', albumNote: 'شاركونا صوركم ورسايلكم الصوتية من اليوم، كل الصور بتتجمع هنا.', addPhotos: 'ارفع صور', record: 'سجّل رسالة صوتية', stop: 'وقّف وابعت',
+    gallery: 'صورنا', album: 'ألبوم الفرح', albumNote: 'شاركونا صوركم ورسايلكم الصوتية من اليوم، كل الصور بتتجمع هنا.', addPhotos: 'ارفع صور', record: 'سجّل رسالة صوتية', stop: 'وقّف وابعت',
     uploading: 'بيترفع…', uploaded: 'اترفعت، شكرًا!', needName: 'اكتب اسمك الأول', yourName: 'اسمك', demoOnly: 'الرفع شغال في الدعوة الحقيقية بعد النشر.',
     music: 'الموسيقى', playMusic: 'شغّل الموسيقى', replay: 'افتحها تاني', more: 'انزل لتحت', pendingT: 'الدعوة دي بتتجهز', pendingS: 'أصحاب الدعوة لسه بيجهّزوها. جرّب تفتح اللينك كمان شوية.',
     missingT: 'اللينك ده مش شغال', missingS: 'اتأكد إن اللينك كامل، أو اطلب لينك جديد من صاحب الدعوة.', hijri: 'هجري'
@@ -30,7 +30,7 @@ const T = {
     passNote: 'Show it at the door on the day. Take a screenshot to keep it handy.', gifts: 'Gift list', giftsNote: 'If you would like to bring a gift, reserve one so nobody repeats it.', reserve: 'Reserve',
     reserved: 'Reserved', yours: 'Reserved by you', cash: 'Cash gift', copy: 'Copy', copied: 'Copied', ask: 'Got a question?', askPh: 'Type your question…', askBtn: 'Ask',
     noAns: 'No ready answer for that one.', askHost: 'Ask the hosts on WhatsApp', wishes: 'Guestbook', wishPh: 'Write your wishes…', wishBtn: 'Send wishes',
-    album: 'Event album', albumNote: 'Share your photos and voice messages from the day. Everything gathers here.', addPhotos: 'Upload photos', record: 'Record a voice message', stop: 'Stop & send',
+    gallery: 'Our photos', album: 'Event album', albumNote: 'Share your photos and voice messages from the day. Everything gathers here.', addPhotos: 'Upload photos', record: 'Record a voice message', stop: 'Stop & send',
     uploading: 'Uploading…', uploaded: 'Uploaded, thank you!', needName: 'Write your name first', yourName: 'Your name', demoOnly: 'Uploading works on the real invitation after publishing.',
     music: 'Music', playMusic: 'Play music', replay: 'Open again', more: 'Scroll down', pendingT: 'This invitation is almost ready', pendingS: 'The hosts are still preparing it. Please try again a little later.',
     missingT: 'This link is not working', missingS: 'Make sure the link is complete, or ask the host for a new one.', hijri: 'Hijri'
@@ -39,6 +39,24 @@ const T = {
 
 const titleOf = (d, lang = 'ar') => { const o = occById(d.occ); const a = d.n1 || o.d1; const b = d.n2 || o.d2; return lang === 'en' ? `${o.en} · ${a}${o.two && !d.hideBride ? ' & ' + b : ''}` : `${o.ar} ${d.hideBride && o.two ? b : a}${o.two && !d.hideBride ? ' و' + b : ''}`; };
 const num = (v, lang) => (lang === 'en' ? String(v) : arNum(v));
+function Gallery({ ids, t }) {
+  const [big, setBig] = useState(null);
+  return (
+    <section className="ig-card ig-gal">
+      <h3 className="ig-h">{t.gallery}</h3>
+      <div className={'ig-gal__grid ig-gal__grid--' + Math.min(ids.length, 3)}>
+        {ids.map((mid, i) => <button key={mid} type="button" className="ig-gal__i" onClick={() => setBig(i)} aria-label={t.gallery + ' ' + (i + 1)}><img src={'/api/t?a=m&mid=' + mid} alt="" loading="lazy" /></button>)}
+      </div>
+      {big !== null && (
+        <div className="ig-lightbox" role="dialog" aria-modal="true" onClick={() => setBig(null)}>
+          <img src={'/api/t?a=m&mid=' + ids[big]} alt="" />
+          {ids.length > 1 && <div className="ig-gal__nav" onClick={(e) => e.stopPropagation()}><button type="button" aria-label="‹" onClick={() => setBig((big - 1 + ids.length) % ids.length)}>‹</button><span>{big + 1} / {ids.length}</span><button type="button" aria-label="›" onClick={() => setBig((big + 1) % ids.length)}>›</button></div>}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function hijriOf(iso, lang) {
   try {
     const [y, m, d] = iso.split('-').map(Number);
@@ -363,7 +381,7 @@ function App() {
         try {
           const r = await api('inv', { q: { id: sid, g: q.get('g'), s: q.get('s'), p: q.get('p') } });
           if (r.status !== 'live') { setStatus({ kind: 'pending', design: r.design }); return; }
-          c = { mode: 'live', sid, d: r.data, guest: r.guest, gifts: r.gifts || {}, mine: r.mine };
+          c = { mode: 'live', sid, d: { ...r.data, gallery: r.gallery || [] }, guest: r.guest, gifts: r.gifts || {}, mine: r.mine };
         } catch (e) { setStatus({ kind: e.status === 404 ? 'missing' : 'pending' }); return; }
       } else if (q.get('preview')) {
         const p = getPreview();
@@ -442,6 +460,7 @@ function App() {
               </section>
             )}
             {(d.message || d.hosts) && <section className="ig-card ig-msg">{d.hosts && <p className="ig-kicker">{t.hosts} {d.hosts}</p>}{d.message && <p className="ig-quote">{d.message}</p>}</section>}
+            {d.gallery && d.gallery.length > 0 && <Gallery ids={d.gallery} t={t} />}
             {d.date && <Countdown d={d} t={t} lang={lang} />}
             {d.program && d.program.length > 0 && (
               <section className="ig-card"><h3 className="ig-h">{t.program}</h3>

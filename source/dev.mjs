@@ -46,6 +46,7 @@ function run(cmd) {
     case 'HGETALL': { const e = get(a[0]); if (!e) return []; const out = []; for (const [f, v] of e.v) out.push(f, v); return out; }
     case 'HINCRBY': { const e = need(a[0], 'hash', () => new Map()); const v = Number(e.v.get(String(a[1])) || 0) + Number(a[2]); e.v.set(String(a[1]), String(v)); return v; }
     case 'HDEL': { const e = get(a[0]); if (!e) return 0; let n = 0; for (const f of a.slice(1)) if (e.v.delete(String(f))) n++; return n; }
+    case 'RPUSH': { const e = need(a[0], 'list', () => []); for (const v of a.slice(1)) e.v.push(String(v)); return e.v.length; }
     case 'LPUSH': { const e = need(a[0], 'list', () => []); for (const v of a.slice(1)) e.v.unshift(String(v)); return e.v.length; }
     case 'LLEN': { const e = get(a[0]); return e ? e.v.length : 0; }
     case 'LRANGE': { const e = get(a[0]); if (!e) return []; const n = e.v.length; return e.v.slice(idx(Number(a[1]), n), idx(Number(a[2]), n) + 1); }

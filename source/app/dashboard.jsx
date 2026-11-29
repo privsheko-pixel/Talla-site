@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Page, Invitation, Icon, useToast, copyText, useNow, HELP_URL } from './components.jsx';
 import { occById, fmtDate, fmtTime, arNum, MUSIC, loadDesigns } from './designs.js';
 import { listInvites, saveInvite, deleteInvite, addGuests, inviteUrl, entryUrl, doorUrl, wallUrl, pullHost, pushGuests, pushContent, newId } from './store.js';
-import { api, errText, blobToB64, getConfig } from './api.js';
+import { api, errText, blobToB64, getConfig, shrinkImage } from './api.js';
 import { qrPath } from './qr.js';
 import { EN, LANG } from './i18n.js';
 
@@ -253,6 +253,39 @@ function CityMap({ cities }) {
   );
 }
 
+function PhotoUpload({ inv, host, show }) {
+  const [ids, setIds] = useState((host && host.gallery) || []);
+  const [busy, setBusy] = useState(false);
+  const ref = useRef();
+  useEffect(() => { if (host && host.gallery) setIds(host.gallery); }, [host]);
+  const up = async (files) => {
+    setBusy(true);
+    let list = ids;
+    for (const f of Array.from(files).slice(0, 12 - ids.length)) {
+      try {
+        const im = await shrinkImage(f, 1400, 0.82, 580000);
+        const r = await api('gput', { body: { id: inv.sid, key: inv.key, mime: im.mime, data: im.data } });
+        list = r.gallery; setIds(list);
+      } catch (e) { show(e.message === 'gallery full' ? 'وصلتوا لـ 12 صورة، ده الحد.' : errText(e)); break; }
+    }
+    setBusy(false);
+    show('الصور اتضافت للدعوة');
+  };
+  const del = async (mid) => {
+    if (!confirm('تشيلوا الصورة دي من الدعوة؟')) return;
+    try { const r = await api('gdel', { body: { id: inv.sid, key: inv.key, mid } }); setIds(r.gallery); } catch (e) { show(errText(e)); }
+  };
+  return (
+    <div className="panel db-song">
+      <h3 style={{ margin: '0 0 6px', fontSize: 18 }}><Icon n="photo" size={18} /> صوركم في الدعوة</h3>
+      <p className="dim" style={{ margin: '0 0 12px', fontSize: 14 }}>صور الخطوبة أو السيشن، بتظهر للضيوف جوه الدعوة تحت «صورنا». لحد 12 صورة.</p>
+      {ids.length > 0 && <div className="db-gal">{ids.map((mid) => <span key={mid} className="db-gal__i"><img src={'/api/t?a=m&mid=' + mid} alt="" loading="lazy" /><button type="button" aria-label="شيل الصورة" onClick={() => del(mid)}><Icon n="close" size={14} /></button></span>)}</div>}
+      {ids.length < 12 && <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => ref.current.click()}><Icon n="plus" size={16} />{busy ? 'بيترفعوا…' : 'ارفعوا صوركم'}</button>}
+      <input ref={ref} type="file" accept="image/*" multiple hidden onChange={(e) => { up(e.target.files); e.target.value = ''; }} />
+    </div>
+  );
+}
+
 function SongUpload({ inv, setInv, show }) {
   const [busy, setBusy] = useState(false);
   const ref = useRef();
@@ -331,6 +364,7 @@ function Overview({ inv, setInv, gs, host, live, show }) {
         <h3 style={{ margin: '0 0 10px', fontSize: 18 }}>آخر الردود</h3>
         <ul className="db-list">{feed.map((r, i) => <li key={i}><span><b>{r.n}</b><small>{ST[r.s][0]}{r.s === 'yes' && r.c > 1 ? ` · ${arNum(r.c)} أفراد` : ''}{r.note ? ` · «${r.note}»` : ''}</small></span><span className="db-dot" style={{ background: ST[r.s][1] }} /></li>)}{!feed.length && <li className="dim">{live ? 'ابعت لضيوفك، والردود هتظهر هنا لحظة بلحظة.' : 'الردود هتظهر هنا بعد التفعيل.'}</li>}</ul>
       </div>
+      {inv.sid && !inv.demo && <PhotoUpload inv={inv} host={host} show={show} />}
       {live && !inv.demo && <SongUpload inv={inv} setInv={setInv} show={show} />}
       {print && (
         <Modal label="كارت QR للترابيزات" onClose={() => setPrint(false)} wide>

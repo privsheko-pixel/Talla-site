@@ -395,6 +395,7 @@ function App() {
               </div>
               <p className="cr-label">كلام جاهز لضيوفكم</p>
               <Wording items={MESSAGES[inv.occ] || []} lang={inv.lang} value={inv.message || ''} onPick={(ar, eng) => upd({ message: inv.lang === 'en' ? eng : ar })} />
+              <p className="dim cr-hint" style={{ marginTop: 12 }}><Icon n="photo" size={16} /> صوركم (خطوبة، سيشن، أو أي صور بتحبوها) بترفعوها من «دعواتي» بعد ما تبعتوا الدعوة، وبتظهر للضيوف جوه الدعوة.</p>
               <label className="cr-check"><input type="checkbox" checked={inv.hijri !== false} onChange={(e) => upd({ hijri: e.target.checked })} /><span>اعرض التاريخ الهجري كمان</span></label>
               <label className="cr-check"><input type="checkbox" checked={inv.album !== false} onChange={(e) => upd({ album: e.target.checked })} /><span>ألبوم الضيوف: يرفعوا صور ورسايل صوتية</span></label>
 

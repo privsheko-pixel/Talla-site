@@ -1014,5 +1014,14 @@ export default {
 "فل وياسمين": "Jasmine Garlands",
 "ورد طائفي": "Taif Roses",
 "زهر البرتقال": "Orange Blossom",
-"جدارية": "Fresco"
+"جدارية": "Fresco",
+"صوركم في الدعوة": "Your photos in the invitation",
+"صور الخطوبة أو السيشن، بتظهر للضيوف جوه الدعوة تحت «صورنا». لحد 12 صورة.": "Engagement or photoshoot pictures, shown to guests inside the invitation under \"Our photos\". Up to 12 photos.",
+"ارفعوا صوركم": "Upload your photos",
+"بيترفعوا…": "Uploading…",
+"الصور اتضافت للدعوة": "Photos added to the invitation",
+"وصلتوا لـ 12 صورة، ده الحد.": "You have reached the 12-photo limit.",
+"تشيلوا الصورة دي من الدعوة؟": "Remove this photo from the invitation?",
+"شيل الصورة": "Remove photo",
+"صوركم (خطوبة، سيشن، أو أي صور بتحبوها) بترفعوها من «دعواتي» بعد ما تبعتوا الدعوة، وبتظهر للضيوف جوه الدعوة.": "Upload your photos (engagement, photoshoot or any favourites) from My invitations after you send the invitation, and guests will see them inside it."
 };

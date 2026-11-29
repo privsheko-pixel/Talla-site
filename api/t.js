@@ -81,6 +81,7 @@ const K = {
   openAt: (id) => 't:openat:' + id,
   checkin: (id) => 't:ci:' + id,
   album: (id) => 't:al:' + id,
+  gallery: (id) => 't:gal:' + id,
   albumMeta: (id) => 't:mm:' + id,
   media: (mid) => 't:m:' + mid,
   gifts: (id) => 't:gf:' + id,
@@ -229,7 +230,8 @@ A.inv = async (req, q) => {
     if (guest) ops.push(['HINCRBY', K.opens(inv.id), 'g:' + gid, 1], ['HSETNX', K.openAt(inv.id), gid, Date.now()]);
     dbp(ops).catch(() => {});
   }
-  return { status: 'live', id: inv.id, data: inv.data, guest, gifts, mine: rRaw ? jparse(rRaw) : null };
+  const gallery = (await db(['LRANGE', K.gallery(inv.id), 0, 11])) || [];
+  return { status: 'live', id: inv.id, data: inv.data, guest, gifts, mine: rRaw ? jparse(rRaw) : null, gallery };
 };
 
 A.rsvp = async (req, q, b) => {
@@ -288,6 +290,30 @@ A.media = async (req, q, b) => {
     ['LPUSH', K.album(inv.id), mid]
   ]);
   return { mid };
+};
+
+// the hosts' own photos, shown inside the invitation
+const MAX_GALLERY = 12;
+A.gput = async (req, q, b) => {
+  await limit(req, 'media', 40);
+  const inv = await loadInv(b.id);
+  hostOk(inv, b.key);
+  const mime = str(b.mime, 40);
+  if (!/^image\/(jpeg|png|webp)$/.test(mime)) fail(400, 'mime');
+  const data = typeof b.data === 'string' ? b.data : '';
+  if (!data || data.length > MAX_MEDIA || !/^[A-Za-z0-9+/=]+$/.test(data.slice(0, 200))) fail(413, 'size');
+  const n = await db(['LLEN', K.gallery(inv.id)]);
+  if (n >= MAX_GALLERY) fail(409, 'gallery full');
+  const mid = inv.id + rid(8);
+  await dbp([['SET', K.media(mid), JSON.stringify({ mime, d: data }), 'EX', 500 * DAY], ['RPUSH', K.gallery(inv.id), mid]]);
+  return { mid, gallery: (await db(['LRANGE', K.gallery(inv.id), 0, 11])) || [] };
+};
+A.gdel = async (req, q, b) => {
+  const inv = await loadInv(b.id);
+  hostOk(inv, b.key);
+  const mid = str(b.mid, 40);
+  await dbp([['LREM', K.gallery(inv.id), 0, mid], ['DEL', K.media(mid)]]);
+  return { gallery: (await db(['LRANGE', K.gallery(inv.id), 0, 11])) || [] };
 };
 
 A.album = async (req, q) => {
@@ -449,9 +475,9 @@ A.host = async (req, q) => {
   const inv = await loadInv(q.id);
   hostOk(inv, q.key);
   const id = inv.id;
-  const [hd, rs, op, oa, ci, gf, al] = await dbp([
+  const [hd, rs, op, oa, ci, gf, al, gal] = await dbp([
     ['GET', K.hostGuests(id)], ['HGETALL', K.rsvp(id)], ['HGETALL', K.opens(id)], ['HGETALL', K.openAt(id)],
-    ['HGETALL', K.checkin(id)], ['HGETALL', K.gifts(id)], ['LLEN', K.album(id)]
+    ['HGETALL', K.checkin(id)], ['HGETALL', K.gifts(id)], ['LLEN', K.album(id)], ['LRANGE', K.gallery(id), 0, 11]
   ]);
   const rsvps = {};
   for (const [k, v] of Object.entries(asObj(rs))) rsvps[k] = jparse(v, {});
@@ -463,7 +489,7 @@ A.host = async (req, q) => {
   for (const [k, v] of Object.entries(asObj(ci))) checkins[k] = Number(v) || 0;
   const openAt = {};
   for (const [k, v] of Object.entries(asObj(oa))) openAt[k] = Number(v) || 0;
-  return { ...summary(inv), data: inv.data, guests: jparse(hd, null), rsvps, opens, openAt, checkins, gifts, albumCount: Number(al) || 0 };
+  return { ...summary(inv), data: inv.data, guests: jparse(hd, null), rsvps, opens, openAt, checkins, gifts, albumCount: Number(al) || 0, gallery: gal || [] };
 };
 
 A.save = async (req, q, b) => {
@@ -793,7 +819,7 @@ A.adel = async (req, q, b) => {
   await adminOk(req, true);
   const id = str(b.id, 16);
   await loadInv(id);
-  await dbp([['DEL', K.inv(id)], ['DEL', K.proof(id)], ['ZREM', K.orders, id], ['DEL', K.guests(id)], ['DEL', K.hostGuests(id)], ['DEL', K.rsvp(id)], ['DEL', K.opens(id)], ['DEL', K.openAt(id)], ['DEL', K.checkin(id)], ['DEL', K.album(id)], ['DEL', K.albumMeta(id)], ['DEL', K.gifts(id)]]);
+  await dbp([['DEL', K.inv(id)], ['DEL', K.proof(id)], ['ZREM', K.orders, id], ['DEL', K.guests(id)], ['DEL', K.hostGuests(id)], ['DEL', K.rsvp(id)], ['DEL', K.opens(id)], ['DEL', K.openAt(id)], ['DEL', K.checkin(id)], ['DEL', K.album(id)], ['DEL', K.albumMeta(id)], ['DEL', K.gifts(id)], ['DEL', K.gallery(id)]]);
   return { ok: true };
 };
 
@@ -850,7 +876,7 @@ A.dzimg = async (req, q, b, res) => {
 };
 
 // ------------------------------------------------------------------ handler
-const WRITE = new Set(['submit', 'rsvp', 'gift', 'media', 'save', 'mdel', 'checkin', 'decide', 'setconfig', 'songput', 'wasend', 'setup', 'login', 'logout', 'passwd', 'useradd', 'userdel', 'partnerput', 'partnerdel', 'payout', 'hit', 'aedit', 'adel', 'dzput', 'dzdel']);
+const WRITE = new Set(['submit', 'rsvp', 'gift', 'media', 'save', 'mdel', 'checkin', 'decide', 'setconfig', 'songput', 'wasend', 'setup', 'login', 'logout', 'passwd', 'useradd', 'userdel', 'partnerput', 'partnerdel', 'payout', 'hit', 'aedit', 'adel', 'dzput', 'dzdel', 'gput', 'gdel']);
 
 module.exports = async function handler(req, res) {
   const q = req.query || {};
