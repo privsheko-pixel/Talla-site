@@ -26,6 +26,7 @@ const PAGES = [
   { file: 'i.html', entry: 'invite', title: 'دعوة | طلّة', desc: 'افتح الدعوة.', noindex: true },
   { file: 'dashboard.html', entry: 'dashboard', title: 'دعواتي | طلّة', desc: 'تابع ضيوفك وردودهم وابعتلهم الدعوة.', noindex: true },
   { file: 'admin.html', entry: 'admin', title: 'الإدارة | طلّة', desc: 'إدارة طلّة.', noindex: true },
+  { file: 'partner.html', entry: 'partner', title: 'لوحة الشريك | طلّة', desc: 'تابع زيارات لينكك وطلباتك وعمولتك من طلّة.', noindex: true },
   { file: 'wall.html', entry: 'wall', title: 'شاشة الصور | طلّة', desc: 'صور الضيوف لايف.', noindex: true },
   { file: 'door.html', entry: 'door', title: 'الباب | طلّة', desc: 'تسجيل وصول الضيوف.', noindex: true },
   { file: 'sites.html', entry: 'sites', title: 'موقعك من حسابك في دقيقة | طلّة', desc: 'موقع شخصي أو موقع لشغلك بيتبني من حسابك على إنستجرام أو تيك توك، بزرار واتساب ونموذج استفسارات.' },

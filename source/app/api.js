@@ -108,3 +108,35 @@ export function savedRef() {
 export function captureRef() {
   try { const r = new URLSearchParams(location.search).get('ref'); if (r) saveRef(r); } catch (e) { /* ignore */ }
 }
+
+/* ---------- visits and funnel steps, for the admin dashboard ---------- */
+function visitorId() {
+  try { let v = localStorage.getItem('talla.vid'); if (!v) { v = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('talla.vid', v); } return v; } catch (e) { return 'x'; }
+}
+function landingSource() {
+  try {
+    const kept = sessionStorage.getItem('talla.src');
+    if (kept) return kept;
+    const q = new URLSearchParams(location.search);
+    let s = q.get('utm_source') || q.get('src') || '';
+    if (!s && q.get('fbclid')) s = 'facebook';
+    if (!s && q.get('ttclid')) s = 'tiktok';
+    if (!s && q.get('gclid')) s = 'google';
+    if (!s && q.get('ref')) s = 'partner';
+    if (!s && document.referrer) {
+      const h = new URL(document.referrer).hostname.replace(/^(www|m|l|lm)\./, '');
+      if (h && h !== location.hostname) s = /instagram/.test(h) ? 'instagram' : /facebook|fb\.com/.test(h) ? 'facebook' : /tiktok/.test(h) ? 'tiktok' : /google/.test(h) ? 'google' : /whatsapp|wa\.me/.test(h) ? 'whatsapp' : /snapchat/.test(h) ? 'snapchat' : /t\.co$|twitter|x\.com/.test(h) ? 'x' : h;
+    }
+    s = (s || 'direct').toLowerCase().slice(0, 24);
+    sessionStorage.setItem('talla.src', s);
+    return s;
+  } catch (e) { return 'direct'; }
+}
+export function hit(e = 'view') {
+  try {
+    if (navigator.webdriver) return;
+    const body = JSON.stringify({ e, p: location.pathname, v: visitorId(), s: landingSource(), r: savedRef() });
+    if (navigator.sendBeacon && navigator.sendBeacon('/api/t?a=hit', new Blob([body], { type: 'application/json' }))) return;
+    fetch('/api/t?a=hit', { method: 'POST', body, headers: { 'Content-Type': 'application/json' }, keepalive: true }).catch(() => {});
+  } catch (err) { /* never block the page */ }
+}

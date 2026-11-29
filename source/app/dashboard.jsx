@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Page, Invitation, Icon, useToast, copyText, useNow, HELP_URL } from './components.jsx';
-import { occById, fmtDate, fmtTime, arNum, MUSIC } from './designs.js';
+import { occById, fmtDate, fmtTime, arNum, MUSIC, loadDesigns } from './designs.js';
 import { listInvites, saveInvite, deleteInvite, addGuests, inviteUrl, entryUrl, doorUrl, wallUrl, pullHost, pushGuests, pushContent, newId } from './store.js';
 import { api, errText, blobToB64, getConfig } from './api.js';
 import { qrPath } from './qr.js';
@@ -521,5 +521,5 @@ function App() {
   render();
 })();
 
-function render() { createRoot(document.getElementById('app')).render(<App />); }
+function render() { Promise.race([loadDesigns(), new Promise((r) => setTimeout(r, 1500))]).then(() => createRoot(document.getElementById('app')).render(<App />)); }
 if (!/^#k=/.test(location.hash)) render();

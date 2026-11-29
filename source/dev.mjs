@@ -57,6 +57,10 @@ function run(cmd) {
       if (a.slice(3).map((x) => String(x).toUpperCase()).includes('REV')) arr.reverse();
       const n = arr.length; return arr.slice(idx(Number(a[1]), n), idx(Number(a[2]), n) + 1);
     }
+    case 'HLEN': { const e = get(a[0]); return e ? e.v.size : 0; }
+    case 'ZREM': { const e = get(a[0]); if (!e) return 0; let n = 0; for (const m of a.slice(1)) if (e.v.delete(String(m))) n++; return n; }
+    case 'PFADD': { const e = need(a[0], 'hll', () => new Set()); const b4 = e.v.size; for (const m of a.slice(1)) e.v.add(String(m)); return e.v.size > b4 ? 1 : 0; }
+    case 'PFCOUNT': { const u = new Set(); for (const k of a) { const e = get(k); if (e) for (const m of e.v) u.add(m); } return u.size; }
     default: throw new Error('ERR unknown command ' + c);
   }
 }
@@ -111,7 +115,7 @@ http.createServer((req, res) => {
       req.query = Object.fromEntries(u.searchParams);
       try { req.body = (req.headers['content-type'] || '').includes('json') && body ? JSON.parse(body) : body; } catch (e) { req.body = {}; }
       const c = CITIES[Math.floor(Math.random() * CITIES.length)];
-      Object.assign(req.headers, { 'x-vercel-ip-city': encodeURIComponent(c[0]), 'x-vercel-ip-country': c[1], 'x-vercel-ip-latitude': String(c[2]), 'x-vercel-ip-longitude': String(c[3]) });
+      if (!req.headers['x-vercel-ip-country']) Object.assign(req.headers, { 'x-vercel-ip-city': encodeURIComponent(c[0]), 'x-vercel-ip-country': c[1], 'x-vercel-ip-latitude': String(c[2]), 'x-vercel-ip-longitude': String(c[3]) });
       res.status = (code) => { res.statusCode = code; return res; };
       res.json = (o) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(o)); return res; };
       res.send = (b) => { res.end(b); return res; };

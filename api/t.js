@@ -6,7 +6,11 @@
 //
 // Public:  health, inv, rsvp, gift, media, album, m, gate
 // Host:    submit, host, save, mdel, checkin (host key or door key), door
-// Admin:   orders, proof, decide, stats   (Authorization: Bearer <admin key>)
+// Admin:   orders, proof, decide, stats, analytics, ainv, aedit, adel, users, useradd, userdel,
+//          partnerput, partnerdel, payout, dzput, dzdel, setconfig, adminconfig
+//          (Authorization: Bearer <session token from login/setup, or the admin key>)
+// Accounts: setup (admin key + email + password), login, me, logout, passwd; partners: pstats
+// Visits:  hit (page views and funnel steps); designs, dzimg (public)
 
 const crypto = require('crypto');
 
@@ -51,6 +55,21 @@ const str = (v, max = 200) => (typeof v === 'string' ? v : v == null ? '' : Stri
 const pint = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(v) || 0)));
 const pcode = (v) => str(v, 24).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
 const partnerOf = (cfg, code) => { const c = pcode(code); return c ? (cfg.partners || []).find((x) => x.on !== false && x.code === c) || null : null; };
+async function promoOf(cfg, code) {
+  const c = pcode(code);
+  const pr = c ? (cfg.promos || []).find((x) => x.on !== false && x.code === c) : null;
+  if (!pr) return null;
+  if (pr.until && Date.parse(pr.until + 'T23:59:59+02:00') < Date.now()) return null;
+  if (pr.max) { const used = Number(await db(['GET', 't:pu:' + c])) || 0; if (used >= pr.max) return null; }
+  return pr;
+}
+const cairoDay = (t = Date.now()) => new Date(t + 2 * 3600e3).toISOString().slice(0, 10);
+const lastDays = (n) => { const out = []; for (let i = n - 1; i >= 0; i--) out.push(cairoDay(Date.now() - i * DAY * 1000)); return out; };
+const OCCS = ['wedding', 'engage', 'katb', 'henna', 'sebou', 'bday', 'grad', 'gather'];
+const color = (v, d = '#3A3128') => (/^#[0-9a-fA-F]{6}$/.test(v || '') ? v : d);
+const emailOf = (v) => { const e = str(v, 200).trim().toLowerCase(); if (!/^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/.test(e)) fail(400, 'email'); return e; };
+const hashPw = (pw, salt) => crypto.scryptSync(String(pw), salt, 32).toString('hex');
+const pubUser = (u) => ({ email: u.email, name: u.name || '', role: u.role, code: u.code || '', created: u.created || null, last: u.last || null, off: !!u.off });
 
 const K = {
   inv: (id) => 't:inv:' + id,
@@ -68,7 +87,13 @@ const K = {
   song: (id, i) => 't:song:' + id + ':' + i,
   songMeta: (id) => 't:songm:' + id,
   orders: 't:orders',
-  config: 't:cfg'
+  config: 't:cfg',
+  user: (email) => 't:usr:' + email,
+  users: 't:users',
+  designs: 't:dz',
+  dzimg: (id, sm) => 't:dzimg:' + id + (sm ? ':s' : ''),
+  promoUses: (code) => 't:pu:' + code,
+  payouts: (code) => 't:pout:' + code
 };
 
 async function loadInv(id) {
@@ -80,10 +105,22 @@ async function loadInv(id) {
 const saveInv = (inv) => db(['SET', K.inv(inv.id), JSON.stringify(inv)]);
 function hostOk(inv, key) { if (!key || sha(key) !== inv.hk) fail(403, 'wrong key'); }
 function doorOk(inv, key) { if (!key || (sha(key) !== inv.hk && sha(key) !== inv.dk)) fail(403, 'wrong key'); }
-function adminOk(req) {
-  const h = String(req.headers.authorization || '');
-  const key = h.startsWith('Bearer ') ? h.slice(7) : '';
-  if (!key || sha(key) !== ADMIN_HASH) fail(403, 'wrong admin key');
+const ABC62 = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+const bearer = (req) => { const h = String(req.headers.authorization || ''); return h.startsWith('Bearer ') ? h.slice(7).trim() : ''; };
+async function sessionUser(req) {
+  const tok = bearer(req);
+  if (!tok) return null;
+  if (sha(tok) === ADMIN_HASH) return { email: '', name: 'المالك', role: 'owner', viaKey: true };
+  if (!/^[A-Za-z0-9]{30,60}$/.test(tok)) return null;
+  const email = await db(['GET', 't:ses:' + sha(tok)]);
+  if (!email) return null;
+  const u = jparse(await db(['GET', K.user(email)]));
+  return u && !u.off ? u : null;
+}
+async function adminOk(req, ownerOnly) {
+  const u = await sessionUser(req);
+  if (!u || !(u.role === 'owner' || (!ownerOnly && u.role === 'staff'))) fail(403, 'wrong admin key');
+  return u;
 }
 
 async function limit(req, action, max) {
@@ -104,7 +141,7 @@ function cleanData(d) {
 }
 function summary(inv) {
   const d = inv.data || {};
-  return { id: inv.id, status: inv.st, note: inv.note || '', created: inv.created, paidAt: inv.paidAt || null, occ: d.occ, n1: d.n1, n2: d.n2, date: d.date, design: d.design, pay: inv.pay || null };
+  return { id: inv.id, status: inv.st, note: inv.note || '', created: inv.created, paidAt: inv.paidAt || null, auto: !!inv.auto, occ: d.occ, n1: d.n1, n2: d.n2, date: d.date, time: d.time, venue: d.venue, lang: d.lang, design: d.design, pay: inv.pay || null };
 }
 function geo(req) {
   const h = req.headers;
@@ -134,8 +171,12 @@ A.submit = async (req, q, b) => {
     method: ['vf', 'intl'].includes(pay.method) ? pay.method : 'instapay', payer: str(pay.payer, 80), phone: str(pay.phone, 30),
     amount: Math.max(0, Math.round(Number(pay.amount) || 0)), cur: str(pay.cur || 'EGP', 4), addons: Array.isArray(pay.addons) ? pay.addons.slice(0, 12).map((x) => str(x, 20)) : [], at: Date.now()
   };
-  const partner = pay.ref ? partnerOf(jparse(await db(['GET', K.config]), {}) || {}, pay.ref) : null;
-  if (partner) { p.ref = partner.code; p.disc = partner.disc; p.comm = partner.comm; }
+  const cfg = jparse(await db(['GET', K.config]), {}) || {};
+  const partner = pay.ref ? partnerOf(cfg, pay.ref) : null;
+  const promo = !partner && pay.ref ? await promoOf(cfg, pay.ref) : null;
+  if (partner) { p.ref = partner.code; p.disc = partner.disc; p.comm = partner.comm; p.kind = 'partner'; }
+  else if (promo) { p.ref = promo.code; p.disc = promo.disc; p.comm = 0; p.kind = 'promo'; }
+  p.country = str(req.headers['x-vercel-ip-country'], 2).toUpperCase();
   p.base = Math.max(0, Math.round((Number(pay.base) || 0) * 100) / 100);
   const proof = typeof b.proof === 'string' ? b.proof : '';
   if (!/^data:image\/(png|jpe?g|webp|heic|heif);base64,/.test(proof) || proof.length > MAX_PROOF) fail(400, 'proof');
@@ -158,10 +199,13 @@ A.submit = async (req, q, b) => {
     if (!id) fail(500, 'id');
     inv = { id, hk: sha(key), dk: sha(dk), st: 'pending', note: '', created: now, updated: now, data, pay: p };
   }
+  if (cfg.auto && inv.st === 'pending') { inv.st = 'live'; inv.paidAt = now; inv.auto = true; }
+  const extra = promo && !b.id ? [['INCR', K.promoUses(promo.code)]] : [];
   await dbp([
     ['SET', K.inv(inv.id), JSON.stringify(inv)],
     ['SET', K.proof(inv.id), proof, 'EX', 200 * DAY],
-    ['ZADD', K.orders, now, inv.id]
+    ['ZADD', K.orders, now, inv.id],
+    ...extra
   ]);
   return { id: inv.id, key, dk, status: inv.st };
 };
@@ -320,13 +364,16 @@ A.page = async (req, q, b, res) => {
 // a customer checks a partner code before paying
 A.ref = async (req, q) => {
   await limit(req, 'ref', 40);
-  const p = partnerOf(jparse(await db(['GET', K.config]), {}) || {}, q.code);
-  return p ? { ok: true, code: p.code, name: p.name, disc: p.disc } : { ok: false };
+  const cfg = jparse(await db(['GET', K.config]), {}) || {};
+  const p = partnerOf(cfg, q.code);
+  if (p) return { ok: true, code: p.code, name: p.name, disc: p.disc, kind: 'partner' };
+  const pr = await promoOf(cfg, q.code);
+  return pr ? { ok: true, code: pr.code, name: pr.note || 'كود خصم', disc: pr.disc, kind: 'promo' } : { ok: false };
 };
 
 // the full settings for the admin page, partners included
 A.adminconfig = async (req) => {
-  adminOk(req);
+  await adminOk(req);
   return jparse(await db(['GET', K.config]), {}) || {};
 };
 
@@ -482,7 +529,7 @@ A.door = async (req, q) => {
 
 // ------------------------------------------------------------------ admin
 A.orders = async (req, q) => {
-  adminOk(req);
+  await adminOk(req);
   const ids = (await db(['ZRANGE', K.orders, 0, 299, 'REV'])) || [];
   if (!ids.length) return { orders: [] };
   const raw = await db(['MGET', ...ids.map(K.inv)]);
@@ -491,15 +538,15 @@ A.orders = async (req, q) => {
 };
 
 A.proof = async (req, q) => {
-  adminOk(req);
+  await adminOk(req);
   const p = await db(['GET', K.proof(str(q.id, 16))]);
   return { proof: p || null };
 };
 
 A.decide = async (req, q, b) => {
-  adminOk(req);
+  await adminOk(req);
   const inv = await loadInv(b.id);
-  if (b.action === 'approve') { inv.st = 'live'; inv.paidAt = Date.now(); inv.note = ''; }
+  if (b.action === 'approve') { inv.st = 'live'; inv.paidAt = inv.paidAt || Date.now(); inv.note = ''; inv.auto = false; }
   else if (b.action === 'reject') { inv.st = 'rejected'; inv.note = str(b.note, 300) || 'التحويل مش واضح، ابعت صورة تانية.'; }
   else fail(400, 'action');
   await saveInv(inv);
@@ -507,11 +554,19 @@ A.decide = async (req, q, b) => {
 };
 
 A.setconfig = async (req, q, b) => {
-  adminOk(req);
+  const me = await adminOk(req);
+  if ((b.pay || b.auto !== undefined) && me.role !== 'owner') fail(403, 'owner only');
   const c = jparse(await db(['GET', K.config]), {}) || {};
   if (b.meta !== undefined) c.meta = str(b.meta, 30).replace(/\D/g, '');
   if (b.tiktok !== undefined) c.tiktok = str(b.tiktok, 40).replace(/[^A-Za-z0-9]/g, '');
   if (b.pay) c.pay = { instapay: str(b.pay.instapay, 60), vf: str(b.pay.vf, 20), name: str(b.pay.name, 60), intl: str(b.pay.intl, 600) };
+  if (b.auto !== undefined) c.auto = !!b.auto;
+  if (Array.isArray(b.promos)) {
+    const seen = new Set();
+    c.promos = b.promos.slice(0, 300).map((x) => ({ code: pcode(x && x.code), disc: pint(x && x.disc, 1, 90), max: pint(x && x.max, 0, 100000), until: /^\d{4}-\d{2}-\d{2}$/.test((x && x.until) || '') ? x.until : '', note: str(x && x.note, 60), on: !(x && x.on === false) }))
+      .filter((x) => x.code.length >= 3 && !seen.has(x.code) && seen.add(x.code));
+  }
+  if (Array.isArray(b.hidden)) c.hidden = b.hidden.slice(0, 200).map((x) => str(x, 20)).filter((x) => /^[a-z0-9_]+$/.test(x));
   if (Array.isArray(b.partners)) {
     const seen = new Set();
     c.partners = b.partners.slice(0, 300).map((x) => ({ code: pcode(x && x.code), name: str(x && x.name, 60), phone: str(x && x.phone, 30), disc: pint(x && x.disc, 0, 50), comm: pint(x && x.comm, 0, 60), on: !(x && x.on === false), since: Number(x && x.since) || Date.now() }))
@@ -522,7 +577,7 @@ A.setconfig = async (req, q, b) => {
 };
 
 A.stats = async (req) => {
-  adminOk(req);
+  await adminOk(req);
   const ids = (await db(['ZRANGE', K.orders, 0, -1])) || [];
   const raw = ids.length ? await db(['MGET', ...ids.map(K.inv)]) : [];
   const all = raw.map((x) => jparse(x)).filter((x) => x && x.st);
@@ -532,8 +587,270 @@ A.stats = async (req) => {
   return { total: all.length, ...by, revenueEGP: revenue };
 };
 
+// ------------------------------------------------------------------ accounts (owner, team, partners)
+async function startSession(u) {
+  const tok = rid(40, ABC62);
+  u.last = Date.now();
+  await dbp([['SET', 't:ses:' + sha(tok), u.email, 'EX', 30 * DAY], ['SET', K.user(u.email), JSON.stringify(u)]]);
+  return { token: tok, user: pubUser(u) };
+}
+// first owner account (or a reset), proven with the admin key
+A.setup = async (req, q, b) => {
+  await limit(req, 'login', 10);
+  if (!b.key || sha(String(b.key).trim()) !== ADMIN_HASH) fail(403, 'wrong admin key');
+  const email = emailOf(b.email);
+  if (str(b.password, 200).length < 8) fail(400, 'password');
+  const old = jparse(await db(['GET', K.user(email)])) || {};
+  const salt = rid(16);
+  const u = { ...old, email, name: str(b.name, 60) || old.name || 'المالك', role: 'owner', salt, ph: hashPw(b.password, salt), created: old.created || Date.now(), off: false };
+  await db(['ZADD', K.users, u.created, email]);
+  return startSession(u);
+};
+A.login = async (req, q, b) => {
+  await limit(req, 'login', 12);
+  const email = emailOf(b.email);
+  const u = jparse(await db(['GET', K.user(email)]));
+  if (!u || !u.ph || hashPw(str(b.password, 200), u.salt) !== u.ph) fail(403, 'wrong login');
+  if (u.off) fail(403, 'account off');
+  return startSession(u);
+};
+A.me = async (req) => {
+  const u = await sessionUser(req);
+  if (!u) fail(403, 'login');
+  return { ...pubUser(u), viaKey: !!u.viaKey };
+};
+A.logout = async (req) => {
+  const tok = bearer(req);
+  if (tok && /^[A-Za-z0-9]{30,60}$/.test(tok)) await db(['DEL', 't:ses:' + sha(tok)]);
+  return { ok: true };
+};
+A.passwd = async (req, q, b) => {
+  const u = await sessionUser(req);
+  if (!u || u.viaKey) fail(403, 'login');
+  if (hashPw(str(b.old, 200), u.salt) !== u.ph) fail(403, 'wrong password');
+  if (str(b.password, 200).length < 8) fail(400, 'password');
+  u.salt = rid(16); u.ph = hashPw(b.password, u.salt);
+  await db(['SET', K.user(u.email), JSON.stringify(u)]);
+  return { ok: true };
+};
+A.users = async (req) => {
+  await adminOk(req);
+  const emails = (await db(['ZRANGE', K.users, 0, -1])) || [];
+  const raw = emails.length ? await db(['MGET', ...emails.map(K.user)]) : [];
+  return { users: raw.map((x) => jparse(x)).filter(Boolean).map(pubUser) };
+};
+A.useradd = async (req, q, b) => {
+  const me = await adminOk(req);
+  const role = ['staff', 'partner'].includes(b.role) ? b.role : fail(400, 'role');
+  if (role === 'staff' && me.role !== 'owner') fail(403, 'owner only');
+  const email = emailOf(b.email);
+  const u = jparse(await db(['GET', K.user(email)])) || { email, created: Date.now() };
+  if (u.role === 'owner') fail(400, 'owner');
+  u.name = str(b.name, 60) || u.name || email;
+  u.role = role;
+  if (role === 'partner') u.code = pcode(b.code) || u.code || '';
+  if (b.password) { if (str(b.password, 200).length < 8) fail(400, 'password'); u.salt = rid(16); u.ph = hashPw(b.password, u.salt); }
+  if (!u.ph) fail(400, 'password');
+  u.off = !!b.off;
+  await dbp([['SET', K.user(email), JSON.stringify(u)], ['ZADD', K.users, u.created, email]]);
+  return pubUser(u);
+};
+A.userdel = async (req, q, b) => {
+  await adminOk(req, true);
+  const email = emailOf(b.email);
+  const u = jparse(await db(['GET', K.user(email)]));
+  if (!u || u.role === 'owner') fail(400, 'cannot');
+  await dbp([['DEL', K.user(email)], ['ZREM', K.users, email]]);
+  return { ok: true };
+};
+
+// a partner with a login: settings entry + account in one step
+A.partnerput = async (req, q, b) => {
+  await adminOk(req);
+  const code = pcode(b.code);
+  if (code.length < 3) fail(400, 'code');
+  const c = jparse(await db(['GET', K.config]), {}) || {};
+  const list = c.partners || [];
+  const old = list.find((x) => x.code === code) || {};
+  const row = { ...old, code, name: str(b.name, 60) || old.name || code, phone: str(b.phone, 30), email: b.email ? emailOf(b.email) : old.email || '', disc: pint(b.disc, 0, 50), comm: pint(b.comm, 0, 60), on: b.on !== false, since: old.since || Date.now() };
+  c.partners = [...list.filter((x) => x.code !== code), row];
+  const cmds = [['SET', K.config, JSON.stringify(c)]];
+  if (row.email) {
+    const u = jparse(await db(['GET', K.user(row.email)])) || { email: row.email, created: Date.now() };
+    if (u.role === 'owner' || u.role === 'staff') fail(400, 'email taken');
+    u.role = 'partner'; u.code = code; u.name = row.name; u.off = !row.on;
+    if (b.password) { if (str(b.password, 200).length < 8) fail(400, 'password'); u.salt = rid(16); u.ph = hashPw(b.password, u.salt); }
+    if (!u.ph) fail(400, 'password');
+    cmds.push(['SET', K.user(row.email), JSON.stringify(u)], ['ZADD', K.users, u.created, row.email]);
+  }
+  await dbp(cmds);
+  return row;
+};
+A.partnerdel = async (req, q, b) => {
+  await adminOk(req);
+  const code = pcode(b.code);
+  const c = jparse(await db(['GET', K.config]), {}) || {};
+  const row = (c.partners || []).find((x) => x.code === code);
+  c.partners = (c.partners || []).filter((x) => x.code !== code);
+  const cmds = [['SET', K.config, JSON.stringify(c)]];
+  if (row && row.email) cmds.push(['DEL', K.user(row.email)], ['ZREM', K.users, row.email]);
+  await dbp(cmds);
+  return { ok: true };
+};
+A.payout = async (req, q, b) => {
+  await adminOk(req);
+  const code = pcode(b.code);
+  if (!code) fail(400, 'code');
+  const list = jparse(await db(['GET', K.payouts(code)]), []) || [];
+  list.unshift({ amt: Math.max(0, Math.round((Number(b.amt) || 0) * 100) / 100), cur: str(b.cur || 'EGP', 4), note: str(b.note, 120), at: Date.now() });
+  await db(['SET', K.payouts(code), JSON.stringify(list.slice(0, 300))]);
+  return { payouts: list };
+};
+
+async function partnerReport(code, days = 30) {
+  const c = jparse(await db(['GET', K.config]), {}) || {};
+  const p = (c.partners || []).find((x) => x.code === code) || { code, name: code, disc: 0, comm: 0 };
+  const ds = lastDays(days);
+  const r = await dbp(ds.map((d) => ['HMGET', 't:ar:' + d, code, code + ':start', code + ':submit']));
+  const clicks = ds.map((d, i) => ({ d, views: Number((r[i] || [])[0]) || 0, start: Number((r[i] || [])[1]) || 0 }));
+  const ids = (await db(['ZRANGE', K.orders, 0, 999, 'REV'])) || [];
+  const raw = ids.length ? await db(['MGET', ...ids.map(K.inv)]) : [];
+  const now = Date.now();
+  const orders = raw.map((x) => jparse(x)).filter((i) => i && i.pay && i.pay.ref === code).map((i) => {
+    const pay = i.pay; const d = i.data || {};
+    const ev = d.date ? Date.parse(d.date + 'T23:59:59+02:00') : 0;
+    return { id: i.id, at: i.created, st: i.st, amount: pay.amount || 0, cur: pay.cur || 'EGP', comm: Math.round((pay.amount || 0) * (pay.comm || 0)) / 100, rate: pay.comm || 0, event: d.date || '', occ: d.occ || '', country: pay.country || '', ready: i.st === 'live' && ev > 0 && ev < now };
+  });
+  const payouts = jparse(await db(['GET', K.payouts(code)]), []) || [];
+  return { partner: { code, name: p.name, disc: p.disc, comm: p.comm, on: p.on !== false }, clicks, orders, payouts };
+}
+A.pstats = async (req, q) => {
+  const u = await sessionUser(req);
+  if (!u) fail(403, 'login');
+  const code = u.role === 'partner' ? u.code : (u.role === 'owner' || u.role === 'staff') ? pcode(q.code) : '';
+  if (!code) fail(400, 'code');
+  return partnerReport(code, pint(q.days || 30, 7, 90));
+};
+
+// ------------------------------------------------------------------ visits and the sales funnel
+A.hit = async (req, q, b) => {
+  await limit(req, 'hit', 90);
+  const e = ['view', 'start', 'pay', 'submit'].includes(b.e) ? b.e : 'view';
+  const d = cairoDay();
+  const ex = 120 * DAY;
+  const v = str(b.v, 40).replace(/[^A-Za-z0-9]/g, '') || 'x';
+  const cc = str(req.headers['x-vercel-ip-country'], 2).toUpperCase().replace(/[^A-Z]/g, '') || 'XX';
+  const page = str(b.p, 60).replace(/[^a-z0-9/_-]/gi, '') || '/';
+  const src = str(b.s, 24).toLowerCase().replace(/[^a-z0-9._-]/g, '') || 'direct';
+  const ref = pcode(b.r);
+  const cmds = [['HINCRBY', 't:a:' + d, e, 1], ['EXPIRE', 't:a:' + d, ex], ['PFADD', 't:au:' + d + ':' + e, v], ['EXPIRE', 't:au:' + d + ':' + e, ex]];
+  if (e === 'view') {
+    for (const [k, f] of [['t:ac:', cc], ['t:as:', src], ['t:ap:', page]]) cmds.push(['HINCRBY', k + d, f, 1], ['EXPIRE', k + d, ex]);
+    if (ref) cmds.push(['HINCRBY', 't:ar:' + d, ref, 1], ['EXPIRE', 't:ar:' + d, ex]);
+  } else if (ref) cmds.push(['HINCRBY', 't:ar:' + d, ref + ':' + e, 1], ['EXPIRE', 't:ar:' + d, ex]);
+  await dbp(cmds);
+  return { ok: true };
+};
+A.analytics = async (req, q) => {
+  await adminOk(req);
+  const ds = lastDays(pint(q.days || 30, 1, 90));
+  const cmds = [];
+  for (const d of ds) cmds.push(['HGETALL', 't:a:' + d], ['PFCOUNT', 't:au:' + d + ':view'], ['HGETALL', 't:ac:' + d], ['HGETALL', 't:as:' + d], ['HGETALL', 't:ap:' + d], ['HGETALL', 't:ar:' + d]);
+  cmds.push(['PFCOUNT', ...ds.map((d) => 't:au:' + d + ':view')]);
+  const r = await dbp(cmds);
+  const add = (into, o) => { for (const [k, v] of Object.entries(asObj(o))) into[k] = (into[k] || 0) + (Number(v) || 0); };
+  const countries = {}; const sources = {}; const pages = {}; const refs = {};
+  const series = ds.map((d, i) => {
+    const a = asObj(r[i * 6]);
+    add(countries, r[i * 6 + 2]); add(sources, r[i * 6 + 3]); add(pages, r[i * 6 + 4]); add(refs, r[i * 6 + 5]);
+    return { d, views: Number(a.view) || 0, uniq: Number(r[i * 6 + 1]) || 0, start: Number(a.start) || 0, pay: Number(a.pay) || 0, submit: Number(a.submit) || 0 };
+  });
+  return { series, uniq: Number(r[r.length - 1]) || 0, countries, sources, pages, refs };
+};
+
+// ------------------------------------------------------------------ admin: one invitation in full
+A.ainv = async (req, q) => {
+  await adminOk(req);
+  const inv = await loadInv(q.id);
+  const [rs, op, ci, gl] = await dbp([['HGETALL', K.rsvp(inv.id)], ['HGETALL', K.opens(inv.id)], ['HLEN', K.checkin(inv.id)], ['GET', K.hostGuests(inv.id)]]);
+  const rsvp = { yes: 0, no: 0, maybe: 0, people: 0 };
+  for (const v of Object.values(asObj(rs))) { const x = jparse(v, {}) || {}; if (rsvp[x.s] !== undefined) rsvp[x.s]++; if (x.s === 'yes') rsvp.people += Number(x.c) || 1; }
+  const opens = Object.values(asObj(op)).reduce((t, v) => t + (Number(v) || 0), 0);
+  const guests = (jparse(gl, []) || []).length;
+  return { ...summary(inv), data: inv.data, rsvp, opens, checkins: Number(ci) || 0, guests };
+};
+A.aedit = async (req, q, b) => {
+  await adminOk(req);
+  const inv = await loadInv(b.id);
+  if (b.data && typeof b.data === 'object') inv.data = cleanData({ ...inv.data, ...b.data });
+  if (['live', 'pending', 'rejected'].includes(b.st)) { inv.st = b.st; if (b.st === 'live' && !inv.paidAt) inv.paidAt = Date.now(); if (b.st === 'live') inv.auto = false; }
+  if (b.note !== undefined) inv.note = str(b.note, 300);
+  inv.updated = Date.now();
+  await saveInv(inv);
+  return summary(inv);
+};
+A.adel = async (req, q, b) => {
+  await adminOk(req, true);
+  const id = str(b.id, 16);
+  await loadInv(id);
+  await dbp([['DEL', K.inv(id)], ['DEL', K.proof(id)], ['ZREM', K.orders, id], ['DEL', K.guests(id)], ['DEL', K.hostGuests(id)], ['DEL', K.rsvp(id)], ['DEL', K.opens(id)], ['DEL', K.openAt(id)], ['DEL', K.checkin(id)], ['DEL', K.album(id)], ['DEL', K.albumMeta(id)], ['DEL', K.gifts(id)]]);
+  return { ok: true };
+};
+
+// ------------------------------------------------------------------ designs added or hidden from /admin
+A.designs = async (req, q, b, res) => {
+  const [c, dz] = await dbp([['GET', K.config], ['GET', K.designs]]);
+  res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=30, stale-while-revalidate=300');
+  return { hidden: (jparse(c, {}) || {}).hidden || [], custom: jparse(dz, []) || [] };
+};
+const IMG_RE = /^data:image\/jpeg;base64,/;
+A.dzput = async (req, q, b) => {
+  await adminOk(req);
+  const list = jparse(await db(['GET', K.designs]), []) || [];
+  const id = /^c[a-z0-9]{6,12}$/.test(b.id || '') ? b.id : 'c' + rid(8);
+  const old = list.find((x) => x.id === id) || {};
+  const cmds = [];
+  let v = old.v || Date.now();
+  if (b.img) {
+    if (!IMG_RE.test(b.img) || b.img.length > 950000 || !IMG_RE.test(b.sm || '') || b.sm.length > 160000) fail(400, 'image');
+    v = Date.now();
+    cmds.push(['SET', K.dzimg(id), b.img.slice(23)], ['SET', K.dzimg(id, true), b.sm.slice(23)]);
+  } else if (!old.id) fail(400, 'image');
+  const z = Array.isArray(b.zone) ? b.zone : old.zone || [30, 75];
+  const d = {
+    id, ar: str(b.ar, 40) || old.ar || 'تصميم جديد', en: str(b.en, 40) || old.en || 'New design',
+    occ: (Array.isArray(b.occ) ? b.occ : old.occ || []).filter((x) => OCCS.includes(x)),
+    opener: ['curtain', 'seal', 'door', 'ribbon', 'none'].includes(b.opener) ? b.opener : old.opener || 'seal',
+    foil: ['gold', 'silver', 'rose', 'none'].includes(b.foil) ? b.foil : old.foil || 'gold',
+    ink: color(b.ink, old.ink), soft: color(b.soft, old.soft || '#6E655B'), base: color(b.base, old.base || '#EDEBE7'),
+    zone: [pint(z[0], 0, 85), pint(z[1], 15, 100)], seal: ['wine', 'gold', 'blush', 'navy'].includes(b.seal) ? b.seal : old.seal || 'gold',
+    tone: b.tone === 'dark' ? 'dark' : b.tone === 'light' ? 'light' : old.tone || 'light', v, custom: true
+  };
+  if (!d.occ.length) d.occ = [...OCCS];
+  d.img = '/api/t?a=dzimg&id=' + id + '&v=' + v;
+  cmds.push(['SET', K.designs, JSON.stringify([...list.filter((x) => x.id !== id), d])]);
+  await dbp(cmds);
+  return d;
+};
+A.dzdel = async (req, q, b) => {
+  await adminOk(req);
+  const list = jparse(await db(['GET', K.designs]), []) || [];
+  await dbp([['SET', K.designs, JSON.stringify(list.filter((x) => x.id !== b.id))], ['DEL', K.dzimg(b.id)], ['DEL', K.dzimg(b.id, true)]]);
+  return { ok: true };
+};
+A.dzimg = async (req, q, b, res) => {
+  const id = str(q.id, 16);
+  if (!/^c[a-z0-9]{6,12}$/.test(id)) fail(404, 'nf');
+  const d = await db(['GET', K.dzimg(id, q.s === '1')]);
+  if (!d) fail(404, 'nf');
+  res.setHeader('Content-Type', 'image/jpeg');
+  res.setHeader('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, immutable');
+  res.status(200).send(Buffer.from(d, 'base64'));
+  return undefined;
+};
+
 // ------------------------------------------------------------------ handler
-const WRITE = new Set(['submit', 'rsvp', 'gift', 'media', 'save', 'mdel', 'checkin', 'decide', 'setconfig', 'songput', 'wasend']);
+const WRITE = new Set(['submit', 'rsvp', 'gift', 'media', 'save', 'mdel', 'checkin', 'decide', 'setconfig', 'songput', 'wasend', 'setup', 'login', 'logout', 'passwd', 'useradd', 'userdel', 'partnerput', 'partnerdel', 'payout', 'hit', 'aedit', 'adel', 'dzput', 'dzdel']);
 
 module.exports = async function handler(req, res) {
   const q = req.query || {};

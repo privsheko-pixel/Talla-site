@@ -59,12 +59,28 @@ export const FAQ_IDEAS = [
 export const designById = (id) => DESIGNS.find((d) => d.id === id) || DESIGNS[0];
 export const occById = (id) => OCCASIONS.find((o) => o.id === id) || OCCASIONS[0];
 export const designsFor = (occ) => {
-  const a = DESIGNS.filter((d) => d.occ.includes(occ));
-  const b = DESIGNS.filter((d) => !d.occ.includes(occ));
+  const shown = DESIGNS.filter((d) => !HIDDEN.has(d.id));
+  const a = shown.filter((d) => d.occ.includes(occ));
+  const b = shown.filter((d) => !d.occ.includes(occ));
   return a.concat(b);
 };
 
-export const ART = (id, small) => `/assets/art/${id}${small ? '-sm' : ''}.jpg`;
+export const artOf = (d, small) => (d && d.img ? (d.local ? d.img : d.img + (small ? '&s=1' : '')) : `/assets/art/${d ? d.id : 'velvet'}${small ? '-sm' : ''}.jpg`);
+export const ART = (id, small) => artOf(DESIGNS.find((x) => x.id === id) || { id }, small);
+
+/* designs added or hidden from /admin */
+export let HIDDEN = new Set();
+let dzP = null;
+export function loadDesigns() {
+  if (dzP) return dzP;
+  dzP = fetch('/api/t?a=designs').then((r) => (r.ok ? r.json() : null)).then((j) => {
+    if (!j) return false;
+    HIDDEN = new Set(j.hidden || []);
+    for (const c of j.custom || []) { const i = DESIGNS.findIndex((d) => d.id === c.id); if (i >= 0) DESIGNS[i] = c; else DESIGNS.push(c); }
+    return true;
+  }).catch(() => false);
+  return dzP;
+}
 
 const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 export const arNum = (v) => String(v).replace(/\d/g, (c) => AR_DIGITS[+c]);

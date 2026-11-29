@@ -1,7 +1,7 @@
 /* Language for the Talla site.
    Egypt and other Arab countries see Arabic. Gulf visitors whose phone is not in Arabic, and everyone
    outside the Arab world, see English. A saved choice or ?lang= always wins. The guest invitation page
-   and the admin page never change language here. Arabic text in the page is swapped for English from
+   and the admin and partner pages never change language here. Arabic text in the page is swapped for English from
    the dictionary as React renders it. */
 import DICT from './en.js';
 
@@ -15,7 +15,7 @@ export const GULF = ['SA', 'AE', 'KW', 'QA', 'OM', 'BH'];
 const BOT = /bot|crawl|spider|slurp|facebookexternalhit|whatsapp|telegram|preview|lighthouse|headless/i;
 const hasDoc = typeof document !== 'undefined';
 const ENTRY = hasDoc && document.body ? document.body.dataset.entry || '' : '';
-const FIXED = ENTRY === 'invite' || ENTRY === 'admin';
+const FIXED = ENTRY === 'invite' || ENTRY === 'admin' || ENTRY === 'partner';
 
 export function tzCountry() {
   try { return TZ[Intl.DateTimeFormat().resolvedOptions().timeZone] || ''; } catch (e) { return ''; }

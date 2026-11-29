@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Page, Invitation, Opener, PhoneScreen, Icon, useNow, reduceMotion, ADDONS, INCLUDED, PRICES, money, useCur, useToast } from './components.jsx';
 import { track } from './api.js';
-import { OCCASIONS, DESIGNS, designsFor, occById, arNum } from './designs.js';
+import { OCCASIONS, DESIGNS, designsFor, occById, arNum, loadDesigns } from './designs.js';
 import { qrPath } from './qr.js';
 import { EN, LANG, t, tr, tzCountry, GULF } from './i18n.js';
 
@@ -513,4 +513,6 @@ function App() {
   );
 }
 
-createRoot(document.getElementById('app')).render(<App />);
+const root = createRoot(document.getElementById('app'));
+root.render(<App />);
+loadDesigns().then((ok) => ok && root.render(<App />));

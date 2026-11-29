@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { designById, occById, fmtDate, fmtTime } from './designs.js';
-import { initPixels, track, captureRef } from './api.js';
+import { designById, occById, fmtDate, fmtTime, artOf } from './designs.js';
+import { initPixels, track, captureRef, hit } from './api.js';
 import { EN, t, tr, enOf, setLang } from './i18n.js';
 
 if (typeof location !== 'undefined') captureRef();
@@ -128,6 +128,7 @@ export function HelpButton() {
 }
 
 export function Page({ current, children, help = true, footer = true }) {
+  useEffect(() => { hit('view'); }, []);
   useEffect(() => { initPixels(); }, []);
   return (
     <>
@@ -184,7 +185,7 @@ export function Invitation({ design, occ = 'wedding', n1, n2, date = '2027-05-13
   const nameCls = 'inv__name foil foil--' + d.foil + (en ? ' inv__en' : '');
   return (
     <div className={`inv inv--${d.tone}${font ? ' inv--f-' + font : ''}${still ? ' inv--still' : ''} ${className}`} style={{ '--ink': d.ink, '--soft': d.soft, '--base': d.base, ...style }} dir={en ? 'ltr' : 'rtl'} lang={en ? 'en' : 'ar'}>
-      <img className="inv__bg" src={`/assets/art/${d.id}${small ? '-sm' : ''}.jpg`} alt="" loading={small ? 'lazy' : 'eager'} decoding="async" />
+      <img className="inv__bg" src={artOf(d, small)} alt="" loading={small ? 'lazy' : 'eager'} decoding="async" />
       <div className="inv__sheen" />
       {d.tone === 'dark' && !still && <div className="dust" aria-hidden="true">{dust.map((p, i) => <i key={i} style={{ left: p.l + '%', top: p.t + '%', animationDelay: p.d + 's', transform: `scale(${p.s})` }} />)}</div>}
       <div className="inv__text" style={{ top: d.zone[0] + '%', height: d.zone[1] - d.zone[0] + '%' }}>
@@ -204,7 +205,7 @@ export function PhoneScreen({ design, children, overlay }) {
   const d = typeof design === 'string' ? designById(design) : design;
   return (
     <div className="phone__scr">
-      <div className="phone__blur" style={{ backgroundImage: `url(/assets/art/${d.id}-sm.jpg)` }} aria-hidden="true" />
+      <div className="phone__blur" style={{ backgroundImage: `url(${artOf(d, true)})` }} aria-hidden="true" />
       <div className="phone__center">{children}</div>
       {overlay}
     </div>

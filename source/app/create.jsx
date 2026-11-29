@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Invitation, PhoneScreen, Icon, Mark, HelpButton, HELP_URL, useToast, copyText, ADDONS, INCLUDED, PRICES, money, useCur } from './components.jsx';
-import { OCCASIONS, DESIGNS, OPENERS, MUSIC, FAQ_IDEAS, designsFor, occById, designById, musicFor, musicUrl } from './designs.js';
+import { OCCASIONS, DESIGNS, OPENERS, MUSIC, FAQ_IDEAS, designsFor, occById, designById, musicFor, musicUrl, loadDesigns } from './designs.js';
 import { blankInvite, getInvite, saveInvite, submitInvite, pushContent, setPreview, newId } from './store.js';
-import { api, getConfig, initPixels, track, shrinkImage, errText, savedRef, saveRef, clearRef } from './api.js';
+import { api, getConfig, initPixels, track, shrinkImage, errText, savedRef, saveRef, clearRef, hit } from './api.js';
 import { t } from './i18n.js';
 
 const STEPS = ['المناسبة', 'الأسامي', 'التصميم', 'التفاصيل', 'الدفع والنشر'];
@@ -166,6 +166,7 @@ function Payment({ inv, upd, total, egp, cur, m, onSubmitted, show, refc }) {
     try {
       const isIntl = method === 'intl';
       const next = await submitInvite(inv, { method, payer: payer.trim(), phone: phone.trim(), amount: isIntl ? total : egp, cur: isIntl ? cur : 'EGP', addons: inv.addons || [], ref: refc ? refc.code : '', base: isIntl ? m.val(PRICES.inv) : PRICES.inv[0] }, proof);
+      hit('submit');
       track('purchase', { value: isIntl ? total : egp, currency: isIntl ? cur : 'EGP', content_type: 'product', content_name: 'invitation' });
       onSubmitted(next);
     } catch (e) { setErr(errText(e)); }
@@ -224,7 +225,9 @@ function App() {
   const o = occById(inv.occ);
   const live = inv.status === 'live';
   const upd = (p) => setInv((v) => ({ ...v, ...p }));
-  useEffect(() => { initPixels(); }, []);
+  useEffect(() => { initPixels(); hit('view'); }, []);
+  const sent = useRef({});
+  useEffect(() => { const e = step >= 1 && step < 4 ? 'start' : step === 4 ? 'pay' : ''; if (e && !sent.current[e]) { sent.current[e] = 1; hit(e); } }, [step]);
   useEffect(() => { if (step > 0 || inv.n1) saveInvite(inv); }, [inv, step]);
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); if (step === 4 && !live) track('start', { value: PRICES.inv[0], currency: 'EGP' }); }, [step]);
   const designs = useMemo(() => designsFor(inv.occ), [inv.occ]);
@@ -442,4 +445,4 @@ function App() {
   );
 }
 
-createRoot(document.getElementById('app')).render(<App />);
+Promise.race([loadDesigns(), new Promise((r) => setTimeout(r, 1500))]).then(() => createRoot(document.getElementById('app')).render(<App />));

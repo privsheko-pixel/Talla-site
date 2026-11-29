@@ -294,7 +294,6 @@ export default {
 "ومعاها 2": "plus 2",
 "الفرحة بتبدأ": "The celebration starts",
 "ابدأ دعوتك ببلاش": "Start your invitation for free",
-"شوف التصاميم": "See the designs",
 "اكتبوا أساميكم،": "Type your names,",
 "وشوفوها على كل تصميم.": "and see them on every design.",
 "تصاميم بخامات حقيقية: مخمل، رخام، حرير، ورق قطن، وزجاج معشّق. دوسوا على أي تصميم وشوفوه دعوة كاملة بالموسيقى، زي ما الضيف هيشوفها.": "Designs made with real textures: velvet, marble, silk, cotton paper and stained glass. Tap any design to see it as a full invitation with music, exactly as your guests will.",

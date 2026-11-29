@@ -2,7 +2,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Mark } from './components.jsx';
-import { occById } from './designs.js';
+import { occById, ART, loadDesigns } from './designs.js';
 import { api } from './api.js';
 import { qrPath } from './qr.js';
 
@@ -28,7 +28,7 @@ function App() {
   const o = occById(d.occ);
   const cur = items.length ? items[i % items.length] : null;
   return (
-    <main className="wall" style={{ backgroundImage: `url(/assets/art/${d.design}.jpg)` }}>
+    <main className="wall" style={{ backgroundImage: `url(${ART(d.design)})` }}>
       <div className="wall__dim" />
       <header className="wall__head"><p>{o.ar}</p><h1>{d.hideBride && o.two ? d.n2 : d.n1}{o.two && !d.hideBride ? ' و ' + d.n2 : ''}</h1></header>
       <section className="wall__stage" aria-live="polite">
@@ -45,4 +45,4 @@ function App() {
   );
 }
 
-createRoot(document.getElementById('app')).render(<App />);
+Promise.race([loadDesigns(), new Promise((r) => setTimeout(r, 1500))]).then(() => createRoot(document.getElementById('app')).render(<App />));

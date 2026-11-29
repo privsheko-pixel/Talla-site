@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Invitation, Opener, Icon, useNow, Mark, copyText } from './components.jsx';
-import { designById, occById, fmtDate, fmtTime, arNum, musicUrl } from './designs.js';
+import { designById, occById, fmtDate, fmtTime, arNum, musicUrl, artOf, loadDesigns } from './designs.js';
 import { api, initPixels, track, shrinkImage, blobToB64, errText } from './api.js';
 import { getMyRsvp, saveMyRsvp, getPreview, demoContent, ls } from './store.js';
 import { qrPath } from './qr.js';
@@ -329,7 +329,7 @@ function Status({ kind, design, t }) {
   const d = designById(design || 'velvet');
   return (
     <div className="ig ig--dark" style={{ '--bg': d.base }}>
-      <div className="ig-backdrop" style={{ backgroundImage: `url(/assets/art/${d.id}-sm.jpg)` }} aria-hidden="true" />
+      <div className="ig-backdrop" style={{ backgroundImage: `url(${artOf(d, true)})` }} aria-hidden="true" />
       <div className="ig-col" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
         <div className="ig-card" style={{ maxWidth: 420 }}>
           <Mark size={46} />
@@ -417,7 +417,7 @@ function App() {
   };
   return (
     <div className={'ig ' + (light ? 'ig--light' : 'ig--dark')} style={{ '--bg': design.base, '--ink': design.ink }} dir={lang === 'en' ? 'ltr' : 'rtl'} lang={lang}>
-      <div className="ig-backdrop" style={{ backgroundImage: `url(/assets/art/${design.id}-sm.jpg)` }} aria-hidden="true" />
+      <div className="ig-backdrop" style={{ backgroundImage: `url(${artOf(design, true)})` }} aria-hidden="true" />
       {song && <audio ref={audio} src={song} loop preload="auto" />}
       {mode !== 'live' && <div className="ig-banner">{mode === 'preview' ? t.preview : <a href={`/create?design=${design.id}&occ=${d.occ}`}>{t.demo}</a>}</div>}
       <div className="ig-tools">
@@ -489,4 +489,4 @@ function Social({ ctx, t }) {
   );
 }
 
-createRoot(document.getElementById('app')).render(<App />);
+Promise.race([loadDesigns(), new Promise((r) => setTimeout(r, 1500))]).then(() => createRoot(document.getElementById('app')).render(<App />));
