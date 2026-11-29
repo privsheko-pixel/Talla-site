@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { designById, occById, fmtDate, fmtTime, artOf } from './designs.js';
+import { designById, occById, fmtDate, fmtTime, artOf, dateParts } from './designs.js';
 import { initPixels, track, captureRef, hit } from './api.js';
 import { EN, t, tr, enOf, setLang } from './i18n.js';
 
@@ -183,16 +183,20 @@ export function Invitation({ design, occ = 'wedding', n1, n2, date = '2027-05-13
   const dust = useMemo(() => seeded(14, d.id.length * 7 + 3), [d.id]);
   const en = lang === 'en';
   const nameCls = 'inv__name foil foil--' + d.foil + (en ? ' inv__en' : '');
+  const f = font || d.font || '';
+  const look = d.look || 'classic';
+  const parts = look === 'bigdate' && date ? dateParts(date, lang) : null;
   return (
-    <div className={`inv inv--${d.tone}${font ? ' inv--f-' + font : ''}${still ? ' inv--still' : ''} ${className}`} style={{ '--ink': d.ink, '--soft': d.soft, '--base': d.base, ...style }} dir={en ? 'ltr' : 'rtl'} lang={en ? 'en' : 'ar'}>
+    <div className={`inv inv--${d.tone} inv--look-${look}${f ? ' inv--f-' + f : ''}${still ? ' inv--still' : ''} ${className}`} style={{ '--ink': d.ink, '--soft': d.soft, '--base': d.base, ...style }} dir={en ? 'ltr' : 'rtl'} lang={en ? 'en' : 'ar'}>
       <img className="inv__bg" src={artOf(d, small)} alt="" loading={small ? 'lazy' : 'eager'} decoding="async" />
       <div className="inv__sheen" />
-      {d.tone === 'dark' && !still && <div className="dust" aria-hidden="true">{dust.map((p, i) => <i key={i} style={{ left: p.l + '%', top: p.t + '%', animationDelay: p.d + 's', transform: `scale(${p.s})` }} />)}</div>}
+      {d.tone === 'dark' && !still && !d.fx && <div className="dust" aria-hidden="true">{dust.map((p, i) => <i key={i} style={{ left: p.l + '%', top: p.t + '%', animationDelay: p.d + 's', transform: `scale(${p.s})` }} />)}</div>}
+      {d.fx && !still && !small && <div className={'fx fx--' + d.fx} aria-hidden="true">{dust.map((p, i) => <i key={i} style={{ left: p.l + '%', top: d.fx === 'sparkle' ? p.t * 0.95 + '%' : undefined, animationDelay: -(p.d * 1.9) + 's', animationDuration: (d.fx === 'sparkle' ? 2.6 + p.s * 2 : 8 + p.s * 5) + 's', '--c': (d.fxc || ['#fff'])[i % (d.fxc || ['#fff']).length], '--r': Math.round(p.s * 300) + 'deg', '--x': ((p.l % 7) - 3) * 2 + 'cqw' }} />)}</div>}
       <div className="inv__text" style={{ top: d.zone[0] + '%', height: d.zone[1] - d.zone[0] + '%' }}>
         <p className="inv__line">{line || (en ? o.lineEn : o.line)}</p>
         <p className={nameCls} style={{ '--nsize': nameSize(a) + 'cqw' }}>{a}</p>
         {two && b && <><p className={'inv__amp foil foil--' + d.foil + (en ? ' inv__en' : '')}>{en ? '&' : 'و'}</p><p className={nameCls} style={{ '--nsize': nameSize(b) + 'cqw' }}>{b}</p></>}
-        {date && <p className="inv__date">{fmtDate(date, lang)}</p>}
+        {parts ? <div className="inv__big"><span className="inv__bigwd">{parts.wd}</span><b className="inv__bigday">{parts.day}</b><span className="inv__bigmy">{parts.my}</span></div> : date && <p className="inv__date">{fmtDate(date, lang)}</p>}
         {time && <p className="inv__time">{fmtTime(time, lang)}</p>}
         {venue && <p className="inv__venue">{venue}</p>}
       </div>

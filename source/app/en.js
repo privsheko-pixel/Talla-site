@@ -1023,5 +1023,6 @@ export default {
 "وصلتوا لـ 12 صورة، ده الحد.": "You have reached the 12-photo limit.",
 "تشيلوا الصورة دي من الدعوة؟": "Remove this photo from the invitation?",
 "شيل الصورة": "Remove photo",
-"صوركم (خطوبة، سيشن، أو أي صور بتحبوها) بترفعوها من «دعواتي» بعد ما تبعتوا الدعوة، وبتظهر للضيوف جوه الدعوة.": "Upload your photos (engagement, photoshoot or any favourites) from My invitations after you send the invitation, and guests will see them inside it."
+"صوركم (خطوبة، سيشن، أو أي صور بتحبوها) بترفعوها من «دعواتي» بعد ما تبعتوا الدعوة، وبتظهر للضيوف جوه الدعوة.": "Upload your photos (engagement, photoshoot or any favourites) from My invitations after you send the invitation, and guests will see them inside it.",
+"خط التصميم": "Design's font"
 };

@@ -1072,3 +1072,26 @@ html[lang=en] .h1,html[lang=en] .h2,html[lang=en] .h3{letter-spacing:-.01em}
 .db-gal__i{position:relative;aspect-ratio:3/4;border-radius:10px;overflow:hidden}
 .db-gal__i img{width:100%;height:100%;object-fit:cover;display:block}
 .db-gal__i button{position:absolute;top:4px;inset-inline-end:4px;width:26px;height:26px;border-radius:50%;border:0;background:#000a;color:#fff;display:grid;place-items:center;cursor:pointer}
+/* ---------- design looks and motion ---------- */
+.inv--f-ruqaa .inv__name{font-family:var(--display)}
+.inv--look-modern .inv__line{font-family:var(--ui);font-size:3.5cqw;letter-spacing:.04em;font-weight:500}
+.inv--look-modern .inv__date{font-family:var(--ui);font-size:3.6cqw;font-weight:600;letter-spacing:.03em;border-block:.3cqw solid currentColor;padding:1.2cqw 4cqw;margin-top:3cqw}
+.inv--look-modern .inv__time,.inv--look-modern .inv__venue{font-family:var(--ui);font-size:3.3cqw}
+.inv--look-editorial .inv__text{align-items:flex-start;text-align:start;left:11%;right:11%}
+.inv--look-editorial .inv__name{padding:0}
+.inv--look-editorial .inv__line{max-width:80%}
+.inv--look-editorial .inv__date{border-inline-start:.6cqw solid currentColor;padding-inline-start:3cqw;margin-top:3.4cqw}
+.inv__big{display:flex;align-items:center;justify-content:center;gap:3.4cqw;margin:2.6cqw 0 .6cqw;color:var(--ink)}
+.inv__bigday{font-family:var(--serif);font-size:15cqw;line-height:1;font-weight:700;padding:0 3cqw;border-inline:.35cqw solid currentColor}
+.inv__bigwd,.inv__bigmy{font-family:var(--serif);font-size:4cqw;line-height:1.3;min-width:18cqw}
+.inv__bigwd{text-align:end}.inv__bigmy{text-align:start}
+.fx{position:absolute;inset:0;pointer-events:none;z-index:-1;overflow:hidden}
+.fx i{position:absolute;top:-6%;display:block}
+.fx--petals i{width:2.8cqw;height:1.9cqw;border-radius:70% 0 70% 0;background:var(--c);opacity:.9;box-shadow:0 .3cqw .6cqw rgba(0,0,0,.12);animation:fxfall linear infinite}
+.fx--confetti i{width:1.5cqw;height:.8cqw;background:var(--c);animation:fxfall linear infinite}
+.fx--rise i{top:auto;bottom:-8%;width:4cqw;height:4cqw;border-radius:50%;background:radial-gradient(circle,var(--c),transparent 70%);opacity:.55;animation:fxrise linear infinite}
+.fx--sparkle i{width:2.6cqw;height:2.6cqw;background:var(--c);clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);animation:fxtw ease-in-out infinite}
+@keyframes fxfall{0%{top:-6%;transform:translateX(0) rotate(0)}100%{top:106%;transform:translateX(var(--x)) rotate(var(--r))}}
+@keyframes fxrise{0%{bottom:-8%;opacity:0}15%{opacity:.6}100%{bottom:108%;opacity:0;transform:translateX(var(--x))}}
+@keyframes fxtw{0%,100%{transform:scale(.2);opacity:0}50%{transform:scale(1) rotate(45deg);opacity:1}}
+@media (prefers-reduced-motion:reduce){.fx{display:none}}

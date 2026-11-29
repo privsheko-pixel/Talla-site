@@ -9,7 +9,7 @@ import { t } from './i18n.js';
 
 const STEPS = ['المناسبة', 'الأسامي', 'التصميم', 'التفاصيل', 'الدفع والنشر'];
 const OCC_ICON = { wedding: 'heart', engage: 'spark', katb: 'edit', henna: 'spark', sebou: 'gift', bday: 'gift', grad: 'user', gather: 'users' };
-const FONTS = [['', 'رقعة'], ['naskh', 'نسخ'], ['modern', 'حديث']];
+const FONTS = [['', 'خط التصميم'], ['ruqaa', 'رقعة'], ['naskh', 'نسخ'], ['modern', 'حديث']];
 
 function initial() {
   const q = new URLSearchParams(location.search);
