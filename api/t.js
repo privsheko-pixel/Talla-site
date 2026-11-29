@@ -563,13 +563,13 @@ A.setconfig = async (req, q, b) => {
   if (b.auto !== undefined) c.auto = !!b.auto;
   if (Array.isArray(b.promos)) {
     const seen = new Set();
-    c.promos = b.promos.slice(0, 300).map((x) => ({ code: pcode(x && x.code), disc: pint(x && x.disc, 1, 90), max: pint(x && x.max, 0, 100000), until: /^\d{4}-\d{2}-\d{2}$/.test((x && x.until) || '') ? x.until : '', note: str(x && x.note, 60), on: !(x && x.on === false) }))
+    c.promos = b.promos.slice(0, 300).map((x) => ({ code: pcode(x && x.code), disc: pint(x && x.disc, 1, 60), max: pint(x && x.max, 0, 100000), until: /^\d{4}-\d{2}-\d{2}$/.test((x && x.until) || '') ? x.until : '', note: str(x && x.note, 60), on: !(x && x.on === false) }))
       .filter((x) => x.code.length >= 3 && !seen.has(x.code) && seen.add(x.code));
   }
   if (Array.isArray(b.hidden)) c.hidden = b.hidden.slice(0, 200).map((x) => str(x, 20)).filter((x) => /^[a-z0-9_]+$/.test(x));
   if (Array.isArray(b.partners)) {
     const seen = new Set();
-    c.partners = b.partners.slice(0, 300).map((x) => ({ code: pcode(x && x.code), name: str(x && x.name, 60), phone: str(x && x.phone, 30), disc: pint(x && x.disc, 0, 50), comm: pint(x && x.comm, 0, 60), on: !(x && x.on === false), since: Number(x && x.since) || Date.now() }))
+    c.partners = b.partners.slice(0, 300).map((x) => ({ code: pcode(x && x.code), name: str(x && x.name, 60), phone: str(x && x.phone, 30), email: str(x && x.email, 200).toLowerCase(), disc: pint(x && x.disc, 0, 60), comm: pint(x && x.comm, 0, 60), on: !(x && x.on === false), since: Number(x && x.since) || Date.now() }))
       .filter((x) => x.code.length >= 3 && !seen.has(x.code) && seen.add(x.code));
   }
   await db(['SET', K.config, JSON.stringify(c)]);
@@ -672,7 +672,7 @@ A.partnerput = async (req, q, b) => {
   const c = jparse(await db(['GET', K.config]), {}) || {};
   const list = c.partners || [];
   const old = list.find((x) => x.code === code) || {};
-  const row = { ...old, code, name: str(b.name, 60) || old.name || code, phone: str(b.phone, 30), email: b.email ? emailOf(b.email) : old.email || '', disc: pint(b.disc, 0, 50), comm: pint(b.comm, 0, 60), on: b.on !== false, since: old.since || Date.now() };
+  const row = { ...old, code, name: str(b.name, 60) || old.name || code, phone: str(b.phone, 30), email: b.email ? emailOf(b.email) : old.email || '', disc: pint(b.disc, 0, 60), comm: pint(b.comm, 0, 60), on: b.on !== false, since: old.since || Date.now() };
   c.partners = [...list.filter((x) => x.code !== code), row];
   const cmds = [['SET', K.config, JSON.stringify(c)]];
   if (row.email) {

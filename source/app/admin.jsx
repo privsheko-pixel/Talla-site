@@ -268,7 +268,9 @@ function PartnerForm({ p, onClose, onSaved, show }) {
   const up = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
   const save = async () => {
     setBusy(true);
-    try { const r = await call('partnerput', { body: { ...f, disc: Number(f.disc), comm: Number(f.comm) } }); onSaved(r); show(p ? 'اتحفظ الشريك' : 'الشريك اتعمل. ابعتله اللينك والإيميل والباسورد.'); onClose(); } catch (e) { show(PERR[e.message] || errText(e)); }
+    const cap = (v) => Math.min(60, Math.max(0, Math.round(Number(v) || 0)));
+    if (Number(f.disc) > 60 || Number(f.comm) > 60) show('أقصى نسبة 60%، اتظبطت على 60.');
+    try { const r = await call('partnerput', { body: { ...f, disc: cap(f.disc), comm: cap(f.comm) } }); onSaved(r); show(p ? 'اتحفظ الشريك' : 'الشريك اتعمل. ابعتله اللينك والإيميل والباسورد.'); onClose(); } catch (e) { show(PERR[e.message] || errText(e)); }
     setBusy(false);
   };
   return (
@@ -276,8 +278,8 @@ function PartnerForm({ p, onClose, onSaved, show }) {
       <div className="cr-fields ak-fields">
         <label className="field">اسم الشريك<input className="input" value={f.name} onChange={up('name')} placeholder="ندى للتصوير" /></label>
         <label className="field">الكود (حروف إنجليزي أو أرقام)<input className="input" dir="ltr" value={f.code} disabled={!!p} maxLength={16} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} placeholder="NADA" /></label>
-        <label className="field">خصم للعميل %<input className="input" type="number" min="0" max="50" dir="ltr" value={f.disc} onChange={up('disc')} /></label>
-        <label className="field">عمولة الشريك %<input className="input" type="number" min="0" max="60" dir="ltr" value={f.comm} onChange={up('comm')} /></label>
+        <label className="field">خصم للعميل % (لحد 60)<input className="input" type="number" min="0" max="60" dir="ltr" value={f.disc} onChange={up('disc')} /></label>
+        <label className="field">عمولة الشريك % (لحد 60)<input className="input" type="number" min="0" max="60" dir="ltr" value={f.comm} onChange={up('comm')} /></label>
         <label className="field">موبايل الشريك<input className="input" dir="ltr" value={f.phone} onChange={up('phone')} placeholder="01…" /></label>
         <label className="field">إيميل دخوله للوحة الشركاء<input className="input" type="email" dir="ltr" value={f.email} onChange={up('email')} placeholder="name@gmail.com" /></label>
         <label className="field cr-wide">{p && p.email ? 'باسورد جديد (سيبه فاضي لو مش هتغيّره)' : 'باسورد دخوله'}<input className="input" dir="ltr" value={f.password} onChange={up('password')} placeholder="8 حروف أو أرقام على الأقل" autoComplete="new-password" /></label>
@@ -429,7 +431,8 @@ function Promos({ cfg, setCfg, orders, show }) {
     const clash = rows.find((x) => taken.has(x.code));
     if (clash) { show('الكود ' + clash.code + ' متاخد لشريك. اختار كود تاني.'); return; }
     setBusy(true);
-    try { const r = await call('setconfig', { body: { promos: rows.map((x) => ({ ...x, disc: Number(x.disc), max: Number(x.max) || 0 })) } }); setCfg({ ...cfg, promos: r.promos || [] }); setRows(r.promos || []); show('اتحفظت الأكواد'); } catch (e) { show(errText(e)); }
+    if (rows.some((x) => Number(x.disc) > 60)) show('أقصى خصم 60%، اتظبط على 60.');
+    try { const r = await call('setconfig', { body: { promos: rows.map((x) => ({ ...x, disc: Math.min(60, Number(x.disc) || 0), max: Number(x.max) || 0 })) } }); setCfg({ ...cfg, promos: r.promos || [] }); setRows(r.promos || []); show('اتحفظت الأكواد'); } catch (e) { show(errText(e)); }
     setBusy(false);
   };
   return (
@@ -440,13 +443,13 @@ function Promos({ cfg, setCfg, orders, show }) {
       </div>
       <div className="ak-table-wrap">
         <table className="ak-table ak-table--edit">
-          <thead><tr><th>الكود</th><th>الخصم %</th><th>أقصى عدد مرات</th><th>شغال لحد يوم</th><th>وصف</th><th>اتستخدم</th><th>شغال</th><th><span className="ak-sr">امسح</span></th></tr></thead>
+          <thead><tr><th>الكود</th><th>الخصم % (لحد 60)</th><th>أقصى عدد مرات</th><th>شغال لحد يوم</th><th>وصف</th><th>اتستخدم</th><th>شغال</th><th><span className="ak-sr">امسح</span></th></tr></thead>
           <tbody>{rows.map((x, i) => {
             const used = usedBy(x.code);
             return (
               <tr key={i}>
                 <td><input className="input" dir="ltr" value={x.code} maxLength={16} onChange={(e) => setR(i, { code: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} placeholder="WELCOME" aria-label="الكود" /></td>
-                <td><input className="input" type="number" min="1" max="90" dir="ltr" value={x.disc} onChange={(e) => setR(i, { disc: e.target.value })} aria-label="الخصم %" /></td>
+                <td><input className="input" type="number" min="1" max="60" dir="ltr" value={x.disc} onChange={(e) => setR(i, { disc: e.target.value })} aria-label="الخصم %" /></td>
                 <td><input className="input" type="number" min="0" dir="ltr" value={x.max || ''} placeholder="من غير حد" onChange={(e) => setR(i, { max: e.target.value })} aria-label="أقصى عدد مرات" /></td>
                 <td><input className="input" type="date" value={x.until || ''} onChange={(e) => setR(i, { until: e.target.value })} aria-label="شغال لحد يوم" /></td>
                 <td><input className="input" value={x.note || ''} onChange={(e) => setR(i, { note: e.target.value })} placeholder="عرض الافتتاح" aria-label="وصف" /></td>
