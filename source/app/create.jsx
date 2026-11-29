@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Invitation, PhoneScreen, Icon, Mark, HelpButton, HELP_URL, useToast, copyText, ADDONS, INCLUDED, PRICES, money, useCur } from './components.jsx';
+import { LINES, MESSAGES, TAGS } from './wording.js';
 import { OCCASIONS, DESIGNS, OPENERS, MUSIC, FAQ_IDEAS, designsFor, stylesFor, occById, designById, musicFor, musicUrl, loadDesigns } from './designs.js';
 import { blankInvite, getInvite, saveInvite, submitInvite, pushContent, setPreview, newId } from './store.js';
 import { api, getConfig, initPixels, track, shrinkImage, errText, savedRef, saveRef, clearRef, hit } from './api.js';
@@ -45,7 +46,26 @@ function PackagePick({ inv, upd, m }) {
   );
 }
 
-const card = (inv, extra = {}) => ({ design: designById(inv.design), occ: inv.occ, n1: inv.n1, n2: inv.n2, date: inv.date, time: inv.time, venue: inv.venue, lang: inv.lang === 'en' ? 'en' : 'ar', font: inv.font, still: inv.still, hideBride: inv.hideBride, ...extra });
+const card = (inv, extra = {}) => ({ design: designById(inv.design), occ: inv.occ, n1: inv.n1, n2: inv.n2, date: inv.date, time: inv.time, venue: inv.venue, lang: inv.lang === 'en' ? 'en' : 'ar', font: inv.font, still: inv.still, hideBride: inv.hideBride, line: (inv.lang === 'en' ? inv.lineEn : inv.line) || undefined, ...extra });
+
+function Wording({ items, lang, value, onPick }) {
+  const en = lang === 'en';
+  const [tag, setTag] = useState('all');
+  const tags = ['all', ...new Set(items.map(([k]) => k))];
+  const shown = items.filter(([k]) => tag === 'all' || k === tag);
+  return (
+    <div className="cr-words">
+      {!en && <div className="chips">{tags.map((k) => <button key={k} type="button" className="chip chip--sm" aria-pressed={tag === k} onClick={() => setTag(k)}>{k === 'all' ? 'الكل' : TAGS[k]}</button>)}</div>}
+      <div className="cr-words__list">
+        {shown.map(([k, ar, eng]) => {
+          const txt = en ? eng : ar;
+          const on = value === txt;
+          return <button key={ar} type="button" className={'cr-word' + (on ? ' on' : '')} aria-pressed={on} onClick={() => onPick(ar, eng)}><small>{TAGS[k]}</small><span translate="no" dir={en ? 'ltr' : 'rtl'}>{txt}</span></button>;
+        })}
+      </div>
+    </div>
+  );
+}
 
 function Preview({ inv, big, onFull }) {
   const d = designById(inv.design);
@@ -316,6 +336,13 @@ function App() {
               <div className="chips">
                 {[['ar', 'عربي'], ['en', 'English'], ['both', 'الاتنين، والضيف يختار']].map(([k, l]) => <button type="button" key={k} className="chip" aria-pressed={inv.lang === k} onClick={() => upd({ lang: k })}>{l}</button>)}
               </div>
+              <p className="cr-label">الجملة اللي فوق الأسامي</p>
+              <p className="dim cr-hint">اختاروا جملة جاهزة أو اكتبوا جملتكم.</p>
+              <Wording items={LINES[inv.occ] || []} lang={inv.lang} value={(inv.lang === 'en' ? inv.lineEn : inv.line) || ''} onPick={(ar, eng) => upd({ line: ar, lineEn: eng })} />
+              <div className="cr-fields cr-fields--tight">
+                <label className="field cr-wide">جملتكم انتو<input className="input" value={(inv.lang === 'en' ? inv.lineEn : inv.line) || ''} maxLength={90} dir={inv.lang === 'en' ? 'ltr' : 'rtl'} placeholder={inv.lang === 'en' ? o.lineEn : o.line} onChange={(e) => upd(inv.lang === 'en' ? { lineEn: e.target.value } : { line: e.target.value })} /></label>
+              </div>
+              {(inv.line || inv.lineEn) && <button type="button" className="ig-link" onClick={() => upd({ line: '', lineEn: '' })}>رجّعوا الجملة الأصلية</button>}
             </div>
           )}
 
@@ -366,6 +393,8 @@ function App() {
                 <label className="field">رقم للاستفسار (اختياري)<input className="input" dir="ltr" inputMode="tel" value={inv.contact || ''} placeholder="01xxxxxxxxx" onChange={(e) => upd({ contact: e.target.value })} /></label>
                 <label className="field cr-wide">كلمة لضيوفكم (اختياري)<textarea className="textarea" value={inv.message} placeholder="بكل الحب، بندعوكم تشاركونا فرحتنا." onChange={(e) => upd({ message: e.target.value })} /></label>
               </div>
+              <p className="cr-label">كلام جاهز لضيوفكم</p>
+              <Wording items={MESSAGES[inv.occ] || []} lang={inv.lang} value={inv.message || ''} onPick={(ar, eng) => upd({ message: inv.lang === 'en' ? eng : ar })} />
               <label className="cr-check"><input type="checkbox" checked={inv.hijri !== false} onChange={(e) => upd({ hijri: e.target.checked })} /><span>اعرض التاريخ الهجري كمان</span></label>
               <label className="cr-check"><input type="checkbox" checked={inv.album !== false} onChange={(e) => upd({ album: e.target.checked })} /><span>ألبوم الضيوف: يرفعوا صور ورسايل صوتية</span></label>
 

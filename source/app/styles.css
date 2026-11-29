@@ -1050,3 +1050,11 @@ html[lang=en] .h1,html[lang=en] .h2,html[lang=en] .h3{letter-spacing:-.01em}
 .chip--sm{min-height:36px;padding:0 14px;font-size:14px}
 .hm-styles{margin-top:12px}
 .cr-styles{margin:4px 0 16px}
+/* ---------- ready-made wording ---------- */
+.cr-hint{font-size:14px;margin:-4px 0 10px}
+.cr-words .chips{margin-bottom:10px}
+.cr-words__list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:8px;max-height:340px;overflow-y:auto;padding:2px}
+.cr-word{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:start;padding:12px 14px;border-radius:14px;border:1.5px solid var(--line2);background:rgba(255,244,230,.04);color:var(--text);font:inherit;font-size:15px;line-height:1.7;cursor:pointer;transition:border-color .2s,background .2s}
+.cr-word small{font-size:11px;color:var(--gold);font-weight:700}
+.cr-word.on{border-color:var(--gold);background:rgba(255,197,61,.1)}
+.cr-fields--tight{margin-top:12px}

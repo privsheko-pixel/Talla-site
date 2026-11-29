@@ -428,7 +428,7 @@ function App() {
       </div>
       <div className="ig-col">
         <div className="ig-cover">
-          <Invitation design={design} occ={d.occ} n1={d.n1} n2={d.n2} date={d.date} time={d.time} venue={d.venue} lang={lang} font={d.font} still={d.still} hideBride={d.hideBride} />
+          <Invitation design={design} occ={d.occ} n1={d.n1} n2={d.n2} date={d.date} time={d.time} venue={d.venue} lang={lang} font={d.font} still={d.still} hideBride={d.hideBride} line={(lang === 'en' ? d.lineEn : d.line) || undefined} />
           {!opened && <Opener fixed kind={d.opener || design.opener} seal={design.seal} guest={guest ? guest.n : ''} lang={lang} mono={mono} onOpen={onOpen} />}
           {opened && <a className="ig-more" href="#details"><span>{t.more}</span><Icon n="arrow" size={16} style={{ transform: 'rotate(-90deg)' }} /></a>}
         </div>

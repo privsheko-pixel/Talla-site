@@ -1002,5 +1002,13 @@ export default {
 "كلاسيك": "Classic",
 "ستايل التصميم": "Design style",
 "كل تصميم عليه أساميكم، وكلهم معمولين لـ": "Every design shows your names, and all of them are made for ",
-"تصاميم مختلفة لكل مناسبة، من تراث مصر والخليج: سدو، وتلّي إماراتي، وقط عسيري، ومشربية، وخيامية، ولوتس فرعوني، وكمان مخمل ورخام وحرير. دوسوا على أي تصميم وشوفوه دعوة كاملة بالموسيقى، زي ما الضيف هيشوفها.": "Different designs for every occasion, inspired by Egyptian and Gulf heritage: Sadu, Emirati Talli, Asiri art, mashrabiya, khayamiya and Pharaonic lotus, plus velvet, marble and silk. Tap any design to see the full invitation with music, just as your guests will."
+"تصاميم مختلفة لكل مناسبة، من تراث مصر والخليج: سدو، وتلّي إماراتي، وقط عسيري، ومشربية، وخيامية، ولوتس فرعوني، وكمان مخمل ورخام وحرير. دوسوا على أي تصميم وشوفوه دعوة كاملة بالموسيقى، زي ما الضيف هيشوفها.": "Different designs for every occasion, inspired by Egyptian and Gulf heritage: Sadu, Emirati Talli, Asiri art, mashrabiya, khayamiya and Pharaonic lotus, plus velvet, marble and silk. Tap any design to see the full invitation with music, just as your guests will.",
+"الجملة اللي فوق الأسامي": "The line above the names",
+"اختاروا جملة جاهزة أو اكتبوا جملتكم.": "Pick a ready line or write your own.",
+"جملتكم انتو": "Your own line",
+"رجّعوا الجملة الأصلية": "Back to the default line",
+"كلام جاهز لضيوفكم": "Ready messages for your guests",
+"فصحى": "Formal Arabic",
+"آية ودعاء": "Verse & prayer",
+"رومانسي": "Romantic"
 };
