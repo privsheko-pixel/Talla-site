@@ -86,7 +86,7 @@ ${p.noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" 
 <link rel="preload" href="/fonts/Alexandria.woff" as="font" type="font/woff" crossorigin>
 <link rel="stylesheet" href="/assets/css/${cssName}">
 </head>
-<body${p.doc ? ` data-doc="${p.doc}"` : ''}${p.market ? ` data-market="${p.market}"` : ''}>
+<body data-entry="${p.entry}"${p.doc ? ` data-doc="${p.doc}"` : ''}${p.market ? ` data-market="${p.market}"` : ''}>
 <div id="app"></div>
 <noscript><p style="padding:24px;color:#FFF4E6">شغّل الجافاسكريبت عشان تشوف طلّة.</p></noscript>
 <script type="module" src="${entryFile[p.entry]}"></script>

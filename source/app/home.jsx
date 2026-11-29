@@ -4,6 +4,7 @@ import { Page, Invitation, Opener, PhoneScreen, Icon, useNow, reduceMotion, ADDO
 import { track } from './api.js';
 import { OCCASIONS, DESIGNS, designsFor, occById, arNum } from './designs.js';
 import { qrPath } from './qr.js';
+import { EN, LANG, t, tr, tzCountry, GULF } from './i18n.js';
 
 /* ---------- markets (Gulf landing pages use their own dialect and currency) ---------- */
 const MARKETS = {
@@ -13,7 +14,7 @@ const MARKETS = {
   ae: { cur: 'AED', h: <>الفرحة تبدأ<br />من الدعوة.</>, lead: 'دعوة تنفتح مثل الهدية، توصل كل ضيف باسمه، وتحسب الردود لين يوصلون الباب. سوّها كاملة ببلاش، وادفع بس لما تنشرها.', tick: 'بالدرهم، وتاريخ هجري' },
   qa: { cur: 'QAR', h: <>الفرحة تبدأ<br />من الدعوة.</>, lead: 'دعوة تنفتح مثل الهدية، توصل كل ضيف باسمه، وتحسب الردود لين يوصلون الباب. سوّها كاملة ببلاش، وادفع بس لما تنشرها.', tick: 'بالريال القطري، وتاريخ هجري' }
 };
-const MARKET = MARKETS[(typeof document !== 'undefined' && document.body.dataset.market) || ''] || null;
+const MARKET = MARKETS[(typeof document !== 'undefined' && document.body.dataset.market) || (GULF.includes(tzCountry()) ? tzCountry().toLowerCase() : '')] || null;
 if (MARKET) { try { if (!localStorage.getItem('talla.cur')) localStorage.setItem('talla.cur', MARKET.cur); } catch (e) { /* ignore */ } }
 
 /* ---------- small helpers ---------- */
@@ -48,8 +49,8 @@ function HeroPhone() {
     <div className="hm-phonewrap">
       <div className="hm-glow" />
       <div className="phone hm-phone">
-        <PhoneScreen design="velvet" overlay={<Opener key={cycle} kind="curtain" guest="خالتو منى" autoOpenMs={reduceMotion() ? 1 : 2200} />}>
-          <Invitation design="velvet" occ="wedding" n1="سلمى" n2="آدم" date="2027-05-13" time="20:00" venue="قاعة النيل، القاهرة" />
+        <PhoneScreen design="velvet" overlay={<Opener key={cycle} kind="curtain" guest={tr('خالتو منى')} lang={LANG} autoOpenMs={reduceMotion() ? 1 : 2200} />}>
+          <Invitation design="velvet" occ="wedding" n1={tr('سلمى')} n2={tr('آدم')} date="2027-05-13" time="20:00" venue={tr('قاعة النيل، القاهرة')} lang={LANG} />
         </PhoneScreen>
       </div>
       <div className="hm-chip hm-chip--a"><span className="hm-chip__ic" style={{ background: 'var(--rose)' }}><Icon n="send" size={18} color="#140A33" /></span><span><b>اتبعتت لـ 140 ضيف</b><small>كل واحد باسمه، على واتساب</small></span></div>
@@ -122,7 +123,7 @@ function Designs() {
         <div className="hm-rail">
           {list.map((d) => (
             <div key={d.id} className="hm-card">
-              <button type="button" className="hm-card__inv" onClick={() => { setEx(d); track('view', { content_type: 'design', content_name: d.id }); }} aria-label={`شوف مثال كامل بتصميم ${d.ar}`}><Invitation design={d} occ={occ} n1={a} n2={b} small /><span className="hm-card__play"><Icon n="play" size={18} />شوف مثال</span></button>
+              <button type="button" className="hm-card__inv" onClick={() => { setEx(d); track('view', { content_type: 'design', content_name: d.id }); }} aria-label={`شوف مثال كامل بتصميم ${d.ar}`}><Invitation design={d} occ={occ} n1={a || tr(o.d1)} n2={b || tr(o.d2)} lang={LANG} small /><span className="hm-card__play"><Icon n="play" size={18} />شوف مثال</span></button>
               <span className="hm-card__cap"><b>{d.ar}</b><a href={href(d)}>ابدأ بيه</a></span>
             </div>
           ))}
@@ -135,7 +136,7 @@ function Designs() {
 
 function Example({ d, occ, a, b, href, onClose }) {
   useEffect(() => { const k = (e) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); document.body.style.overflow = 'hidden'; return () => { window.removeEventListener('keydown', k); document.body.style.overflow = ''; }; }, []);
-  const src = `/i?demo=${d.id}&occ=${occ}${a ? '&n1=' + encodeURIComponent(a) : ''}${b ? '&n2=' + encodeURIComponent(b) : ''}`;
+  const src = `/i?demo=${d.id}&occ=${occ}${a ? '&n1=' + encodeURIComponent(a) : ''}${b ? '&n2=' + encodeURIComponent(b) : ''}${EN ? '&lang=en' : ''}`;
   return (
     <div className="cr-fullpv" role="dialog" aria-modal="true" aria-label={'مثال ' + d.ar}>
       <div className="cr-fullpv__frame"><iframe src={src} title={'مثال ' + d.ar} allow="autoplay" /></div>
@@ -158,8 +159,8 @@ function Openers() {
           {items.map(([k, d, label, seal], i) => (
             <div key={k} className="hm-op">
               <div className="hm-op__card">
-                <Invitation design={d} occ={k === 'ribbon' ? 'engage' : 'wedding'} n1={k === 'ribbon' ? 'مريم' : 'سلمى'} n2={k === 'ribbon' ? 'يوسف' : 'آدم'} time="" small />
-                <Opener key={keys[i]} kind={k} seal={seal} title="المسوها" />
+                <Invitation design={d} occ={k === 'ribbon' ? 'engage' : 'wedding'} n1={tr(k === 'ribbon' ? 'مريم' : 'سلمى')} n2={tr(k === 'ribbon' ? 'يوسف' : 'آدم')} lang={LANG} time="" small />
+                <Opener key={keys[i]} kind={k} seal={seal} title={t('المسوها', 'Tap it')} lang={LANG} />
               </div>
               <div className="hm-op__cap"><b>{label}</b><button type="button" className="btn btn--ghost btn--sm" onClick={() => setKeys(keys.map((v, j) => (j === i ? v + 1 : v)))}><Icon n="repeat" size={16} />تاني</button></div>
             </div>
@@ -184,7 +185,7 @@ function LiveDemo() {
           <ul className="hm-feats">{feats.map(([ic, t, s]) => <li key={t}><Icon n={ic} size={24} color="var(--gold)" sw={1.8} /><span><b>{t}</b>{s}</span></li>)}</ul>
           <a className="btn btn--ghost" href="/i" target="_blank" rel="noopener" style={{ marginTop: 26 }}><Icon n="eye" size={18} />افتحها في صفحة لوحدها</a>
         </div>
-        <div className="hm-demo"><div className="phone"><div className="phone__scr">{vis ? <iframe title="دعوة تجريبية" src="/i?demo=velvet" loading="lazy" allow="autoplay" /> : null}</div></div></div>
+        <div className="hm-demo"><div className="phone"><div className="phone__scr">{vis ? <iframe title="دعوة تجريبية" src={'/i?demo=velvet' + (EN ? '&lang=en' : '')} loading="lazy" allow="autoplay" /> : null}</div></div></div>
       </div>
     </section>
   );

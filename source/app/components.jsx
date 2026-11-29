@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { designById, occById, fmtDate, fmtTime } from './designs.js';
 import { initPixels, track } from './api.js';
+import { EN, t, tr, enOf, setLang } from './i18n.js';
 
 export const PHONE = '201090858139';
 export const PHONE_SHOW = '0109 085 8139';
 export const wa = (text, phone = PHONE) => `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
-export const HELP_URL = wa('محتاج مساعدة في طلّة');
+export const HELP_URL = wa(t('محتاج مساعدة في طلّة', 'Hi, I need help with Talla'));
 
 /* ---------- icons ---------- */
 const P = {
@@ -52,7 +53,7 @@ const P = {
 export function Icon({ n, size = 20, sw = 2, color, className = 'icon', style }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" width={size} height={size} className={className} style={{ color, ...style }} fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round">
-      <path d={P[n] || ''} />
+      <path d={P[EN && n === 'arrow' ? 'next' : EN && n === 'next' ? 'arrow' : n] || ''} />
     </svg>
   );
 }
@@ -81,6 +82,7 @@ export function Header({ current }) {
           {NAV.map(([h, t]) => <a key={h} href={h} aria-current={current === h ? 'page' : undefined}>{t}</a>)}
         </nav>
         <div className="hdr__act">
+          <LangButton className="hdr__lang" />
           <a className="btn btn--ghost btn--sm hdr__login" href="/dashboard">دعواتي</a>
           <a className="btn btn--gold btn--sm" href="/create">ابدأ ببلاش</a>
           <button type="button" className="burger" aria-label="القائمة" aria-expanded={open} onClick={() => setOpen(!open)}><Icon n={open ? 'close' : 'menu'} size={22} /></button>
@@ -90,9 +92,14 @@ export function Header({ current }) {
         {NAV.map(([h, t]) => <a key={h} href={h} onClick={() => setOpen(false)}>{t}</a>)}
         <a href="/dashboard">دعواتي</a>
         <a href="/create">ابدأ دعوتك</a>
+        <LangButton className="mnav__lang" />
       </nav>
     </header>
   );
+}
+
+export function LangButton({ className = '' }) {
+  return <button type="button" className={'lang-btn notr ' + className} lang={EN ? 'ar' : 'en'} onClick={() => setLang(EN ? 'ar' : 'en')}><Icon n="globe" size={16} />{EN ? 'العربية' : 'English'}</button>;
 }
 
 export function Footer() {
@@ -108,7 +115,7 @@ export function Footer() {
           <div><h4>طلّة</h4><a href="/about">عن طلّة</a><a href="/partners">برنامج الشركاء</a><a href="/dashboard">دعواتي</a><a href="/contact">تواصل معانا</a></div>
           <div><h4>قانوني</h4><a href="/privacy">سياسة الخصوصية</a><a href="/terms">الشروط والأحكام</a><a href="/refund">سياسة الاسترجاع</a></div>
         </div>
-        <div className="ftr__bot"><span>© 2026 طلّة. كل الحقوق محفوظة.</span><span>الأسعار بتظهر بعملة بلدك.</span></div>
+        <div className="ftr__bot"><span>© 2026 طلّة. كل الحقوق محفوظة.</span><span>الأسعار بتظهر بعملة بلدك.</span><LangButton className="ftr__lang" /></div>
       </div>
     </footer>
   );
@@ -165,8 +172,10 @@ export function Invitation({ design, occ = 'wedding', n1, n2, date = '2027-05-13
   const o = occById(occ);
   const hide = hideBride && o.two;
   const two = o.two && n2 !== null && !hide;
-  const a = hide ? ((n2 || '').trim() || o.d2) : (n1 || '').trim() || o.d1;
-  const b = (n2 || '').trim() || o.d2 || '';
+  const d1 = lang === 'en' ? enOf(o.d1) : o.d1;
+  const d2 = lang === 'en' ? enOf(o.d2) : o.d2;
+  const a = hide ? ((n2 || '').trim() || d2) : (n1 || '').trim() || d1;
+  const b = (n2 || '').trim() || d2 || '';
   if (hide && !line) line = lang === 'en' ? 'invite you to celebrate the wedding of' : 'يتشرّفون بدعوتكم لحفل زفاف';
   const dust = useMemo(() => seeded(14, d.id.length * 7 + 3), [d.id]);
   const en = lang === 'en';
@@ -244,13 +253,14 @@ export function Opener({ kind = 'curtain', seal = 'wine', guest, title, onOpen, 
 
 /* ---------- pricing ---------- */
 export const CUR = [
-  { id: 'EGP', label: 'ج.م', name: 'ج.م', aria: 'جنيه مصري' },
-  { id: 'SAR', label: 'ر.س', name: 'ر.س', aria: 'ريال سعودي', rate: 3.75 },
-  { id: 'AED', label: 'د.إ', name: 'د.إ', aria: 'درهم إماراتي', rate: 3.6725 },
-  { id: 'KWD', label: 'د.ك', name: 'د.ك', aria: 'دينار كويتي', rate: 0.307 },
-  { id: 'QAR', label: 'ر.ق', name: 'ر.ق', aria: 'ريال قطري', rate: 3.64 },
-  { id: 'OMR', label: 'ر.ع', name: 'ر.ع', aria: 'ريال عماني', rate: 0.3845 },
-  { id: 'USD', label: '$', name: '', aria: 'دولار أمريكي', rate: 1 }
+  { id: 'EGP', label: t('ج.م', 'EGP'), name: t('ج.م', 'EGP'), aria: t('جنيه مصري', 'Egyptian pound') },
+  { id: 'SAR', label: t('ر.س', 'SAR'), name: t('ر.س', 'SAR'), aria: t('ريال سعودي', 'Saudi riyal'), rate: 3.75 },
+  { id: 'AED', label: t('د.إ', 'AED'), name: t('د.إ', 'AED'), aria: t('درهم إماراتي', 'UAE dirham'), rate: 3.6725 },
+  { id: 'KWD', label: t('د.ك', 'KWD'), name: t('د.ك', 'KWD'), aria: t('دينار كويتي', 'Kuwaiti dinar'), rate: 0.307 },
+  { id: 'QAR', label: t('ر.ق', 'QAR'), name: t('ر.ق', 'QAR'), aria: t('ريال قطري', 'Qatari riyal'), rate: 3.64 },
+  { id: 'OMR', label: t('ر.ع', 'OMR'), name: t('ر.ع', 'OMR'), aria: t('ريال عماني', 'Omani rial'), rate: 0.3845 },
+  { id: 'BHD', label: t('د.ب', 'BHD'), name: t('د.ب', 'BHD'), aria: t('دينار بحريني', 'Bahraini dinar'), rate: 0.376 },
+  { id: 'USD', label: '$', name: '', aria: t('دولار أمريكي', 'US dollar'), rate: 1 }
 ];
 export const PRICES = { inv: [765, 29.5], per: [2199, 195], biz: [3385, 485] };
 export const ADDONS = [
@@ -282,7 +292,7 @@ export function detectCur() {
     const saved = localStorage.getItem('talla.cur');
     if (saved) return saved;
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-    const map = { 'Africa/Cairo': 'EGP', 'Asia/Riyadh': 'SAR', 'Asia/Dubai': 'AED', 'Asia/Kuwait': 'KWD', 'Asia/Qatar': 'QAR', 'Asia/Muscat': 'OMR' };
+    const map = { 'Africa/Cairo': 'EGP', 'Asia/Riyadh': 'SAR', 'Asia/Dubai': 'AED', 'Asia/Kuwait': 'KWD', 'Asia/Qatar': 'QAR', 'Asia/Muscat': 'OMR', 'Asia/Bahrain': 'BHD' };
     return map[tz] || (tz ? 'USD' : 'EGP');
   } catch (e) { return 'EGP'; }
 }

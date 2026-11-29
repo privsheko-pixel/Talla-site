@@ -809,3 +809,13 @@ button,input,select,textarea{font:inherit;color:inherit}
 .embedded .op__hint{bottom:14%}
 .embedded .ig-more{bottom:96px}
 .op--fixed .op__env{background:radial-gradient(circle at 50% 42%,rgba(255,240,220,.06),rgba(10,5,22,.55) 75%);-webkit-backdrop-filter:blur(22px) saturate(1.15);backdrop-filter:blur(22px) saturate(1.15)}
+
+/* ---------- language ---------- */
+html[lang=en]{--display:'Cormorant','Aref Ruqaa',serif;--serif:'Cormorant','Amiri',serif}
+html[lang=en] .h1,html[lang=en] .h2,html[lang=en] .h3{letter-spacing:-.01em}
+.lang-btn{display:inline-flex;align-items:center;gap:6px;background:transparent;border:1px solid var(--line2);color:var(--text);border-radius:999px;padding:6px 13px;font:inherit;font-size:14px;line-height:1.2;cursor:pointer}
+.lang-btn:hover{border-color:var(--gold);color:var(--gold)}
+.lang-btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.lang-btn[lang=ar]{font-family:'Alexandria',sans-serif}
+.mnav__lang{align-self:flex-start;margin-top:14px}
+@media (max-width:960px){.hdr__lang{display:none}}

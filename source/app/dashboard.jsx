@@ -5,13 +5,21 @@ import { occById, fmtDate, fmtTime, arNum, MUSIC } from './designs.js';
 import { listInvites, saveInvite, deleteInvite, demoInvite, addGuests, inviteUrl, entryUrl, doorUrl, wallUrl, pullHost, pushGuests, pushContent, newId } from './store.js';
 import { api, errText, blobToB64, getConfig } from './api.js';
 import { qrPath } from './qr.js';
+import { EN, LANG } from './i18n.js';
 
 const ST = { pending: ['لسه ماتبعتش', '#8F80BF'], sent: ['اتبعت', '#7FB2FF'], opened: ['فتح الدعوة', '#B79CFF'], yes: ['جاي', '#FFC53D'], maybe: ['يمكن', '#FF9AC4'], no: ['مش جاي', '#8E8AA8'] };
 const SRC = [['wa', 'واتساب'], ['ig', 'إنستجرام'], ['tt', 'تيك توك'], ['fb', 'فيسبوك'], ['sms', 'رسالة SMS'], ['qr', 'QR مطبوع'], ['link', 'لينك مباشر']];
 const normPhone = (p) => { let d = (p || '').replace(/[^\d+]/g, ''); if (d.startsWith('+')) d = d.slice(1); if (d.startsWith('00')) d = d.slice(2); if (d.startsWith('0')) d = '20' + d.slice(1); return d; };
-const title = (inv) => { const o = occById(inv.occ); return `${o.ar} ${inv.hideBride && o.two ? inv.n2 || o.d2 : inv.n1 || o.d1}${o.two && !inv.hideBride ? ' و' + (inv.n2 || o.d2) : ''}`; };
+const namesOf = (inv, en) => { const o = occById(inv.occ); const a = inv.hideBride && o.two ? inv.n2 || o.d2 : inv.n1 || o.d1; const b = o.two && !inv.hideBride ? inv.n2 || o.d2 : ''; return b ? (en ? `${a} & ${b}` : `${a} و${b}`) : a; };
+const title = (inv) => `${occById(inv.occ).ar} ${namesOf(inv, false)}`;
+const titleEn = (inv) => `${namesOf(inv, true)}'s ${occById(inv.occ).en.toLowerCase()}`;
+const msgLang = (inv) => (inv.lang === 'en' || (inv.lang === 'both' && EN) ? 'en' : 'ar');
 const DEF_MSG = 'أهلًا {name} 🤍\nيسعدنا ندعوك لـ{title}.\nافتح دعوتك وأكّد حضورك من هنا:\n{link}';
 const DEF_REMIND = 'أهلًا {name} 🤍\nمستنيين ردّك على دعوة {title}، عشان نعمل حسابك.\nلينك دعوتك:\n{link}';
+const DEF_MSG_EN = 'Hello {name} 🤍\nWe\'d love to invite you to {title}.\nOpen your invitation and let us know if you can come:\n{link}';
+const DEF_REMIND_EN = 'Hello {name} 🤍\nWe\'re waiting for your reply to the invitation to {title}, so we can save you a seat.\nYour invitation:\n{link}';
+const defMsg = (inv) => (msgLang(inv) === 'en' ? DEF_MSG_EN : DEF_MSG);
+const defRemind = (inv) => (msgLang(inv) === 'en' ? DEF_REMIND_EN : DEF_REMIND);
 
 function derive(inv, host) {
   const gs = inv.guests || [];
@@ -73,7 +81,7 @@ function Guests({ inv, setInv, gs, live, show }) {
   const [tplOpen, setTplOpen] = useState(false);
   const fileRef = useRef();
   const add = (text) => { const next = addGuests(inv, text); const n = next.guests.length - inv.guests.length; setInv(next); setTxt(''); show(n ? `اتضاف ${arNum(n)} ضيف` : 'مفيش أسامي جديدة'); };
-  const msgFor = (g, kind) => (kind === 'remind' ? inv.waRemind || DEF_REMIND : inv.waMsg || DEF_MSG).replace(/\{name\}/g, g.name).replace(/\{title\}/g, title(inv)).replace(/\{link\}/g, inviteUrl(inv, g, 'wa'));
+  const msgFor = (g, kind) => (kind === 'remind' ? inv.waRemind || defRemind(inv) : inv.waMsg || defMsg(inv)).replace(/\{name\}/g, g.name).replace(/\{title\}/g, msgLang(inv) === 'en' ? titleEn(inv) : title(inv)).replace(/\{link\}/g, inviteUrl(inv, g, 'wa'));
   const send = (g, kind = 'invite') => {
     if (!live) { show('الإرسال بيشتغل أول ما الدعوة تتفعّل.'); return; }
     const ph = normPhone(g.phone);
@@ -125,8 +133,8 @@ function Guests({ inv, setInv, gs, live, show }) {
       </div>
       {tplOpen && (
         <div className="panel" style={{ marginBottom: 14 }}>
-          <label className="field">رسالة الدعوة<textarea className="textarea" rows="4" value={inv.waMsg || DEF_MSG} onChange={(e) => setInv({ ...inv, waMsg: e.target.value })} /></label>
-          <label className="field" style={{ marginTop: 10 }}>رسالة التذكير<textarea className="textarea" rows="3" value={inv.waRemind || DEF_REMIND} onChange={(e) => setInv({ ...inv, waRemind: e.target.value })} /></label>
+          <label className="field">رسالة الدعوة<textarea className="textarea" rows="4" value={inv.waMsg || defMsg(inv)} onChange={(e) => setInv({ ...inv, waMsg: e.target.value })} /></label>
+          <label className="field" style={{ marginTop: 10 }}>رسالة التذكير<textarea className="textarea" rows="3" value={inv.waRemind || defRemind(inv)} onChange={(e) => setInv({ ...inv, waRemind: e.target.value })} /></label>
           <p className="dim" style={{ fontSize: 13, margin: '8px 0 0' }}>{'{name}'} اسم الضيف، {'{link}'} لينكه الشخصي، {'{title}'} اسم المناسبة.</p>
         </div>
       )}
@@ -380,7 +388,7 @@ function Report({ inv, gs, host }) {
     <div className="db-report">
       <div className="db-note"><Icon n="card" size={18} />{after ? 'الفرح خلص، وده التقرير الكامل.' : 'التقرير بيتحدّث لوحده لحد يوم الفرح وبعده.'} <button type="button" className="btn btn--ghost btn--sm" onClick={() => window.print()} style={{ marginInlineStart: 'auto' }}>اطبع أو احفظ PDF</button></div>
       <h2 style={{ margin: '10px 0 4px' }}>تقرير {title(inv)}</h2>
-      <p className="dim" style={{ marginTop: 0 }}>{fmtDate(inv.date)} · {fmtTime(inv.time)}{inv.venue ? ' · ' + inv.venue : ''}</p>
+      <p className="dim" style={{ marginTop: 0 }}>{fmtDate(inv.date, LANG)} · {fmtTime(inv.time, LANG)}{inv.venue ? ' · ' + inv.venue : ''}</p>
       <div className="db-stats">
         <Stat n={gs.length} l="معزوم" /><Stat n={opened} l="فتحوا الدعوة" c="#B79CFF" /><Stat n={n(yes)} l="أكدوا (أفراد)" c="var(--gold)" /><Stat n={n(came)} l="حضروا فعلًا" c="#5BE3A0" /><Stat n={(yes.length ? Math.round((came.length / yes.length) * 100) : 0) + '%'} l="نسبة الحضور من المؤكدين" /><Stat n={opens.all || 0} l="مرات فتح الدعوة" />
       </div>
@@ -445,7 +453,7 @@ function App() {
             {list.map((x) => (
               <li key={x.id}><button type="button" aria-current={x.id === sel} onClick={() => setSel(x.id)}>
                 <span className="db-thumb"><Invitation design={x.design} occ={x.occ} n1={x.n1} n2={x.n2} date="" time="" small still /></span>
-                <span><b>{title(x)}</b><small>{x.demo ? 'مثال تجريبي' : { draft: 'مسودة', pending: 'بنراجع التحويل', live: 'شغالة', rejected: 'محتاجة مراجعة' }[x.status] || 'مسودة'} · {fmtDate(x.date)}</small></span>
+                <span><b>{title(x)}</b><small>{x.demo ? 'مثال تجريبي' : { draft: 'مسودة', pending: 'بنراجع التحويل', live: 'شغالة', rejected: 'محتاجة مراجعة' }[x.status] || 'مسودة'} · {fmtDate(x.date, LANG)}</small></span>
               </button></li>
             ))}
           </ul>
@@ -457,7 +465,7 @@ function App() {
           {!inv.demo && inv.status === 'pending' && <div className="db-note"><Icon n="clock" size={18} />استلمنا تحويلك وبنراجعه. أول ما نتأكد الدعوة هتشتغل، والصفحة دي هتتحدّث لوحدها.</div>}
           {!inv.demo && inv.status === 'rejected' && <div className="db-note db-note--bad"><Icon n="bell" size={18} />{inv.note || 'التحويل محتاج مراجعة.'} <a href={'/create?id=' + inv.id + '&step=4'}>ابعت صورة تانية</a></div>}
           <div className="db-head">
-            <div><h2 style={{ margin: 0, fontSize: 28 }}>{title(inv)}</h2><p className="dim" style={{ margin: '4px 0 0' }}><span className={'db-status db-status--' + (inv.demo ? 'live' : inv.status)}>{status}</span> {fmtDate(inv.date)}{inv.venue ? ' · ' + inv.venue : ''}</p></div>
+            <div><h2 style={{ margin: 0, fontSize: 28 }}>{title(inv)}</h2><p className="dim" style={{ margin: '4px 0 0' }}><span className={'db-status db-status--' + (inv.demo ? 'live' : inv.status)}>{status}</span> {fmtDate(inv.date, LANG)}{inv.venue ? ' · ' + inv.venue : ''}</p></div>
             <div className="chips">
               {live && <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { await copyText(inviteUrl(inv)); show('اتنسخ لينك الدعوة'); }}><Icon n="link" size={16} />لينك الدعوة</button>}
               <a className="btn btn--ghost btn--sm" href={live ? inviteUrl(inv, null, 'link') + '&p=1' : '/i?demo=' + inv.design + '&occ=' + inv.occ} target="_blank" rel="noopener"><Icon n="eye" size={16} />افتحها</a>

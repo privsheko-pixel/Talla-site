@@ -2,6 +2,7 @@
 // (id = sid) and this browser keeps the host key that unlocks them.
 import { api } from './api.js';
 import { musicFor } from './designs.js';
+import { EN } from './i18n.js';
 
 const KEY = 'talla.invites.v1';
 const ABC = 'abcdefghijkmnpqrstuvwxyz23456789';
@@ -30,9 +31,9 @@ export function defaultDate() {
 
 export function blankInvite(occ = 'wedding') {
   return {
-    id: newId(), occ, n1: '', n2: '', design: 'velvet', opener: 'curtain', still: false, music: musicFor(occ), font: '', hijri: true, hideBride: false,
+    id: newId(), occ, n1: '', n2: '', design: 'velvet', opener: 'curtain', still: false, music: musicFor(occ), font: '', hijri: !EN, hideBride: false,
     date: defaultDate(), time: '20:00', venue: '', address: '', map: '', message: '', hosts: '', dress: '', contact: '',
-    program: [], story: [], faq: [], gifts: [], cash: '', album: true, rsvpBy: '', lang: 'ar', addons: [],
+    program: [], story: [], faq: [], gifts: [], cash: '', album: true, rsvpBy: '', lang: EN ? 'en' : 'ar', addons: [],
     status: 'draft', guests: [], createdAt: Date.now()
   };
 }
@@ -112,8 +113,22 @@ export const getMyRsvp = (id) => read(rsvpKey(id), null);
 export const saveMyRsvp = (id, r) => write(rsvpKey(id), { ...r, at: Date.now() });
 
 /* ---------- sample content ---------- */
-export function demoContent(design = 'velvet', occ = 'wedding', music) {
+const DEMO_EN = (design, occ, music, two) => {
+  const names = { wedding: ['Salma', 'Adam'], engage: ['Mariam', 'Youssef'], katb: ['Nour', 'Omar'], henna: ['Salma', ''], sebou: ['Younis', ''], bday: ['Malak', ''], grad: ['Ziad', ''], gather: ['Family gathering', ''] }[occ] || ['Salma', 'Adam'];
+  return {
+    occ, n1: names[0], n2: two ? names[1] : '', design, opener: '', music: music || musicFor(occ), date: '2027-05-13', time: '20:00',
+    venue: 'Nile Hall, Maadi', address: 'Maadi Corniche, Cairo', lang: 'en', dress: 'Evening wear',
+    hosts: two ? 'The Shafei and Masry families' : '', message: 'With all our love, we invite you to share our joy. Your presence is the best gift.',
+    program: [{ time: '18:00', title: 'Ceremony' }, { time: '20:00', title: 'Zaffa' }, { time: '21:30', title: 'Dinner' }],
+    story: two ? [{ year: '2019', text: 'We first met at university' }, { year: '2024', text: 'Adam proposed by the sea in Alexandria' }, { year: '2027', text: 'And the big night is coming' }] : [],
+    faq: [{ q: 'What is the dress code?', a: 'Evening wear, and light colors are welcome.' }, { q: 'Is there parking?', a: 'Yes, there is a free garage in front of the venue.' }, { q: 'Can I bring the kids?', a: 'Kids are welcome, and there is a corner for them.' }],
+    gifts: [{ id: 'g1', name: 'Coffee cup set', link: '' }, { id: 'g2', name: 'Electric blender', link: '' }, { id: 'g3', name: 'Living room rug', link: '' }],
+    cash: '', album: true, demo: true
+  };
+};
+export function demoContent(design = 'velvet', occ = 'wedding', music, lang) {
   const two = ['wedding', 'engage', 'katb'].includes(occ);
+  if (lang === 'en' || (lang === undefined && EN)) return DEMO_EN(design, occ, music, two);
   const names = { wedding: ['سلمى', 'آدم'], engage: ['مريم', 'يوسف'], katb: ['نور', 'عمر'], henna: ['سلمى', ''], sebou: ['يونس', ''], bday: ['ملك', ''], grad: ['زياد', ''], gather: ['لمّة العيلة', ''] }[occ] || ['سلمى', 'آدم'];
   return {
     occ, n1: names[0], n2: two ? names[1] : '', design, opener: '', music: music || musicFor(occ), date: '2027-05-13', time: '20:00',
@@ -127,11 +142,12 @@ export function demoContent(design = 'velvet', occ = 'wedding', music) {
   };
 }
 
+const DEMO_NAMES_EN = ['Aunt Mona', 'Amr Wahba', 'Dina and her husband', 'Uncle Salah', 'Marwa, Salma\'s friend', 'Karim and his wife', 'Grandma Fatma', 'Hend', 'Mahmoud Abdallah', 'Sara', 'Ahmed Samir', 'Reem', 'The Shafei family', 'Noha', 'Bassem', 'Laila', 'Youssef', 'Third-floor neighbors', 'Sherine', 'Hossam'];
 const DEMO_NAMES = ['خالتو منى', 'عمرو وهبة', 'دينا وجوزها', 'عم صلاح', 'مروة صاحبة سلمى', 'كريم ومراته', 'تيتا فاطمة', 'هند', 'محمود عبد الله', 'سارة', 'أحمد سمير', 'ريم', 'عائلة الشافعي', 'نهى', 'باسم', 'ليلى', 'يوسف', 'جيران الدور التالت', 'شيرين', 'حسام'];
 export function demoInvite() {
   const st = ['yes', 'yes', 'yes', 'maybe', 'yes', 'opened', 'yes', 'no', 'sent', 'yes', 'yes', 'pending', 'yes', 'opened', 'yes', 'maybe', 'yes', 'sent', 'yes', 'yes'];
   return {
     ...blankInvite('wedding'), ...demoContent('velvet', 'wedding'), id: 'demo', opener: 'curtain', status: 'live', demo: true,
-    guests: DEMO_NAMES.map((n, i) => ({ id: 'g' + i, name: n, phone: '', group: i < 7 ? 'العيلة' : i < 14 ? 'الصحاب' : 'الجيران', table: String(1 + (i % 6)), max: 0, status: st[i], count: st[i] === 'yes' ? 1 + (i % 4) : 0, checkedIn: i % 5 === 0 && st[i] === 'yes' }))
+    guests: (EN ? DEMO_NAMES_EN : DEMO_NAMES).map((n, i) => ({ id: 'g' + i, name: n, phone: '', group: EN ? (i < 7 ? 'Family' : i < 14 ? 'Friends' : 'Neighbors') : i < 7 ? 'العيلة' : i < 14 ? 'الصحاب' : 'الجيران', table: String(1 + (i % 6)), max: 0, status: st[i], count: st[i] === 'yes' ? 1 + (i % 4) : 0, checkedIn: i % 5 === 0 && st[i] === 'yes' }))
   };
 }

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { t } from './i18n.js';
 import { Page, Icon, wa, PRICES, money, useCur, CurrencyPicker } from './components.jsx';
 
 const THEMES = [
@@ -33,7 +34,7 @@ function SitePreview({ s, photos }) {
 }
 
 function App() {
-  const [s, setS] = useState({ handle: '', name: '', bio: '', type: 'biz', theme: 'warm', services: 'تورتة عيد ميلاد - من 650 ج.م\nبوكس حلويات - 320 ج.م\nكب كيك (12 قطعة) - 280 ج.م' });
+  const [s, setS] = useState({ handle: '', name: '', bio: '', type: 'biz', theme: 'warm', services: t('تورتة عيد ميلاد - من 650 ج.م\nبوكس حلويات - 320 ج.م\nكب كيك (12 قطعة) - 280 ج.م', 'Birthday cake - from 650 EGP\nSweets box - 320 EGP\nCupcakes (12 pieces) - 280 EGP') });
   const [photos, setPhotos] = useState([]);
   const [cur, setCur] = useCur();
   const m = money(cur);

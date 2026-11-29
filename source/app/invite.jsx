@@ -367,9 +367,9 @@ function App() {
         } catch (e) { setStatus({ kind: e.status === 404 ? 'missing' : 'pending' }); return; }
       } else if (q.get('preview')) {
         const p = getPreview();
-        c = p ? { mode: 'preview', d: { ...p, lang: p.lang || 'ar' } } : { mode: 'demo', d: demoContent() };
+        c = p ? { mode: 'preview', d: { ...p, lang: p.lang || 'ar' } } : { mode: 'demo', d: demoContent(undefined, undefined, undefined, q.get('lang') === 'en' ? 'en' : 'ar') };
       } else {
-        c = { mode: 'demo', d: demoContent(q.get('demo') || 'velvet', q.get('occ') || 'wedding', q.get('music') || undefined) };
+        c = { mode: 'demo', d: demoContent(q.get('demo') || 'velvet', q.get('occ') || 'wedding', q.get('music') || undefined, q.get('lang') === 'en' ? 'en' : 'ar') };
         if (q.get('lang')) c.d.lang = q.get('lang');
         if (q.get('n1')) c.d.n1 = q.get('n1').slice(0, 28);
         if (q.get('n2')) c.d.n2 = q.get('n2').slice(0, 28);
