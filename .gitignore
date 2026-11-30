@@ -1,0 +1,3 @@
+# Python bytecode caches (made when the art scripts run)
+__pycache__/
+*.pyc
