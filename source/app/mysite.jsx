@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Page, Icon, useToast, copyText, PRICES, money, useCur } from './components.jsx';
+import { Page, Icon, useToast, copyText, PRICES, money, useCur, saleOn } from './components.jsx';
 import { api, errText, shrinkImage, getConfig } from './api.js';
 import { SiteView, SITE_THEMES, LINKS, embedOf, photoUrl } from './sitekit.jsx';
 
@@ -85,7 +85,7 @@ function Pay({ s, onDone, show }) {
   return (
     <div className="panel ms-pay">
       <h3 style={{ margin: 0 }}>انشر موقعك</h3>
-      <p className="dim" style={{ margin: 0 }}>{s.type === 'me' ? 'موقع شخصي' : 'موقع لشغلك'}، اشتراك سنة: <b className="ms-price">{method === 'intl' || cur === 'EGP' ? m.str(m.val(price)) : price[0].toLocaleString('en-US') + ' ج.م'}</b></p>
+      <p className="dim" style={{ margin: 0 }}>{s.type === 'me' ? 'موقع شخصي' : 'موقع لشغلك'}، اشتراك سنة: <b className="ms-price">{method === 'intl' || cur === 'EGP' ? m.str(m.val(price)) : price[0].toLocaleString('en-US') + ' ج.م'}</b>{saleOn() && <> (بعد خصم الافتتاح ٥٠٪)</>}</p>
       <div className="chips">{[['instapay', 'إنستاباي'], ['vf', 'فودافون كاش']].concat(cfg && cfg.pay.intl ? [['intl', 'من برّه مصر']] : []).map(([k, l]) => <button key={k} type="button" className="chip" aria-pressed={method === k} onClick={() => setMethod(k)}>{l}</button>)}</div>
       {method === 'intl' ? <p className="ms-num" style={{ whiteSpace: 'pre-wrap' }}>{cfg && cfg.pay.intl}</p> : <p className="ms-num">حوّل على <b dir="ltr">{number}</b> {cfg && cfg.pay.name ? '(' + cfg.pay.name + ')' : ''} <button type="button" className="ak-link" onClick={async () => { await copyText(number); show('اتنسخ الرقم'); }}>انسخ</button></p>}
       <div className="cr-fields ak-fields">

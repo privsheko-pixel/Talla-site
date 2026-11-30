@@ -1132,5 +1132,8 @@ export default {
 "موقع جديد": "New site",
 "حوّل على": "Transfer to",
 "رسايل العملاء": "Customer messages",
-"زيارات موقعك:": "Site visits:"
+"زيارات موقعك:": "Site visits:",
+"خصم ٥٠٪": "50% off",
+"(بعد خصم الافتتاح ٥٠٪)": "(after the 50% launch offer)",
+"عرض الافتتاح: خصم ٥٠٪ محسوب في السعر": "Launch offer: 50% off already applied"
 };

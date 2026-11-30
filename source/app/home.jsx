@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Page, Invitation, Opener, PhoneScreen, Icon, useNow, reduceMotion, ADDONS, INCLUDED, PRICES, money, useCur, useToast } from './components.jsx';
+import { Page, Invitation, Opener, PhoneScreen, Icon, useNow, reduceMotion, ADDONS, INCLUDED, PRICES, money, useCur, useToast, saleOn, FULL } from './components.jsx';
 import { track } from './api.js';
 import { OCCASIONS, DESIGNS, designsFor, stylesFor, occById, arNum, loadDesigns } from './designs.js';
 import { qrPath } from './qr.js';
@@ -381,6 +381,7 @@ function Pricing() {
               {k.hl && <span className="badge" style={{ background: 'var(--gold)', color: 'var(--night)' }}>ننصح بيها</span>}
               <h3>{k.name}</h3><p className="dim">{k.sub}</p>
               <p className="hm-price" key={cur}><b>{(m.C.sym || '') + m.fmt(sum(k.add))}</b><span>{m.unit}</span></p>
+              {saleOn() && <p className="hm-was"><s>{(m.C.sym || '') + m.fmt(m.val(FULL.inv) + k.add.reduce((t2, id) => t2 + m.val(FULL[id]), 0))} {m.unit}</s><em>خصم ٥٠٪</em></p>}
               <p className="dim" style={{ fontSize: 14, margin: 0 }}>للمناسبة، دفعة واحدة</p>
               <ul>
                 {feats[k.id].base && <li className="hm-plan__base"><Icon n="check" size={18} sw={2.4} color={k.hl ? 'var(--gold)' : 'var(--mint)'} />{feats[k.id].base}</li>}
@@ -399,7 +400,7 @@ function Pricing() {
           {sites.map(([t2, s2, p2, f2]) => (
             <div key={t2} className="hm-plan">
               <h3>{t2}</h3><p className="dim">{s2}</p>
-              <p className="hm-price" key={cur}><b>{m.big(p2)}</b><span>{m.unit}</span></p>
+              <p className="hm-price" key={cur}><b>{m.big(p2)}</b><span>{m.unit}</span></p>{saleOn() && <p className="hm-was"><s>{m.big(p2 === PRICES.per ? FULL.per : FULL.biz)} {m.unit}</s><em>خصم ٥٠٪</em></p>}
               <p className="dim" style={{ fontSize: 14, margin: 0 }}>في السنة</p>
               <ul>{f2.map((x) => <li key={x}><Icon n="check" size={18} sw={2.4} color="var(--mint)" />{x}</li>)}</ul>
               <a className="btn btn--block btn--ghost" href="/sites">ابني موقعك</a>

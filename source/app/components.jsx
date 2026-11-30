@@ -132,6 +132,7 @@ export function Page({ current, children, help = true, footer = true }) {
   useEffect(() => { initPixels(); }, []);
   return (
     <>
+      <SaleBar />
       <Header current={current} />
       <main id="main">{children}</main>
       {footer && <Footer />}
@@ -279,6 +280,37 @@ export const ADDONS = [
   { id: 'domain', title: 'لينك باسمكم', desc: 'دومين خاص باسمكم لمدة سنة.', p: [449, 15], icon: 'link' }
 ];
 // Everything below comes in every invitation, no extra charge.
+// Launch sale: 50% off every package and add-on until the end of Wednesday 2 December 2026 (Cairo).
+// Prices are halved once when the page loads; FULL keeps the original prices for the strike-through.
+export const SALE = { pct: 50, until: Date.parse('2026-12-02T23:59:59+02:00') };
+export const saleOn = () => Date.now() < SALE.until;
+export const FULL = { inv: [...PRICES.inv], per: [...PRICES.per], biz: [...PRICES.biz] };
+ADDONS.forEach((a) => { FULL[a.id] = [...a.p]; });
+if (saleOn()) {
+  const cut = (p) => { p[0] = Math.round(p[0] * (1 - SALE.pct / 100)); p[1] = Math.round(p[1] * (1 - SALE.pct / 100) * 100) / 100; };
+  Object.values(PRICES).forEach(cut);
+  ADDONS.forEach((a) => cut(a.p));
+}
+
+export function SaleBar() {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const iv = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(iv); }, []);
+  if (now >= SALE.until) return null;
+  const left = SALE.until - now;
+  const d = Math.floor(left / 864e5);
+  const h = Math.floor((left % 864e5) / 36e5);
+  const en = EN;
+  const rest = en ? `${d ? d + 'd ' : ''}${h}h left` : `باقي ${d ? arDays(d) + ' و' : ''}${arHours(h)}`;
+  return (
+    <a className="salebar" href="/create" data-notr>
+      <b>{en ? 'Launch offer: 50% off everything' : 'عرض الافتتاح: خصم ٥٠٪ على كل حاجة'}</b>
+      <span>{en ? 'until the end of Wednesday, 2 December' : 'لحد آخر يوم الأربعاء ٢ ديسمبر'} · {rest}</span>
+    </a>
+  );
+}
+const arDays = (d) => (d === 1 ? 'يوم' : d === 2 ? 'يومين' : d.toLocaleString('ar-EG') + ' أيام');
+const arHours = (h) => (h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : h.toLocaleString('ar-EG') + (h >= 3 && h <= 10 ? ' ساعات' : ' ساعة'));
+
 export const INCLUDED = [
   ['spark', 'تصميم فاخر متحرك أو ثابت، وفتحة سينمائية باسم كل ضيف'],
   ['music', 'موسيقى خلفية، أو أغنيتكم انتو'],

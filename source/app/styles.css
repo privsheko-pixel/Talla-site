@@ -1182,3 +1182,9 @@ html[lang=en] .h1,html[lang=en] .h2,html[lang=en] .h3{letter-spacing:-.01em}
 .ak-site header{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .ak-site header h3{margin:0}
 @media (max-width:900px){.ms-ed{grid-template-columns:1fr}.ms-pv{position:static}.ms-phone{height:600px}}
+/* ---------- launch sale ---------- */
+.salebar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 14px;padding:9px 16px;background:linear-gradient(90deg,#FF2E88,#FFC53D);color:#1A0B2E;text-decoration:none;text-align:center;font-size:14px;line-height:1.5}
+.salebar,.salebar:visited,.salebar:hover,.salebar *{color:#1A0B2E!important;opacity:1}
+.salebar b{font-size:15px;font-weight:800}
+.hm-was{margin:2px 0 0;display:flex;align-items:center;gap:10px;font-size:15px;color:var(--dim)}
+.hm-was em{font-style:normal;font-weight:800;font-size:13px;padding:2px 10px;border-radius:99px;background:#FF2E88;color:#fff}

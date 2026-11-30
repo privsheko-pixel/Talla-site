@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Page, Icon, wa, PRICES, money, useCur } from './components.jsx';
+import { Page, Icon, wa, PRICES, money, useCur, saleOn, FULL } from './components.jsx';
 import { SiteView, SITE_THEMES } from './sitekit.jsx';
 
 const DEMO = {
@@ -52,7 +52,7 @@ function App() {
             {[['موقع شخصي', 'عرّف بنفسك وبشغلك، بلينك واحد.', PRICES.per, ['صورك وفيديوهاتك من تيك توك وإنستجرام ويوتيوب', 'لينكات كل حساباتك وزرار واتساب', 'لينك باسمك', '6 أشكال، عربي أو إنجليزي']], ['موقع لشغلك', 'مكان واحد عملاءك يلاقوك فيه ويطلبوا منه.', PRICES.biz, ['خدماتك وأسعارك، وزرار طلب على واتساب لكل خدمة', 'المواعيد والعنوان والخريطة', 'نموذج استفسارات ورسايل العملاء عندك', 'عدد زيارات موقعك']]].map(([tt, d, p, f], i) => (
               <div key={tt} className={'hm-plan' + (i ? ' hl' : '')}>
                 <h3 style={{ marginTop: 0 }}>{tt}</h3><p className="dim">{d}</p>
-                <p className="hm-price" key={cur}><b>{m.big(p)}</b><span>{m.unit}</span></p><p className="dim" style={{ fontSize: 14, margin: 0 }}>في السنة</p>
+                <p className="hm-price" key={cur}><b>{m.big(p)}</b><span>{m.unit}</span></p>{saleOn() && <p className="hm-was"><s>{m.big(i ? FULL.biz : FULL.per)} {m.unit}</s><em>خصم ٥٠٪</em></p>}<p className="dim" style={{ fontSize: 14, margin: 0 }}>في السنة</p>
                 <ul>{f.map((x) => <li key={x}><Icon n="check" size={18} sw={2.4} color="var(--mint)" />{x}</li>)}</ul>
                 <a className={'btn btn--block ' + (i ? 'btn--gold' : 'btn--ghost')} href="/mysite">ابدأ</a>
               </div>

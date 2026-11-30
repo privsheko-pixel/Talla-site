@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Invitation, PhoneScreen, Icon, Mark, HelpButton, HELP_URL, useToast, copyText, ADDONS, INCLUDED, PRICES, money, useCur } from './components.jsx';
+import { Invitation, PhoneScreen, Icon, Mark, HelpButton, HELP_URL, useToast, copyText, ADDONS, INCLUDED, PRICES, money, useCur, saleOn, FULL } from './components.jsx';
 import { LINES, MESSAGES, TAGS } from './wording.js';
 import { OCCASIONS, DESIGNS, OPENERS, MUSIC, FAQ_IDEAS, designsFor, stylesFor, occById, designById, musicFor, musicForDesign, musicUrl, loadDesigns } from './designs.js';
 import { blankInvite, getInvite, saveInvite, submitInvite, pushContent, setPreview, newId } from './store.js';
@@ -163,7 +163,7 @@ function RefCode({ refc, setRefc }) {
     return (
       <div className="cr-ref cr-ref--ok">
         <Icon n="check" size={18} />
-        <span>{t(`كود ${refc.code} من ${refc.name}: خصم ${refc.disc}%`, `Code ${refc.code} from ${refc.name}: ${refc.disc}% off`)}</span>
+        <span>{saleOn() ? t(`كود ${refc.code} اتسجّل. خصم الافتتاح ٥٠٪ أكبر، فهو اللي متحسب.`, `Code ${refc.code} saved. The 50% launch offer is bigger, so that is applied.`) : t(`كود ${refc.code} من ${refc.name}: خصم ${refc.disc}%`, `Code ${refc.code} from ${refc.name}: ${refc.disc}% off`)}</span>
         <button type="button" className="cr-ref__x" onClick={() => { setRefc(null); clearRef(); setCode(''); }}>شيل الكود</button>
       </div>
     );
@@ -276,9 +276,10 @@ function App() {
   const [refc, setRefc] = useState(null);
   useEffect(() => { const c = savedRef(); if (c) api('ref', { q: { code: c } }).then((r) => r.ok && setRefc(r)).catch(() => {}); }, []);
   const invPrice = m.val(PRICES.inv);
-  const off = refc ? (cur === 'EGP' ? Math.round((invPrice * refc.disc) / 100) : Math.round(invPrice * refc.disc) / 100) : 0;
+  const rdisc = refc && !saleOn() ? refc.disc : 0;
+  const off = rdisc ? (cur === 'EGP' ? Math.round((invPrice * rdisc) / 100) : Math.round(invPrice * rdisc) / 100) : 0;
   const total = Math.round((invPrice - off + chosen.reduce((s2, a) => s2 + m.val(a.p), 0)) * 100) / 100;
-  const egp = PRICES.inv[0] - (refc ? Math.round((PRICES.inv[0] * refc.disc) / 100) : 0) + chosen.reduce((s2, a) => s2 + a.p[0], 0);
+  const egp = PRICES.inv[0] - (rdisc ? Math.round((PRICES.inv[0] * rdisc) / 100) : 0) + chosen.reduce((s2, a) => s2 + a.p[0], 0);
   const canNext = step !== 1 || (inv.n1 || '').trim().length > 0 || (inv.hideBride && (inv.n2 || '').trim());
   const go = (s) => setStep(s);
 
@@ -467,7 +468,8 @@ function App() {
                   })}
                 </div>
                 {!live && inv.status !== 'pending' && <RefCode refc={refc} setRefc={setRefc} />}
-                {refc && <div className="cr-total cr-total--off"><span>{t(`خصم ${refc.name}`, `${refc.name} discount`)} ({refc.disc}%)</span><b>−{m.str(off)}</b></div>}
+                {saleOn() && <div className="cr-total cr-total--off"><span>{t('عرض الافتتاح: خصم ٥٠٪ محسوب في السعر', 'Launch offer: 50% off already applied')}</span><b><s>{m.str(m.val(FULL.inv) + chosen.reduce((s2, a) => s2 + m.val(FULL[a.id]), 0))}</s></b></div>}
+                {rdisc > 0 && <div className="cr-total cr-total--off"><span>{t(`خصم ${refc.name}`, `${refc.name} discount`)} ({rdisc}%)</span><b>−{m.str(off)}</b></div>}
                 <div className="cr-total"><span>الإجمالي</span><b>{m.str(total)}</b></div>
                 {inv.status === 'pending' ? (
                   <div className="cr-wait"><Icon n="clock" size={22} /><span>بنراجع تحويلكم. هتلاقوا الدعوة اتفعّلت في <a href={'/dashboard?id=' + inv.id}>دعواتي</a>.</span></div>
