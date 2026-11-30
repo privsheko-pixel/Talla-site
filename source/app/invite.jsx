@@ -389,6 +389,7 @@ function App() {
       } else {
         c = { mode: 'demo', d: demoContent(q.get('demo') || 'velvet', q.get('occ') || 'wedding', q.get('music') || undefined, q.get('lang') === 'en' ? 'en' : 'ar') };
         if (q.get('lang')) c.d.lang = q.get('lang');
+        if (q.get('as')) c.guest = { n: q.get('as').slice(0, 40), gid: 'demo' };
         if (q.get('n1')) c.d.n1 = q.get('n1').slice(0, 28);
         if (q.get('n2')) c.d.n2 = q.get('n2').slice(0, 28);
       }
