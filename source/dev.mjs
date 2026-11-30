@@ -12,6 +12,7 @@ const root = path.resolve(here, '..');
 const port = Number(process.argv[2] || 8790);
 process.env.KV_REST_API_URL = `http://127.0.0.1:${port}/__redis`;
 process.env.KV_REST_API_TOKEN = 'dev';
+process.env.TALLA_DEV = '1'; // lets local tests point order alerts at a 127.0.0.1 stand-in push service
 const require = createRequire(import.meta.url);
 const handler = require(path.join(root, 'api', 't.js'));
 const vercel = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));

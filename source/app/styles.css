@@ -1188,3 +1188,11 @@ html[lang=en] .h1,html[lang=en] .h2,html[lang=en] .h3{letter-spacing:-.01em}
 .salebar b{font-size:15px;font-weight:800}
 .hm-was{margin:2px 0 0;display:flex;align-items:center;gap:10px;font-size:15px;color:var(--dim)}
 .hm-was em{font-style:normal;font-weight:800;font-size:13px;padding:2px 10px;border-radius:99px;background:#FF2E88;color:#fff}
+/* order alerts on this device */
+.ak-push h3{display:flex;align-items:center;gap:8px}
+.ak-push__on{display:flex;align-items:center;gap:8px;margin:0;color:var(--mint);font-weight:600;font-size:15px}
+.ak-push .ak-actions{display:flex;flex-wrap:wrap;gap:10px}
+.ak-push__note{margin:12px 0 0}
+.ak-push__nudge{flex-wrap:wrap;align-items:center}
+.ak-push__nudge>span:first-of-type{flex:1 1 220px}
+.ak-push__nudge .ak-actions{display:flex;align-items:center;gap:14px;margin:0}

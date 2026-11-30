@@ -60,7 +60,10 @@ export const DESIGNS = [
   { id: 'full_yasmin', ar: 'فل وياسمين', en: 'Jasmine Garlands', occ: ['wedding', 'katb', 'henna'], style: 'eg', opener: 'curtain', foil: 'gold', ink: '#F6EEDC', soft: '#C9D8CE', zone: [34, 76], seal: 'gold', tone: 'dark', base: '#0C3A30', look: 'classic', fx: 'petals', fxc: ['#FFFFFF', '#F3EEE2'] },
   { id: 'ward_taifi', ar: 'ورد طائفي', en: 'Taif Roses', occ: ['wedding', 'engage'], style: 'sa', opener: 'ribbon', foil: 'rose', ink: '#5A2A38', soft: '#8A5A68', zone: [31, 71], seal: 'blush', tone: 'light', base: '#E07A93', look: 'editorial', fx: 'petals', fxc: ['#F4B6C2', '#E98FA6', '#FFFFFF'] },
   { id: 'zahr', ar: 'زهر البرتقال', en: 'Orange Blossom', occ: ['engage', 'wedding'], style: 'intl', opener: 'seal', foil: 'gold', ink: '#3A4A32', soft: '#6A7A60', zone: [37, 84], seal: 'gold', tone: 'light', base: '#2F5B33', look: 'classic', font: 'naskh', fx: 'petals', fxc: ['#FFFFFF', '#FFF6E0'] },
-  { id: 'jidariya', ar: 'جدارية', en: 'Fresco', occ: ['wedding', 'engage', 'gather'], style: 'intl', opener: 'door', foil: 'gold', ink: '#5A3020', soft: '#8A6A50', zone: [20, 81], seal: 'wine', tone: 'light', base: '#A8553E', look: 'classic', font: 'naskh' }
+  { id: 'jidariya', ar: 'جدارية', en: 'Fresco', occ: ['wedding', 'engage', 'gather'], style: 'intl', opener: 'door', foil: 'gold', ink: '#5A3020', soft: '#8A6A50', zone: [20, 81], seal: 'wine', tone: 'light', base: '#A8553E', look: 'classic', font: 'naskh' },
+  { id: 'nuba', ar: 'أطباق نوبية', en: 'Nubian Plates', occ: ['bday', 'henna', 'gather'], style: 'eg', opener: 'door', foil: 'gold', ink: '#1C3A5C', soft: '#3D5A78', zone: [37, 81], seal: 'gold', tone: 'light', base: '#2D6CAE', look: 'bigdate', font: 'modern', fx: 'confetti', fxc: ['#C8326E', '#E8892A', '#E9B93A', '#3E9A5C', '#6A3E98'] },
+  { id: 'bisht', ar: 'بشت وزري', en: 'Bisht & Zari', occ: ['grad', 'katb'], style: 'gulf', opener: 'seal', foil: 'gold', ink: '#2B2118', soft: '#6A5A47', zone: [27, 89], seal: 'gold', tone: 'light', base: '#17120F', look: 'classic', font: 'naskh' },
+  { id: 'hon', ar: 'هون السبوع', en: 'Sebou Mortar', occ: ['sebou'], style: 'eg', opener: 'ribbon', foil: 'gold', ink: '#4A3426', soft: '#7A6250', zone: [28, 71], seal: 'blush', tone: 'light', base: '#B98A3E', look: 'modern', fx: 'sparkle', fxc: ['#FFFFFF', '#F6E3B0'] }
 ];
 
 export const OPENERS = [

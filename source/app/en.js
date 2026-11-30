@@ -1135,5 +1135,8 @@ export default {
 "زيارات موقعك:": "Site visits:",
 "خصم ٥٠٪": "50% off",
 "(بعد خصم الافتتاح ٥٠٪)": "(after the 50% launch offer)",
-"عرض الافتتاح: خصم ٥٠٪ محسوب في السعر": "Launch offer: 50% off already applied"
+"عرض الافتتاح: خصم ٥٠٪ محسوب في السعر": "Launch offer: 50% off already applied",
+"أطباق نوبية": "Nubian Plates",
+"بشت وزري": "Bisht & Zari",
+"هون السبوع": "Sebou Mortar"
 };

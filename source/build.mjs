@@ -25,7 +25,7 @@ const PAGES = [
   { file: 'create.html', entry: 'create', title: 'اعمل دعوتك | طلّة', desc: 'اختار المناسبة والتصميم والموسيقى واكتب أساميكم، وشوفوا دعوتكم كاملة زي ما الضيوف هيشوفوها.' },
   { file: 'i.html', entry: 'invite', title: 'دعوة | طلّة', desc: 'افتح الدعوة.', noindex: true },
   { file: 'dashboard.html', entry: 'dashboard', title: 'دعواتي | طلّة', desc: 'تابع ضيوفك وردودهم وابعتلهم الدعوة.', noindex: true },
-  { file: 'admin.html', entry: 'admin', title: 'الإدارة | طلّة', desc: 'إدارة طلّة.', noindex: true },
+  { file: 'admin.html', entry: 'admin', title: 'الإدارة | طلّة', desc: 'إدارة طلّة.', noindex: true, manifest: '/admin.webmanifest', app: 'إدارة طلّة' },
   { file: 'partner.html', entry: 'partner', title: 'لوحة الشريك | طلّة', desc: 'تابع زيارات لينكك وطلباتك وعمولتك من طلّة.', noindex: true },
   { file: 'wall.html', entry: 'wall', title: 'شاشة الصور | طلّة', desc: 'صور الضيوف لايف.', noindex: true },
   { file: 'door.html', entry: 'door', title: 'الباب | طلّة', desc: 'تسجيل وصول الضيوف.', noindex: true },
@@ -83,9 +83,9 @@ ${p.noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" 
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="${fav}" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/icon-180.png">
-<link rel="manifest" href="/manifest.webmanifest">
+<link rel="manifest" href="${p.manifest || '/manifest.webmanifest'}">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="طلّة">
+<meta name="apple-mobile-web-app-title" content="${p.app || 'طلّة'}">
 <link rel="preload" href="/fonts/ArefRuqaa-Bold.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="/fonts/Alexandria.woff" as="font" type="font/woff" crossorigin>
 <link rel="stylesheet" href="/assets/css/${cssName}">
@@ -114,7 +114,8 @@ fs.writeFileSync(path.join(root, 'vercel.json'), JSON.stringify({
   headers: [
     { source: '/assets/js/(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
     { source: '/assets/css/(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
-    { source: '/(assets/art|assets/music|fonts)/(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=604800' }] }
+    { source: '/(assets/art|assets/music|fonts)/(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=604800' }] },
+    { source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache' }] }
   ]
 }, null, 2) + '\n');
 
@@ -122,6 +123,13 @@ fs.writeFileSync(path.join(root, 'manifest.webmanifest'), JSON.stringify({
   name: 'طلّة', short_name: 'طلّة', lang: 'ar', dir: 'rtl', start_url: '/dashboard', display: 'standalone',
   background_color: '#140A33', theme_color: '#140A33', icons: [{ src: '/assets/icon-180.png', sizes: '180x180', type: 'image/png' }, { src: '/assets/icon-512.png', sizes: '512x512', type: 'image/png' }]
 }, null, 2) + '\n');
+
+// the admin installs as its own app (opens on /admin), and its service worker shows order alerts
+fs.writeFileSync(path.join(root, 'admin.webmanifest'), JSON.stringify({
+  name: 'إدارة طلّة', short_name: 'إدارة طلّة', lang: 'ar', dir: 'rtl', start_url: '/admin', scope: '/admin', display: 'standalone',
+  background_color: '#140A33', theme_color: '#140A33', icons: [{ src: '/assets/icon-180.png', sizes: '180x180', type: 'image/png' }, { src: '/assets/icon-512.png', sizes: '512x512', type: 'image/png' }]
+}, null, 2) + '\n');
+fs.copyFileSync(path.join(here, 'app', 'sw.js'), path.join(root, 'sw.js'));
 
 fs.writeFileSync(path.join(root, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /i\nDisallow: /dashboard\nDisallow: /admin\nDisallow: /door\nDisallow: /w/\nDisallow: /q/\nDisallow: /api/\nSitemap: ${SITE}/sitemap.xml\n`);
 fs.writeFileSync(path.join(root, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${PAGES.filter((p) => !p.noindex).map((p) => `  <url><loc>${SITE}/${p.file === 'index.html' ? '' : p.file.replace('.html', '')}</loc></url>`).join('\n')}\n</urlset>\n`);

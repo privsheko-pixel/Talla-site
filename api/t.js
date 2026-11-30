@@ -7,7 +7,8 @@
 // Public:  health, inv, rsvp, gift, media, album, m, gate
 // Host:    submit, host, save, mdel, checkin (host key or door key), door
 // Admin:   orders, proof, decide, stats, analytics, ainv, aedit, adel, users, useradd, userdel,
-//          partnerput, partnerdel, payout, dzput, dzdel, setconfig, adminconfig
+//          partnerput, partnerdel, payout, dzput, dzdel, setconfig, adminconfig,
+//          pushkey, pushsub, pushdel, pushtest (order alerts on the team's own devices)
 //          (Authorization: Bearer <session token from login/setup, or the admin key>)
 // Accounts: setup (admin key + email + password), login, me, logout, passwd; partners: pstats
 // Visits:  hit (page views and funnel steps); designs, dzimg (public)
@@ -200,7 +201,8 @@ A.submit = async (req, q, b) => {
     if (!id) fail(500, 'id');
     inv = { id, hk: sha(key), dk: sha(dk), st: 'pending', note: '', created: now, updated: now, data, pay: p };
   }
-  if (cfg.auto && inv.st === 'pending') { inv.st = 'live'; inv.paidAt = now; inv.auto = true; }
+  const autoNow = !!(cfg.auto && inv.st === 'pending');
+  if (autoNow) { inv.st = 'live'; inv.paidAt = now; inv.auto = true; }
   const extra = promo && !b.id ? [['INCR', K.promoUses(promo.code)]] : [];
   await dbp([
     ['SET', K.inv(inv.id), JSON.stringify(inv)],
@@ -208,6 +210,14 @@ A.submit = async (req, q, b) => {
     ['ZADD', K.orders, now, inv.id],
     ...extra
   ]);
+  const d0 = inv.data || {};
+  const two = ['wedding', 'engage', 'katb'].includes(d0.occ) && d0.n2 && !d0.hideBride;
+  const who = `${OCC_AR[d0.occ] || 'دعوة'} ${d0.hideBride && d0.n2 ? d0.n2 : d0.n1 || ''}${two ? ' و' + d0.n2 : ''}`.trim();
+  await notifyStaff({
+    title: autoNow ? 'طلب جديد واتفعّل تلقائي' : b.id ? 'صورة تحويل جديدة' : 'طلب جديد مستني مراجعة',
+    body: `${who} · ${moneyAr(p.amount, p.cur)} ${PAY_AR[p.method] || ''}${p.ref ? ' · كود ' + p.ref : ''}`.trim(),
+    url: '/admin#orders', tag: 'o-' + inv.id
+  });
   return { id: inv.id, key, dk, status: inv.st };
 };
 
@@ -992,6 +1002,7 @@ A.spay = async (req, q, b) => {
   const cfg = jparse(await db(['GET', K.config]), {}) || {};
   if (cfg.auto) { s.status = 'live'; s.until = Date.now() + 365 * DAY * 1000; s.auto = true; }
   await dbp([['SET', SK.proof(h), proof, 'EX', 120 * DAY], ['SET', SK.site(h), JSON.stringify(s)]]);
+  await notifyStaff({ title: s.status === 'live' ? 'موقع جديد واتفعّل تلقائي' : 'موقع جديد مستني موافقة', body: `${s.name || h} (${h}) · ${moneyAr(s.pay.amount, s.pay.cur)}`, url: '/admin#sites', tag: 's-' + h });
   return s;
 };
 A.sget = async (req, q) => {
@@ -1052,7 +1063,94 @@ A.sdecide = async (req, q, b) => {
   return s;
 };
 
-const WRITE = new Set(['submit', 'rsvp', 'gift', 'media', 'save', 'mdel', 'checkin', 'decide', 'setconfig', 'songput', 'wasend', 'setup', 'login', 'logout', 'passwd', 'useradd', 'userdel', 'partnerput', 'partnerdel', 'payout', 'hit', 'aedit', 'adel', 'dzput', 'dzdel', 'gput', 'gdel', 'signup', 'ssave', 'sphoto', 'sphdel', 'spay', 'smsg', 'sdecide']);
+// ------------------------------------------------------------------ order alerts: Web Push to the owner's and team's own devices
+// The VAPID key pair is made on first use and kept in the database (never in the code).
+// Payloads are encrypted for each device (RFC 8291, aes128gcm) and signed with VAPID (RFC 8292).
+const WP = require('./_push.js');
+const PK = { vapid: 't:vapid', subs: 't:push' }; // subs: hash of id -> { email, sub, at, ua }
+const PUSH_CONTACT = 'https://talla-ochre.vercel.app'; // VAPID "sub": the site, not a person
+const pushEndpointOk = (ep) => WP.endpointOk(ep, process.env.TALLA_DEV === '1');
+async function vapidKeys() {
+  const have = jparse(await db(['GET', PK.vapid]));
+  if (have && have.pub && have.jwk) return have;
+  const v = WP.newVapid();
+  const ok = await db(['SET', PK.vapid, JSON.stringify(v), 'NX']);
+  return ok ? v : jparse(await db(['GET', PK.vapid]));
+}
+const pushSend = (v, sub, msg) => WP.send(v, sub, msg, PUSH_CONTACT);
+async function pushList() {
+  const raw = (await db(['HGETALL', PK.subs])) || [];
+  const out = [];
+  for (let i = 0; i + 1 < raw.length; i += 2) out.push([raw[i], jparse(raw[i + 1])]);
+  return out;
+}
+// send to every device the owner and team switched on; drops devices that are gone or whose account is off
+async function pushTo(msg, onlyEmail) {
+  const list = (await pushList()).filter(([, r]) => !onlyEmail || (r && r.email === onlyEmail));
+  if (!list.length) return { devices: 0, ok: 0, gone: 0 };
+  const emails = [...new Set(list.map(([, r]) => (r && r.email) || ''))].filter(Boolean);
+  const users = emails.length ? await db(['MGET', ...emails.map(K.user)]) : [];
+  const staff = new Set(emails.filter((e, i) => { const u = jparse(users[i]); return u && !u.off && (u.role === 'owner' || u.role === 'staff'); }));
+  const v = await vapidKeys();
+  const dead = [];
+  let ok = 0;
+  let tried = 0;
+  await Promise.all(list.map(async ([id, r]) => {
+    if (!r || !r.sub || !staff.has(r.email) || !pushEndpointOk(r.sub.endpoint)) { dead.push(id); return; }
+    tried++;
+    const st = await pushSend(v, r.sub, msg);
+    if (st >= 200 && st < 300) ok++;
+    else if (st === 404 || st === 410) dead.push(id); // the device unsubscribed or the browser data was cleared
+  }));
+  if (dead.length) await db(['HDEL', PK.subs, ...dead]);
+  return { devices: tried, ok, gone: dead.length };
+}
+async function notifyStaff(msg) {
+  try { await pushTo(msg); } catch (e) { console.error('push', e); }
+}
+const CUR_AR = { EGP: 'ج.م', SAR: 'ر.س', AED: 'د.إ', KWD: 'د.ك', QAR: 'ر.ق', OMR: 'ر.ع', BHD: 'د.ب', USD: '$', EUR: '€', GBP: '£' };
+const PAY_AR = { instapay: 'إنستاباي', vf: 'فودافون كاش', intl: 'تحويل دولي' };
+const moneyAr = (n, cur) => `${(Math.round((Number(n) || 0) * 100) / 100).toLocaleString('en-US')} ${CUR_AR[cur] || cur || ''}`.trim();
+
+A.pushkey = async (req) => {
+  const me = await adminOk(req);
+  const v = await vapidKeys();
+  const mine = (await pushList()).filter(([, r]) => r && r.email === me.email).length;
+  return { key: v.pub, mine };
+};
+A.pushsub = async (req, q, b) => {
+  const me = await adminOk(req);
+  if (!me.email) fail(400, 'account');
+  const sub = b.sub || {};
+  const keys = sub.keys || {};
+  if (!pushEndpointOk(sub.endpoint) || String(sub.endpoint).length > 800) fail(400, 'endpoint');
+  if (WP.unb64u(keys.p256dh).length !== 65 || WP.unb64u(keys.auth).length !== 16) fail(400, 'push keys');
+  const list = await pushList();
+  const id = sha(sub.endpoint).slice(0, 24);
+  const mine = list.filter(([k, r]) => k !== id && r && r.email === me.email).sort((x, y) => (x[1].at || 0) - (y[1].at || 0));
+  const drop = mine.slice(0, Math.max(0, mine.length - 9)).map(([k]) => k); // up to 10 devices per person
+  if (list.length - drop.length >= 60 && !list.some(([k]) => k === id)) fail(429, 'too many devices');
+  await dbp([
+    ['HSET', PK.subs, id, JSON.stringify({ email: me.email, sub: { endpoint: String(sub.endpoint), keys: { p256dh: String(keys.p256dh), auth: String(keys.auth) } }, at: Date.now(), ua: str(req.headers['user-agent'], 160) })],
+    ...(drop.length ? [['HDEL', PK.subs, ...drop]] : [])
+  ]);
+  return { ok: true, mine: mine.length - drop.length + 1 };
+};
+A.pushdel = async (req, q, b) => {
+  const me = await adminOk(req);
+  const id = sha(String(b.endpoint || '')).slice(0, 24);
+  const r = jparse(await db(['HGET', PK.subs, id]));
+  if (r && (r.email === me.email || me.role === 'owner')) await db(['HDEL', PK.subs, id]);
+  return { ok: true };
+};
+A.pushtest = async (req) => {
+  const me = await adminOk(req);
+  if (!me.email) fail(400, 'account');
+  const r = await pushTo({ title: 'طلّة: التنبيهات شغالة', body: 'كل طلب جديد أو صورة تحويل هتوصلك كده على طول.', url: '/admin#orders', tag: 'test' }, me.email);
+  return r;
+};
+
+const WRITE = new Set(['pushsub', 'pushdel', 'pushtest', 'submit', 'rsvp', 'gift', 'media', 'save', 'mdel', 'checkin', 'decide', 'setconfig', 'songput', 'wasend', 'setup', 'login', 'logout', 'passwd', 'useradd', 'userdel', 'partnerput', 'partnerdel', 'payout', 'hit', 'aedit', 'adel', 'dzput', 'dzdel', 'gput', 'gdel', 'signup', 'ssave', 'sphoto', 'sphdel', 'spay', 'smsg', 'sdecide']);
 
 module.exports = async function handler(req, res) {
   const q = req.query || {};

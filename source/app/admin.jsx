@@ -19,7 +19,7 @@ const NAV = [['home', 'الرئيسية', 'chart'], ['orders', 'الطلبات',
 const EMPTY_AN = { series: [], uniq: 0, countries: {}, sources: {}, pages: {}, refs: {} };
 
 /* ================================================================== overview */
-function Overview({ orders, an, days, setDays, go }) {
+function Overview({ orders, an, days, setDays, go, nudge }) {
   const start = Date.now() - days * 864e5;
   const inRange = orders.filter((o) => o.created >= start);
   const live = inRange.filter((o) => o.status === 'live');
@@ -49,6 +49,7 @@ function Overview({ orders, an, days, setDays, go }) {
           {autoCheck > 0 && <button type="button" onClick={() => go('orders', 'auto')}><b>{num(autoCheck)}</b> دعوة اتفعّلت تلقائي ومحتاجة تبص على تحويلها</button>}
         </div>
       )}
+      {nudge}
       <DailySummary orders={orders} an={a} />
       <div className="ak-kpis">
         <Kpi label="زيارات" value={num(sum('views'))} sub={num(a.uniq) + ' زائر مختلف'} />
@@ -717,16 +718,17 @@ function Team({ me, show }) {
 }
 
 /* ================================================================== settings */
-function Settings({ cfg, setCfg, show, owner }) {
+function Settings({ cfg, setCfg, show, owner, me }) {
   const PAY0 = { instapay: '01090858139', vf: '01090858139', name: 'طلّة', intl: '' };
   const [c, setC] = useState({ meta: cfg.meta || '', tiktok: cfg.tiktok || '', pay: { ...PAY0, ...(cfg.pay || {}) }, auto: !!cfg.auto });
   const [busy, setBusy] = useState(false);
-  if (!owner) return <><div className="ak-head"><h1>الإعدادات</h1></div><div className="ak-card ak-empty"><p>الإعدادات وأرقام الدفع بيغيّرها المالك بس.</p></div></>;
+  if (!owner) return <><div className="ak-head"><h1>الإعدادات</h1></div><PushCard me={me} show={show} /><div className="ak-card ak-empty"><p>باقي الإعدادات وأرقام الدفع بيغيّرها المالك بس.</p></div></>;
   const save = async () => { setBusy(true); try { const r = await call('setconfig', { body: c }); setCfg(r); show('اتحفظ. ممكن ياخد دقيقة ويظهر في الموقع.'); } catch (e) { show(errText(e)); } setBusy(false); };
   const pay = (k) => (e) => setC({ ...c, pay: { ...c.pay, [k]: e.target.value } });
   return (
     <>
       <div className="ak-head"><h1>الإعدادات</h1></div>
+      <PushCard me={me} show={show} />
       <section className="ak-card">
         <h3>تفعيل الدعوات</h3>
         <label className="ak-check"><input type="checkbox" checked={c.auto} onChange={(e) => setC({ ...c, auto: e.target.checked })} />فعّل الدعوة على طول أول ما العميل يرفع صورة التحويل</label>
@@ -751,6 +753,121 @@ function Settings({ cfg, setCfg, show, owner }) {
       </section>
       <button type="button" className="btn btn--gold" disabled={busy} onClick={save}>احفظ الإعدادات</button>
     </>
+  );
+}
+
+/* ================================================================== order alerts on this device (Web Push) */
+const pushCan = () => typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const onIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const installed = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+const keyBytes = (k) => Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((k.length + 3) % 4)), (c) => c.charCodeAt(0));
+const keyText = (buf) => (buf ? btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') : '');
+const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+const pushReg = () => (pushCan() ? navigator.serviceWorker.getRegistration('/admin').catch(() => null) : Promise.resolve(null));
+
+// s: load | on | off | denied | ios (needs the home-screen app) | no (browser can't) | key (signed in with the old admin key)
+function usePush(me) {
+  const [st, setSt] = useState({ s: 'load' });
+  const check = async () => {
+    if (!pushCan()) { setSt({ s: onIOS() && !installed() ? 'ios' : 'no' }); return; }
+    if (Notification.permission === 'denied') { setSt({ s: 'denied' }); return; }
+    if (me.viaKey) { setSt({ s: 'key' }); return; }
+    const reg = await pushReg();
+    const sub = reg && (await reg.pushManager.getSubscription().catch(() => null));
+    setSt({ s: sub && Notification.permission === 'granted' ? 'on' : 'off', sub });
+    if (sub && Notification.permission === 'granted') {
+      // keep the server's list in step with this device (new key, cleared database)
+      try {
+        const { key } = await call('pushkey');
+        if (keyText(sub.options && sub.options.applicationServerKey) === key) await call('pushsub', { body: { sub: sub.toJSON() } });
+        else { await sub.unsubscribe(); setSt({ s: 'off' }); }
+      } catch (e) { /* offline: try again next time */ }
+    }
+  };
+  useEffect(() => { check(); }, [me.email]);
+  const enable = async () => {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { await check(); return perm === 'denied' ? 'denied' : 'later'; }
+    const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/admin' });
+    await within(navigator.serviceWorker.ready, 15000);
+    const { key } = await call('pushkey');
+    let sub = await reg.pushManager.getSubscription();
+    if (sub && keyText(sub.options && sub.options.applicationServerKey) !== key) { await sub.unsubscribe(); sub = null; }
+    if (!sub) sub = await within(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) }), 25000);
+    await call('pushsub', { body: { sub: sub.toJSON() } });
+    setSt({ s: 'on', sub });
+    return 'on';
+  };
+  const disable = async () => {
+    const sub = st.sub || (await pushReg().then((r) => r && r.pushManager.getSubscription()));
+    if (sub) { try { await call('pushdel', { body: { endpoint: sub.endpoint } }); } catch (e) { /* removed on the next alert anyway */ } await sub.unsubscribe().catch(() => {}); }
+    setSt({ s: 'off' });
+  };
+  return { st, check, enable, disable };
+}
+
+const PUSH_NOTE = {
+  denied: 'التنبيهات مقفولة للموقع ده من المتصفح. افتحها من إعدادات الموقع (علامة القفل جنب اللينك فوق)، وبعدين دوس «جرّب تاني».',
+  ios: 'على الآيفون التنبيهات بتشتغل من أيقونة على الشاشة الرئيسية: افتح الصفحة دي في سفاري، دوس زرار المشاركة واختار «إضافة إلى الشاشة الرئيسية». افتح «إدارة طلّة» من الأيقونة الجديدة، وفعّل التنبيهات من هنا.',
+  no: 'المتصفح ده مش بيدعم التنبيهات. افتح الإدارة من كروم على موبايل أندرويد، أو من الكمبيوتر.',
+  key: 'التنبيهات محتاجة حساب بإيميل وباسورد. اخرج، ومن صفحة الدخول دوس «أول مرة؟» واعمل حسابك.'
+};
+
+async function turnOn(push, show) {
+  try {
+    const r = await push.enable();
+    show(r === 'on' ? 'اتفعّلت. أي طلب جديد هيوصلك تنبيه على الجهاز ده.' : r === 'denied' ? 'المتصفح قفل التنبيهات. افتحها من إعدادات الموقع.' : 'محتاج توافق على التنبيهات عشان تشتغل.');
+  } catch (e) { show(e && e.status ? errText(e) : 'الجهاز ده مقدرش يفعّل التنبيهات. جرّب تاني، أو من متصفح كروم.'); }
+}
+
+function PushCard({ me, show }) {
+  const push = usePush(me);
+  const [busy, setBusy] = useState(false);
+  const s = push.st.s;
+  const run = (fn) => async () => { setBusy(true); try { await fn(); } finally { setBusy(false); } };
+  const test = async () => {
+    try {
+      const r = await call('pushtest', { body: {} });
+      show(r.ok ? 'اتبعت تنبيه تجريبي. لو ماظهرش خلال دقيقة، وقّف التنبيهات وفعّلها تاني.' : r.devices ? 'خدمة التنبيهات مارضيتش تستلم. وقّف التنبيهات وفعّلها تاني.' : 'مفيش جهاز متفعّل عليه التنبيهات لسه.');
+    } catch (e) { show(errText(e)); }
+  };
+  return (
+    <section className="ak-card ak-push" id="push">
+      <h3><Icon n="bell" size={18} /> تنبيهات الطلبات على موبايلك</h3>
+      <p className="dim ak-hint">أول ما عميل يرفع صورة تحويل لدعوة أو موقع، هيوصلك تنبيه على الجهاز ده حتى لو الإدارة مقفولة. كل واحد في الفريق يفعّلها على موبايله.</p>
+      {s === 'load' && <p className="dim">بنشوف…</p>}
+      {s === 'on' && <>
+        <p className="ak-push__on"><Icon n="check" size={16} /> التنبيهات شغالة على الجهاز ده</p>
+        <div className="ak-actions">
+          <button type="button" className="btn btn--gold btn--sm" disabled={busy} onClick={run(test)}>جرّب تنبيه</button>
+          <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={run(async () => { await push.disable(); show('وقفت التنبيهات على الجهاز ده.'); })}>وقّف على الجهاز ده</button>
+        </div>
+      </>}
+      {s === 'off' && <button type="button" className="btn btn--gold" disabled={busy} onClick={run(() => { show('بنفعّل التنبيهات…'); return turnOn(push, show); })}>{busy ? 'بنفعّل…' : 'فعّل التنبيهات على الجهاز ده'}</button>}
+      {PUSH_NOTE[s] && <p className="ak-note ak-push__note"><span>{PUSH_NOTE[s]}</span></p>}
+      {s === 'denied' && <button type="button" className="btn btn--ghost btn--sm" onClick={push.check}>جرّب تاني</button>}
+    </section>
+  );
+}
+
+// a one-time suggestion on the home tab, until alerts are on or the person says not now
+function PushNudge({ me, show, go }) {
+  const push = usePush(me);
+  const [hide, setHide] = useState(() => !!ls.read('talla.pushnudge', ''));
+  const [busy, setBusy] = useState(false);
+  const s = push.st.s;
+  if (hide || !(s === 'off' || s === 'ios')) return null;
+  const later = () => { ls.write('talla.pushnudge', '1'); setHide(true); };
+  const on = async () => { setBusy(true); show('بنفعّل التنبيهات…'); await turnOn(push, show); setBusy(false); };
+  return (
+    <div className="ak-note ak-push__nudge">
+      <Icon n="bell" size={18} />
+      <span>خلّي الطلبات الجديدة توصلك تنبيه على موبايلك، من غير ما تفتح الإدارة.</span>
+      <span className="ak-actions">
+        {s === 'off' ? <button type="button" className="btn btn--gold btn--sm" disabled={busy} onClick={on}>فعّل التنبيهات</button> : <button type="button" className="btn btn--gold btn--sm" onClick={() => go('settings')}>إزاي؟</button>}
+        <button type="button" className="ak-link" onClick={later}>مش دلوقتي</button>
+      </span>
+    </div>
   );
 }
 
@@ -779,7 +896,22 @@ function App() {
     return () => clearInterval(iv);
   }, [staff]);
   useEffect(() => { if (staff) { setAn(null); call('analytics', { q: { days } }).then(setAn).catch(() => setAn(EMPTY_AN)); } }, [staff, days]);
-  const logout = () => { ls.write('talla.admin', ''); out(); };
+  // a tapped order alert brings the open admin to the right section with fresh orders
+  useEffect(() => {
+    if (!staff || !pushCan()) return undefined;
+    const onMsg = (e) => { const u = e.data && e.data.go; if (!u) return; const t = String(u).split('#')[1] || 'orders'; if (NAV.some(([k]) => k === t)) go(t, t === 'orders' ? 'pending' : null); load(); };
+    navigator.serviceWorker.addEventListener('message', onMsg);
+    return () => navigator.serviceWorker.removeEventListener('message', onMsg);
+  }, [staff]);
+  // signing out also stops this device's order alerts, so the next person on it doesn't get them
+  const logout = async () => {
+    try {
+      const reg = await within(pushReg(), 2000);
+      const sub = reg && (await within(reg.pushManager.getSubscription(), 2000));
+      if (sub) { await within(call('pushdel', { body: { endpoint: sub.endpoint } }), 3000).catch(() => {}); await sub.unsubscribe(); }
+    } catch (e) { /* signing out matters more */ }
+    ls.write('talla.admin', ''); out();
+  };
   const go = (t, f) => { setTab(t); if (f) setFilter(f); setMenu(false); history.replaceState(null, '', '#' + t); window.scrollTo(0, 0); };
   if (me === undefined) return <main className="ak-login"><p className="dim">بنحمّل…</p></main>;
   if (!me) return <SignIn onIn={setMe} />;
@@ -802,7 +934,7 @@ function App() {
         {me.viaKey && <div className="ak-note"><Icon n="lock" size={18} /><span>انت داخل بمفتاح الإدارة القديم. اعمل إيميل وباسورد: اخرج، ومن صفحة الدخول دوس «أول مرة؟».</span></div>}
         {!orders || !cfg ? <p className="dim">بنحمّل…</p> : (
           <>
-            {tab === 'home' && <Overview orders={orders} an={an} days={days} setDays={setDays} go={go} />}
+            {tab === 'home' && <Overview orders={orders} an={an} days={days} setDays={setDays} go={go} nudge={<PushNudge me={me} show={show} go={go} />} />}
             {tab === 'orders' && <Orders orders={orders} setOrders={setOrders} filter={filter} setFilter={setFilter} show={show} owner={owner} reload={load} />}
             {tab === 'sites' && <Sites show={show} />}
             {tab === 'customers' && <Customers orders={orders} />}
@@ -810,7 +942,7 @@ function App() {
             {tab === 'promos' && <Promos cfg={cfg} setCfg={setCfg} orders={orders} show={show} />}
             {tab === 'designs' && <Designs cfg={cfg} setCfg={setCfg} show={show} />}
             {tab === 'team' && <Team me={me} show={show} />}
-            {tab === 'settings' && <Settings cfg={cfg} setCfg={setCfg} show={show} owner={owner} />}
+            {tab === 'settings' && <Settings cfg={cfg} setCfg={setCfg} show={show} owner={owner} me={me} />}
           </>
         )}
       </main>
