@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Page, Icon, useToast, copyText, PRICES, money, useCur, saleOn } from './components.jsx';
-import { api, errText, shrinkImage, getConfig } from './api.js';
+import { api, errText, shrinkImage, getConfig, track } from './api.js';
 import { SiteView, SITE_THEMES, LINKS, embedOf, photoUrl } from './sitekit.jsx';
 
 const TOK = 'talla.ctok';
@@ -19,7 +19,7 @@ function Auth({ onIn }) {
   const [busy, setBusy] = useState(false);
   const go = async (e) => {
     e.preventDefault(); setBusy(true); setErr('');
-    try { const r = await api(mode, { body: f }); setTok(r.token); onIn(); } catch (x) { setErr(msg(x)); }
+    try { const r = await api(mode, { body: f }); setTok(r.token); if (mode === 'signup') track('signup', { content_name: 'website' }); onIn(); } catch (x) { setErr(msg(x)); }
     setBusy(false);
   };
   return (
@@ -47,7 +47,7 @@ function NewSite({ onMade, show }) {
     return () => clearTimeout(tm);
   }, [clean]);
   const make = async () => {
-    try { const s = await call('ssave', { body: { h: clean, site: { type, name: '' } } }); onMade(s); } catch (e) { show(msg(e)); }
+    try { const s = await call('ssave', { body: { h: clean, site: { type, name: '' } } }); track('start', { content_type: 'product', content_name: 'website-' + type }); onMade(s); } catch (e) { show(msg(e)); }
   };
   return (
     <div className="panel ms-new">
@@ -78,7 +78,7 @@ function Pay({ s, onDone, show }) {
   const send = async () => {
     if (!proof) { show(ERR.proof); return; }
     setBusy(true);
-    try { const r = await call('spay', { body: { h: s.handle, proof, pay: { method, ...f, amount, cur: shownCur } } }); onDone(r); show(r.status === 'live' ? 'موقعك اتفعّل!' : 'وصلنا التحويل. هنراجعه ونفعّل موقعك.'); } catch (e) { show(msg(e)); }
+    try { const r = await call('spay', { body: { h: s.handle, proof, pay: { method, ...f, amount, cur: shownCur } } }); track('purchase', { value: amount, currency: shownCur, content_type: 'product', content_name: 'website' }); onDone(r); show(r.status === 'live' ? 'موقعك اتفعّل!' : 'وصلنا التحويل. هنراجعه ونفعّل موقعك.'); } catch (e) { show(msg(e)); }
     setBusy(false);
   };
   const number = cfg ? (method === 'vf' ? cfg.pay.vf : cfg.pay.instapay) : '';
