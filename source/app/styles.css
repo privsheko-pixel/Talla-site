@@ -1175,6 +1175,8 @@ html[lang=en] .h1,html[lang=en] .h2,html[lang=en] .h3{letter-spacing:-.01em}
 .ms-phone{border-radius:28px;overflow:hidden;border:8px solid #000;background:#000;height:min(720px,78vh);overflow-y:auto;box-shadow:0 30px 80px rgba(0,0,0,.4)}
 .ms-pay{display:flex;flex-direction:column;gap:12px;border-color:rgba(255,197,61,.4)}
 .ms-price{color:var(--gold)}
+.ms-renew{display:flex;flex-direction:column;gap:10px;border-color:rgba(255,197,61,.55);background:linear-gradient(180deg,rgba(255,197,61,.08),transparent 70%),var(--card)}
+.ms-renew__note{margin:0;padding:10px 14px;border-radius:12px;background:rgba(56,224,194,.08);border:1px solid rgba(56,224,194,.25);font-size:14px}
 .ms-num{margin:0;padding:12px 14px;border-radius:12px;background:rgba(255,244,230,.05);border:1px solid var(--line2)}
 .ms-proof{max-width:200px;border-radius:12px}
 .ms-savebar{position:fixed;inset-inline:0;bottom:0;z-index:60;display:flex;align-items:center;justify-content:center;gap:16px;padding:12px 16px;background:var(--night2);border-top:1px solid var(--line2);box-shadow:0 -10px 30px rgba(0,0,0,.3)}

@@ -12,6 +12,40 @@ const ERR = { exists: 'الإيميل ده عليه حساب. ادخل بيه.',
 const msg = (e) => ERR[e.message] || errText(e);
 const day = (t) => new Date(t).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' });
 
+/* renewing a published site: the renewal box shows in the last RENEW_DAYS days, after it ends, and while a renewal is being checked */
+const RENEW_DAYS = 45;
+const daysLeft = (t) => Math.ceil((t - Date.now()) / 86400000);
+const leftText = (n) => (n === 1 ? 'فاضل يوم واحد' : n === 2 ? 'فاضل يومين' : `فاضل ${n.toLocaleString('ar-EG')} ${n <= 10 ? 'أيام' : 'يوم'}`);
+const renewState = (s) => {
+  if (s.status !== 'live') return null;
+  const n = s.until ? daysLeft(s.until) : Infinity;
+  const checking = !!(s.renew && !s.renew.auto);
+  return { n, ended: n <= 0, due: n <= RENEW_DAYS, checking, show: n <= RENEW_DAYS || checking || !!s.rnote };
+};
+function SiteStatus({ s }) {
+  const r = renewState(s);
+  if (r && !s.until) return 'منشور';
+  if (r) {
+    if (r.ended) return <>{'اشتراك الموقع خلص يوم'} {day(s.until)}{r.checking ? <> · {'تحويل التجديد بيتراجع'}</> : null}</>;
+    return <>{'منشور لحد'} {day(s.until)}{r.due ? <> · {leftText(r.n)}</> : null}{r.checking ? <> · {'تحويل التجديد بيتراجع'}</> : null}</>;
+  }
+  return { draft: 'لسه مش منشور', pending: 'مستنيين نراجع التحويل', rejected: 'التحويل اترفض' + (s.note ? ': ' + s.note : ''), off: 'الموقع واقف' + (s.note ? ': ' + s.note : '') }[s.status] || '';
+}
+
+function Renew({ s, onDone, show }) {
+  const r = renewState(s);
+  if (!r || !r.show) return null;
+  if (r.checking) {
+    return (
+      <div className="panel ms-renew" role="status">
+        <h3 style={{ margin: 0 }}>وصلنا تحويل التجديد</h3>
+        <p className="dim" style={{ margin: 0 }}>{r.ended ? 'هنراجعه قريب، وموقعك هيرجع يفتح أول ما نفعّل التجديد.' : 'هنراجعه قريب، وموقعك شغال عادي لحد ما نراجعه.'}</p>
+      </div>
+    );
+  }
+  return <Pay s={s} renew={r} onDone={onDone} show={show} />;
+}
+
 function Auth({ onIn }) {
   const [mode, setMode] = useState('signup');
   const [f, setF] = useState({ name: '', email: '', password: '' });
@@ -63,7 +97,7 @@ function NewSite({ onMade, show }) {
   );
 }
 
-function Pay({ s, onDone, show }) {
+function Pay({ s, onDone, show, renew }) {
   const [cur] = useCur();
   const m = money(cur);
   const [cfg, setCfg] = useState(null);
@@ -78,14 +112,22 @@ function Pay({ s, onDone, show }) {
   const send = async () => {
     if (!proof) { show(ERR.proof); return; }
     setBusy(true);
-    try { const r = await call('spay', { body: { h: s.handle, proof, pay: { method, ...f, amount, cur: shownCur } } }); track('purchase', { value: amount, currency: shownCur, content_type: 'product', content_name: 'website' }); onDone(r); show(r.status === 'live' ? 'موقعك اتفعّل!' : 'وصلنا التحويل. هنراجعه ونفعّل موقعك.'); } catch (e) { show(msg(e)); }
+    try {
+      const r = await call('spay', { body: { h: s.handle, proof, pay: { method, ...f, amount, cur: shownCur } } });
+      track('purchase', { value: amount, currency: shownCur, content_type: 'product', content_name: renew ? 'website-renewal' : 'website' });
+      onDone(r);
+      if (renew) show(r.renew && r.renew.auto ? 'اتجدّد! موقعك شغال سنة كمان.' : 'وصلنا التحويل. هنراجعه ونجدّد موقعك.');
+      else show(r.status === 'live' ? 'موقعك اتفعّل!' : 'وصلنا التحويل. هنراجعه ونفعّل موقعك.');
+    } catch (e) { show(msg(e)); }
     setBusy(false);
   };
   const number = cfg ? (method === 'vf' ? cfg.pay.vf : cfg.pay.instapay) : '';
   return (
-    <div className="panel ms-pay">
-      <h3 style={{ margin: 0 }}>انشر موقعك</h3>
+    <div className={'panel ms-pay' + (renew ? ' ms-renew' : '')}>
+      <h3 style={{ margin: 0 }}>{renew ? 'جدّد اشتراك موقعك سنة كمان' : 'انشر موقعك'}</h3>
       <p className="dim" style={{ margin: 0 }}>{s.type === 'me' ? 'موقع شخصي' : 'موقع لشغلك'}، اشتراك سنة: <b className="ms-price">{method === 'intl' || cur === 'EGP' ? m.str(m.val(price)) : price[0].toLocaleString('en-US') + ' ج.م'}</b>{saleOn() && <> (بعد خصم الافتتاح ٥٠٪)</>}</p>
+      {renew && <p className="ms-renew__note">{renew.ended ? 'موقعك هيرجع يفتح أول ما التجديد يتفعّل، والسنة بتبدأ من يومها.' : <>{'السنة الجديدة بتبدأ من'} {day(s.until)}{'، فمش هتخسر ولا يوم.'}</>}</p>}
+      {renew && s.rnote && <p className="cr-err">{'تحويل التجديد اللي فات اترفض:'} {s.rnote}</p>}
       <div className="chips">{[['instapay', 'إنستاباي'], ['vf', 'فودافون كاش']].concat(cfg && cfg.pay.intl ? [['intl', 'من برّه مصر']] : []).map(([k, l]) => <button key={k} type="button" className="chip" aria-pressed={method === k} onClick={() => setMethod(k)}>{l}</button>)}</div>
       {method === 'intl' ? <p className="ms-num" style={{ whiteSpace: 'pre-wrap' }}>{cfg && cfg.pay.intl}</p> : <p className="ms-num">حوّل على <b dir="ltr">{number}</b> {cfg && cfg.pay.name ? '(' + cfg.pay.name + ')' : ''} <button type="button" className="ak-link" onClick={async () => { await copyText(number); show('اتنسخ الرقم'); }}>انسخ</button></p>}
       <div className="cr-fields ak-fields">
@@ -94,7 +136,7 @@ function Pay({ s, onDone, show }) {
       </div>
       <label className="btn btn--ghost btn--block" style={{ cursor: 'pointer' }}><Icon n="photo" size={18} />{proof ? 'غيّر صورة التحويل' : 'ارفع صورة التحويل'}<input type="file" accept="image/*" className="sr" onChange={async (e) => { const fl = e.target.files[0]; if (!fl) return; try { const im = await shrinkImage(fl, 1400, 0.8, 1300000); setProof(im.url); } catch (x) { show('الصورة دي مش راضية تفتح.'); } }} /></label>
       {proof && <img className="ms-proof" src={proof} alt="صورة التحويل" />}
-      <button type="button" className="btn btn--gold btn--block" disabled={busy} onClick={send}>{busy ? 'بنبعت…' : 'ابعت التحويل وانشر'}</button>
+      <button type="button" className="btn btn--gold btn--block" disabled={busy} onClick={send}>{busy ? 'بنبعت…' : renew ? 'ابعت التحويل وجدّد' : 'ابعت التحويل وانشر'}</button>
     </div>
   );
 }
@@ -149,12 +191,13 @@ function Editor({ site, setSite, show }) {
     <div className="ms-ed">
       <div className="ms-form">
         <div className="panel ms-status">
-          <div><b dir="ltr">{location.host}/s/{s.handle}</b><small className="dim">{{ draft: 'لسه مش منشور', pending: 'مستنيين نراجع التحويل', live: 'منشور' + (s.until ? ' لحد ' + day(s.until) : ''), rejected: 'التحويل اترفض' + (s.note ? ': ' + s.note : ''), off: 'الموقع واقف' + (s.note ? ': ' + s.note : '') }[s.status] || ''}</small></div>
+          <div><b dir="ltr">{location.host}/s/{s.handle}</b><small className="dim"><SiteStatus s={s} /></small></div>
           <div className="chips">
             <a className="btn btn--ghost btn--sm" href={'/s/' + s.handle} target="_blank" rel="noopener"><Icon n="eye" size={16} />افتح الموقع</a>
             {s.status === 'live' && <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { await copyText(link); show('اتنسخ اللينك'); }}><Icon n="copy" size={16} />انسخ اللينك</button>}
           </div>
         </div>
+        <Renew s={s} show={show} onDone={(r) => { setS(r); setSite(r); }} />
         <div className="chips ms-tabs">{[['edit', 'عدّل موقعك'], ['stats', 'الزيارات والرسايل']].map(([k, l]) => <button key={k} type="button" className="chip" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
         {tab === 'stats' ? <Inbox s={s} /> : (
           <>

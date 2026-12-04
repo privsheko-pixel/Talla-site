@@ -63,7 +63,10 @@ export const DESIGNS = [
   { id: 'jidariya', ar: 'جدارية', en: 'Fresco', occ: ['wedding', 'engage', 'gather'], style: 'intl', opener: 'door', foil: 'gold', ink: '#5A3020', soft: '#8A6A50', zone: [20, 81], seal: 'wine', tone: 'light', base: '#A8553E', look: 'classic', font: 'naskh' },
   { id: 'nuba', ar: 'أطباق نوبية', en: 'Nubian Plates', occ: ['bday', 'henna', 'gather'], style: 'eg', opener: 'door', foil: 'gold', ink: '#1C3A5C', soft: '#3D5A78', zone: [37, 81], seal: 'gold', tone: 'light', base: '#2D6CAE', look: 'bigdate', font: 'modern', fx: 'confetti', fxc: ['#C8326E', '#E8892A', '#E9B93A', '#3E9A5C', '#6A3E98'] },
   { id: 'bisht', ar: 'بشت وزري', en: 'Bisht & Zari', occ: ['grad', 'katb'], style: 'gulf', opener: 'seal', foil: 'gold', ink: '#2B2118', soft: '#6A5A47', zone: [27, 89], seal: 'gold', tone: 'light', base: '#17120F', look: 'classic', font: 'naskh' },
-  { id: 'hon', ar: 'هون السبوع', en: 'Sebou Mortar', occ: ['sebou'], style: 'eg', opener: 'ribbon', foil: 'gold', ink: '#4A3426', soft: '#7A6250', zone: [28, 71], seal: 'blush', tone: 'light', base: '#B98A3E', look: 'modern', fx: 'sparkle', fxc: ['#FFFFFF', '#F6E3B0'] }
+  { id: 'hon', ar: 'هون السبوع', en: 'Sebou Mortar', occ: ['sebou'], style: 'eg', opener: 'ribbon', foil: 'gold', ink: '#4A3426', soft: '#7A6250', zone: [28, 71], seal: 'blush', tone: 'light', base: '#B98A3E', look: 'modern', fx: 'sparkle', fxc: ['#FFFFFF', '#F6E3B0'] },
+  { id: 'camp', ar: 'ليلة البر', en: 'Desert Camp', occ: ['bday', 'gather'], style: 'kw', opener: 'curtain', foil: 'gold', ink: '#F6EAD2', soft: '#CDBFD6', zone: [9, 50], seal: 'gold', tone: 'dark', base: '#0B1030', look: 'bigdate', fx: 'sparkle', fxc: ['#FFE7A6', '#FFFFFF'] },
+  { id: 'deco', ar: 'ديكو مصري', en: 'Egyptian Deco', occ: ['grad', 'bday'], style: 'eg', opener: 'door', foil: 'gold', ink: '#14302F', soft: '#5B5444', zone: [24, 62], seal: 'gold', tone: 'light', base: '#0F4C4E', look: 'bigdate', font: 'modern', fx: 'sparkle', fxc: ['#C9A24C', '#E9C46A'] },
+  { id: 'ghaf', ar: 'شجرة الغاف', en: 'Ghaf Tree', occ: ['sebou'], style: 'ae', opener: 'ribbon', foil: 'gold', ink: '#4A3A2E', soft: '#7A6A5C', zone: [27, 58], seal: 'blush', tone: 'light', base: '#E9D6C2', look: 'classic', font: 'naskh', fx: 'petals', fxc: ['#FFFFFF', '#F4E3D3', '#DCE6D0'] }
 ];
 
 export const OPENERS = [

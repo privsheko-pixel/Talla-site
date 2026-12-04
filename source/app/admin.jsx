@@ -241,32 +241,58 @@ function Orders({ orders, setOrders, filter, setFilter, show, owner, reload }) {
 
 /* ================================================================== websites */
 const SST = { draft: 'لسه بيتبني', pending: 'مستني مراجعة', live: 'منشور', rejected: 'مرفوض', off: 'موقوف' };
+const SOON_DAYS = 45;
+const dayY = (t) => new Date(t).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short', year: 'numeric' });
+const daysLeft = (t) => Math.ceil((t - Date.now()) / 86400000);
+const renewing = (s) => !!(s.renew && !s.renew.auto);
+const endingSoon = (s) => s.status === 'live' && !!s.until && daysLeft(s.until) <= SOON_DAYS;
+// a ready WhatsApp message reminding the site's owner to renew
+function remindLink(s) {
+  const n = daysLeft(s.until);
+  const ph = String(s.phone || '').replace(/\D/g, '').replace(/^00/, '').replace(/^0/, '20');
+  const txt = `أهلًا${s.name ? ' ' + s.name : ''}، معاك طلّة. اشتراك موقعك ${location.host}/s/${s.handle} ${n <= 0 ? 'خلص يوم' : 'بيخلص يوم'} ${dayY(s.until)}. تقدر تجدّده في دقيقة من صفحة «موقعي»: ${location.origin}/mysite والسنة الجديدة بتبدأ من آخر يوم في اشتراكك، فمش هتخسر ولا يوم.`;
+  return 'https://wa.me/' + ph + '?text=' + encodeURIComponent(txt);
+}
 function SiteRow({ s, onChange, show }) {
   const [proof, setProof] = useState(null);
   const [note, setNote] = useState('');
   const p = s.pay || {};
+  const rn = s.renew;
+  const left = s.status === 'live' && s.until ? daysLeft(s.until) : null;
   const act = async (action) => {
     if ((action === 'reject' || action === 'off') && !note.trim() && !confirm('من غير ما تكتب السبب؟')) return;
-    try { const r = await call('sdecide', { body: { h: s.handle, action, note } }); onChange(r); show({ approve: 'الموقع اتنشر لمدة سنة', reject: 'اترفض', off: 'الموقع اتوقف', on: 'الموقع رجع' }[action]); } catch (e) { show(errText(e)); }
+    const done = rn && action === 'approve' ? (rn.auto ? 'تمام، التجديد اتأكد' : 'الموقع اتجدّد سنة كمان') : rn && action === 'reject' ? 'التجديد اترفض، والموقع شغال لحد آخر يوم في اشتراكه' : { approve: 'الموقع اتنشر لمدة سنة', reject: 'اترفض', off: 'الموقع اتوقف', on: 'الموقع رجع' }[action];
+    try { const r = await call('sdecide', { body: { h: s.handle, action, note } }); onChange(r); setNote(''); show(done); } catch (e) { show(errText(e)); }
   };
   const loadProof = async () => { if (proof) { setProof(null); return; } try { const r = await call('sproof', { q: { h: s.handle } }); setProof(r.proof || ''); } catch (e) { show(errText(e)); } };
   return (
     <article className="ak-card ak-site">
-      <header><h3>{s.name || s.handle}</h3><em className={'ak-st ak-st--' + (s.status === 'live' ? 'live' : s.status === 'pending' ? 'pending' : 'rejected')}>{SST[s.status] || s.status}</em>{s.auto && s.status === 'live' && <em className="ak-st ak-st--auto">اتفعّل تلقائي</em>}</header>
+      <header><h3>{s.name || s.handle}</h3><em className={'ak-st ak-st--' + (s.status === 'live' ? 'live' : s.status === 'pending' ? 'pending' : 'rejected')}>{SST[s.status] || s.status}</em>{s.auto && s.status === 'live' && <em className="ak-st ak-st--auto">اتفعّل تلقائي</em>}
+        {rn && <em className={'ak-st ak-st--' + (rn.auto ? 'auto' : 'pending')}>{rn.auto ? 'اتجدّد تلقائي' : 'طلب تجديد'}</em>}
+        {left !== null && left <= 0 && <em className="ak-st ak-st--rejected">الاشتراك خلص</em>}
+        {left !== null && left > 0 && left <= SOON_DAYS && <em className="ak-st ak-st--pending">{left === 1 ? 'فاضل يوم' : left === 2 ? 'فاضل يومين' : `فاضل ${num(left)} ${left <= 10 ? 'أيام' : 'يوم'}`}</em>}</header>
       <ul className="ak-kv">
         <li><span>اللينك</span><b dir="ltr"><a href={'/s/' + s.handle} target="_blank" rel="noopener">/s/{s.handle}</a></b></li>
         <li><span>النوع</span><b>{s.type === 'me' ? 'موقع شخصي' : 'موقع لشغل'}</b></li>
         <li><span>صاحبه</span><b dir="ltr">{s.owner}</b></li>
         <li><span>اتعمل</span><b>{day(s.created)}</b></li>
         <li><span>المحتوى</span><b>{(s.photos || []).length} صورة · {s.nvid} فيديو · {s.nsvc} خدمة</b></li>
-        {s.until && <li><span>شغال لحد</span><b>{day(s.until)}</b></li>}
-        {p.amount ? <li className="ak-kv__wide"><span>التحويل</span><b>{money(p.amount, p.cur)} · {METHOD[p.method] || p.method} · {p.payer || '—'} <span dir="ltr">{p.phone}</span>{p.country ? ' · ' + flag(p.country) : ''}</b></li> : null}
+        {s.until && <li><span>شغال لحد</span><b>{dayY(s.until)}</b></li>}
+        {p.amount ? <li className="ak-kv__wide"><span>{rn ? 'تحويل التجديد' : 'التحويل'}</span><b>{money(p.amount, p.cur)} · {METHOD[p.method] || p.method} · {p.payer || '—'} <span dir="ltr">{p.phone}</span>{p.country ? ' · ' + flag(p.country) : ''}{p.at ? ' · ' + day(p.at) : ''}</b></li> : null}
+        {(s.paid || []).length > 0 && <li className="ak-kv__wide"><span>دفع قبل كده</span><b>{s.paid.map((x) => money(x.amount, x.cur) + (x.at ? ' (' + dayY(x.at) + ')' : '')).join('، ')}</b></li>}
         {s.note && <li className="ak-kv__wide"><span>ملحوظة</span><b>{s.note}</b></li>}
+        {s.rnote && <li className="ak-kv__wide"><span>سبب رفض التجديد</span><b>{s.rnote}</b></li>}
       </ul>
       {s.status !== 'draft' && <input className="input ak-reason" placeholder="السبب (بيظهر لصاحب الموقع)" value={note} onChange={(e) => setNote(e.target.value)} />}
       <div className="chips ak-actions">
-        {(s.status === 'pending' || (s.status === 'live' && s.auto)) && <button type="button" className="btn btn--gold btn--sm" onClick={() => act('approve')}><Icon n="check" size={16} />{s.auto ? 'التحويل تمام' : 'التحويل وصل، انشره'}</button>}
-        {s.status === 'pending' && <button type="button" className="btn btn--ghost btn--sm" onClick={() => act('reject')}>ارفض</button>}
+        {rn ? <>
+          <button type="button" className="btn btn--gold btn--sm" onClick={() => act('approve')}><Icon n="check" size={16} />{rn.auto ? 'تحويل التجديد تمام' : 'التحويل وصل، جدّده سنة'}</button>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => act('reject')}>ارفض التجديد</button>
+        </> : <>
+          {(s.status === 'pending' || (s.status === 'live' && s.auto)) && <button type="button" className="btn btn--gold btn--sm" onClick={() => act('approve')}><Icon n="check" size={16} />{s.auto ? 'التحويل تمام' : 'التحويل وصل، انشره'}</button>}
+          {s.status === 'pending' && <button type="button" className="btn btn--ghost btn--sm" onClick={() => act('reject')}>ارفض</button>}
+        </>}
+        {endingSoon(s) && !renewing(s) && s.phone && <a className="btn btn--ghost btn--sm" href={remindLink(s)} target="_blank" rel="noopener"><Icon n="chat" size={16} />فكّره يجدّد على واتساب</a>}
         {s.status === 'live' && <button type="button" className="btn btn--ghost btn--sm" onClick={() => act('off')}>وقّف الموقع</button>}
         {s.status === 'off' && <button type="button" className="btn btn--ghost btn--sm" onClick={() => act('on')}>رجّعه</button>}
         {p.amount ? <button type="button" className="btn btn--ghost btn--sm" onClick={loadProof}><Icon n="photo" size={16} />{proof ? 'اخفي التحويل' : 'صورة التحويل'}</button> : null}
@@ -281,11 +307,13 @@ function Sites({ show }) {
   const [f, setF] = useState('pending');
   useEffect(() => { call('asites').then((r) => setList(r.sites)).catch((e) => show(errText(e))); }, []);
   if (!list) return <p className="dim">بنحمّل…</p>;
-  const match = (s) => f === 'all' || s.status === f;
+  // "waiting for review" covers new sites and renewals; "ending soon" is live sites in their last weeks or already ended
+  const is = (s, k) => (k === 'all' ? true : k === 'pending' ? s.status === 'pending' || renewing(s) : k === 'soon' ? endingSoon(s) : s.status === k);
+  const match = (s) => is(s, f);
   return (
     <>
-      <div className="ak-head"><div><h1>المواقع</h1><p className="dim">المواقع اللي العملاء بيبنوها من <a href="/mysite">/mysite</a>. بعد ما العميل يرفع التحويل، بتنشر موقعه لمدة سنة.</p></div></div>
-      <div className="chips" role="group" aria-label="نوع المواقع">{[['pending', 'مستني مراجعة'], ['live', 'منشور'], ['draft', 'لسه بيتبني'], ['off', 'موقوف'], ['all', 'الكل']].map(([k, l]) => <button key={k} type="button" className="chip" aria-pressed={f === k} onClick={() => setF(k)}>{l} ({list.filter((s) => k === 'all' || s.status === k).length})</button>)}</div>
+      <div className="ak-head"><div><h1>المواقع</h1><p className="dim">المواقع اللي العملاء بيبنوها من <a href="/mysite">/mysite</a>. بعد ما العميل يرفع التحويل، بتنشر موقعه لمدة سنة. ولما يجدّد، السنة الجديدة بتبدأ من آخر يوم في اشتراكه.</p></div></div>
+      <div className="chips" role="group" aria-label="نوع المواقع">{[['pending', 'مستني مراجعة'], ['soon', 'قرب يخلص'], ['live', 'منشور'], ['draft', 'لسه بيتبني'], ['off', 'موقوف'], ['all', 'الكل']].map(([k, l]) => <button key={k} type="button" className="chip" aria-pressed={f === k} onClick={() => setF(k)}>{l} ({list.filter((s) => is(s, k)).length})</button>)}</div>
       <div className="ak-cards">{list.filter(match).map((s) => <SiteRow key={s.handle} s={s} show={show} onChange={(r) => setList(list.map((x) => (x.handle === r.handle ? { ...x, ...r } : x)))} />)}</div>
       {!list.filter(match).length && <p className="dim">مفيش مواقع هنا.</p>}
     </>

@@ -1,4 +1,4 @@
-"""Render designs from parts C-E.  python3 run_c.py OUT_DIR name [name ...]"""
+"""Render designs from parts C-H.  python3 run_c.py OUT_DIR name [name ...]"""
 import sys
 import time
 from pathlib import Path
@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from lib import save_jpg  # noqa: E402
 import designs_c as DC  # noqa: E402
 mods = [DC]
-for m in ('designs_d', 'designs_e', 'designs_f', 'designs_g'):
+for m in ('designs_d', 'designs_e', 'designs_f', 'designs_g', 'designs_h'):
     try:
         mods.append(__import__(m))
     except ModuleNotFoundError:

@@ -921,6 +921,7 @@ async function siteOwned(req, h) {
   return { u, s };
 }
 const siteLive = (s) => s && s.status === 'live' && (!s.until || s.until > Date.now());
+const YEAR_MS = 365 * DAY * 1000;
 A.signup = async (req, q, b) => {
   await limit(req, 'login', 8);
   const email = emailOf(b.email);
@@ -996,13 +997,26 @@ A.spay = async (req, q, b) => {
   const proof = typeof b.proof === 'string' ? b.proof : '';
   if (!/^data:image\/(png|jpeg|webp);base64,/.test(proof) || proof.length > MAX_PROOF) fail(400, 'proof');
   const p = b.pay || {};
+  // A site that was published before is renewing. It stays up while the transfer is checked,
+  // and the new year starts from the end of the current one, so no days are lost.
+  const renew = s.status === 'live';
+  const waiting = s.renew && !s.renew.auto; // a new screenshot for a renewal that is still being checked replaces it
+  if (renew && s.pay && s.pay.amount && !waiting) s.paid = [...(s.paid || []), s.pay].slice(-10);
   s.plan = s.type === 'me' ? 'per' : 'biz';
   s.pay = { method: str(p.method, 20), payer: str(p.payer, 60), phone: str(p.phone, 30), amount: Number(p.amount) || 0, cur: str(p.cur, 5) || 'EGP', at: Date.now(), country: str(req.headers['x-vercel-ip-country'], 2) };
-  s.status = 'pending'; s.note = '';
   const cfg = jparse(await db(['GET', K.config]), {}) || {};
-  if (cfg.auto) { s.status = 'live'; s.until = Date.now() + 365 * DAY * 1000; s.auto = true; }
+  if (renew) {
+    const prev = s.renew && s.renew.auto ? s.renew.prev : s.until;
+    s.renew = { at: Date.now(), auto: false };
+    s.rnote = '';
+    if (cfg.auto) { s.renew = { at: Date.now(), auto: true, prev: prev || 0 }; s.until = Math.max(Date.now(), prev || 0) + YEAR_MS; }
+  } else {
+    s.status = 'pending'; s.note = '';
+    if (cfg.auto) { s.status = 'live'; s.until = Date.now() + YEAR_MS; s.auto = true; }
+  }
   await dbp([['SET', SK.proof(h), proof, 'EX', 120 * DAY], ['SET', SK.site(h), JSON.stringify(s)]]);
-  await notifyStaff({ title: s.status === 'live' ? 'موقع جديد واتفعّل تلقائي' : 'موقع جديد مستني موافقة', body: `${s.name || h} (${h}) · ${moneyAr(s.pay.amount, s.pay.cur)}`, url: '/admin#sites', tag: 's-' + h });
+  const title = renew ? (s.renew.auto ? 'موقع اتجدّد تلقائي' : 'تجديد موقع مستني موافقة') : s.status === 'live' ? 'موقع جديد واتفعّل تلقائي' : 'موقع جديد مستني موافقة';
+  await notifyStaff({ title, body: `${s.name || h} (${h}) · ${moneyAr(s.pay.amount, s.pay.cur)}`, url: '/admin#sites', tag: 's-' + h });
   return s;
 };
 A.sget = async (req, q) => {
@@ -1016,7 +1030,7 @@ A.sget = async (req, q) => {
   }
   const day = cairoDay();
   db(['HINCRBY', SK.views(h), day, 1]).catch(() => {});
-  const { owner, pay, note, ...pub } = s;
+  const { owner, pay, paid, note, renew, rnote, ...pub } = s;
   return { status: 'live', site: pub };
 };
 A.smsg = async (req, q, b) => {
@@ -1054,10 +1068,19 @@ A.sdecide = async (req, q, b) => {
   const s = jparse(await db(['GET', SK.site(h)]));
   if (!s) fail(404, 'nf');
   const a = b.action;
-  if (a === 'approve') { s.status = 'live'; s.until = Math.max(Date.now(), s.until || 0) + (s.auto ? 0 : 365 * DAY * 1000); s.auto = false; s.note = ''; }
+  if (a === 'approve' && s.renew) {
+    // renewal: a year on top of the current end date (an automatic renewal already added it)
+    if (!s.renew.auto) s.until = Math.max(Date.now(), s.until || 0) + YEAR_MS;
+    s.renew = null; s.rnote = ''; s.status = 'live'; s.auto = false;
+  } else if (a === 'reject' && s.renew) {
+    // a refused renewal leaves the site running until its current end date
+    if (s.renew.auto) s.until = s.renew.prev || s.until;
+    if (s.paid && s.paid.length) s.pay = s.paid.pop(); // the last accepted payment stays on record
+    s.renew = null; s.rnote = str(b.note, 300);
+  } else if (a === 'approve') { s.status = 'live'; s.until = Math.max(Date.now(), s.until || 0) + (s.auto ? 0 : YEAR_MS); s.auto = false; s.note = ''; }
   else if (a === 'reject') { s.status = 'rejected'; s.note = str(b.note, 300); }
   else if (a === 'off') { s.status = 'off'; s.note = str(b.note, 300); }
-  else if (a === 'on') { s.status = 'live'; if (!s.until || s.until < Date.now()) s.until = Date.now() + 365 * DAY * 1000; }
+  else if (a === 'on') { s.status = 'live'; if (!s.until || s.until < Date.now()) s.until = Date.now() + YEAR_MS; }
   else fail(400, 'action');
   await db(['SET', SK.site(h), JSON.stringify(s)]);
   return s;
