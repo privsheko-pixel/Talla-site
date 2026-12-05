@@ -735,7 +735,15 @@ button,input,select,textarea{font:inherit;color:inherit}
   .db-report{position:absolute;top:0;left:0;right:0;color:#140A33}
   .db-report .panel,.db-report .db-stat{border-color:#ccc;background:#fff}
   .db-report button{display:none}
+  .db-report .db-noprint{display:none}
 }
+/* thank-you after the event */
+.db-thx{margin-bottom:18px;border-color:rgba(255,197,61,.35);background:linear-gradient(160deg,rgba(255,197,61,.1),rgba(255,154,196,.06))}
+.db-thx h3 svg{vertical-align:-3px;color:var(--gold)}
+.db-thx__n{margin:10px 0 0;font-size:14px}
+.ig-after .ig-h{margin:4px 0 6px}
+.ig-after .ig-dim{margin:0 auto 14px;max-width:34ch}
+.ig-after .ig-btn{margin:0 auto}
 
 /* admin */
 @media (max-width:760px){.ad-order{grid-template-columns:70px 1fr}.ad-proof,.ad-proof--load{grid-column:1/-1}}

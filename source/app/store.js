@@ -101,7 +101,7 @@ export async function submitInvite(inv, pay, proof) {
 }
 export const pullHost = (inv) => api('host', { q: { id: inv.sid, key: inv.key } });
 export const pushContent = (inv) => api('save', { body: { id: inv.sid, key: inv.key, inv: content(inv) } });
-export const pushGuests = (inv) => api('save', { body: { id: inv.sid, key: inv.key, guests: (inv.guests || []).map(({ id, name, phone, group, table, max, status, count, sentAt, party }) => ({ id, name, phone, group, table, max, status, count, sentAt, party })) } });
+export const pushGuests = (inv) => api('save', { body: { id: inv.sid, key: inv.key, guests: (inv.guests || []).map(({ id, name, phone, group, table, max, status, count, sentAt, party, thankedAt }) => ({ id, name, phone, group, table, max, status, count, sentAt, party, thankedAt })) } });
 
 /* ---------- preview of a draft on the real guest page ---------- */
 export const setPreview = (inv) => write('talla.preview', content(inv));

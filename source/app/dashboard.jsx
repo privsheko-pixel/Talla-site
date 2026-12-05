@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Page, Invitation, Icon, useToast, copyText, useNow, HELP_URL } from './components.jsx';
-import { occById, fmtDate, fmtTime, arNum, MUSIC, loadDesigns } from './designs.js';
+import { occById, fmtDate, fmtTime, arNum, MUSIC, loadDesigns, eventOver, designById, styleOf } from './designs.js';
 import { listInvites, saveInvite, deleteInvite, addGuests, inviteUrl, entryUrl, doorUrl, wallUrl, pullHost, pushGuests, pushContent, newId } from './store.js';
 import { api, errText, blobToB64, getConfig, shrinkImage } from './api.js';
 import { qrPath } from './qr.js';
@@ -20,6 +20,32 @@ const DEF_MSG_EN = 'Hello {name} 🤍\nWe\'d love to invite you to {title}.\nOpe
 const DEF_REMIND_EN = 'Hello {name} 🤍\nWe\'re waiting for your reply to the invitation to {title}, so we can save you a seat.\nYour invitation:\n{link}';
 const defMsg = (inv) => (msgLang(inv) === 'en' ? DEF_MSG_EN : DEF_MSG);
 const defRemind = (inv) => (msgLang(inv) === 'en' ? DEF_REMIND_EN : DEF_REMIND);
+// thank-you after the event: Egyptian by default, Gulf wording for Gulf designs, with the album link when the album is on
+const THANKS = {
+  eg: ['أهلًا {name} 🤍\nشكرًا إنك نوّرت {title}، وجودك فرّحنا من قلبنا.\n', 'صور اليوم كلها هنا، ولو معاك صور شاركنا بيها:\n{link}', 'ودي دعوتنا للذكرى:\n{link}'],
+  gulf: ['هلا {name} 🤍\nشكرًا على حضورك {title}، نوّرتنا وفرّحتنا.\n', 'صور الحفل كلها هنا، وإذا عندك صور شاركنا فيها:\n{link}', 'ودعوتنا للذكرى:\n{link}'],
+  en: ['Hello {name} 🤍\nThank you for celebrating {title} with us. Having you there meant so much.\n', 'All the photos from the day are here, and you can add yours too:\n{link}', 'Here is our invitation to keep:\n{link}']
+};
+const hasAlbum = (inv) => inv.album !== false;
+const defThanks = (inv) => {
+  const k = msgLang(inv) === 'en' ? 'en' : ['sa', 'kw', 'ae', 'gulf'].includes(styleOf(designById(inv.design))) ? 'gulf' : 'eg';
+  return THANKS[k][0] + THANKS[k][hasAlbum(inv) ? 1 : 2];
+};
+const TPL = { invite: (inv) => inv.waMsg || defMsg(inv), remind: (inv) => inv.waRemind || defRemind(inv), thanks: (inv) => inv.waThanks || defThanks(inv) };
+const thankable = (g) => g.status === 'yes' || g.checkedIn;
+
+/* WhatsApp sending shared by the guest list and the thank-you panel: opens the chat with the message ready, then marks the guest */
+function waTools(inv, setInv, live, show) {
+  const msgFor = (g, kind) => (TPL[kind] || TPL.invite)(inv).replace(/\{name\}/g, g.name).replace(/\{title\}/g, msgLang(inv) === 'en' ? titleEn(inv) : title(inv)).replace(/\{link\}/g, inviteUrl(inv, g, 'wa') + (kind === 'thanks' && hasAlbum(inv) ? '#album' : ''));
+  const send = (g, kind = 'invite') => {
+    if (!live) { show(kind === 'thanks' ? 'الشكر بيشتغل أول ما الدعوة تتفعّل.' : 'الإرسال بيشتغل أول ما الدعوة تتفعّل.'); return; }
+    const ph = normPhone(g.phone);
+    window.open(ph ? `https://wa.me/${ph}?text=${encodeURIComponent(msgFor(g, kind))}` : `https://wa.me/?text=${encodeURIComponent(msgFor(g, kind))}`, '_blank');
+    const mark = kind === 'thanks' ? (x) => ({ ...x, thankedAt: Date.now() }) : (x) => ({ ...x, sentAt: x.sentAt || Date.now() });
+    setInv({ ...inv, guests: inv.guests.map((x) => (x.id === g.id ? mark(x) : x)) });
+  };
+  return { msgFor, send };
+}
 
 function derive(inv, host) {
   const gs = inv.guests || [];
@@ -61,7 +87,7 @@ function Queue({ inv, list, kind, onSent, onClose }) {
       <h3 style={{ margin: '6px 0 4px', fontSize: 26 }}>{g.name}</h3>
       <p className="dim" style={{ margin: '0 0 16px', direction: 'ltr' }}>{g.phone || 'من غير رقم: هتختار الشات بنفسك'}</p>
       <div className="chips" style={{ justifyContent: 'center' }}>
-        <button type="button" className="btn btn--gold" onClick={() => { onSent(g, kind); setI(i + 1); }}><Icon n="send" size={18} />{kind === 'remind' ? 'ابعت التذكير' : 'ابعت الدعوة'}</button>
+        <button type="button" className="btn btn--gold" onClick={() => { onSent(g, kind); setI(i + 1); }}><Icon n={kind === 'thanks' ? 'heart' : 'send'} size={18} />{kind === 'remind' ? 'ابعت التذكير' : kind === 'thanks' ? 'ابعت الشكر' : 'ابعت الدعوة'}</button>
         <button type="button" className="btn btn--ghost" onClick={() => setI(i + 1)}>تخطّي</button>
       </div>
       <p className="dim" style={{ fontSize: 13, marginTop: 14 }}>بعد ما تبعت ارجع هنا، والضيف اللي بعده هيكون جاهز.</p>
@@ -81,13 +107,8 @@ function Guests({ inv, setInv, gs, live, show }) {
   const [tplOpen, setTplOpen] = useState(false);
   const fileRef = useRef();
   const add = (text) => { const next = addGuests(inv, text); const n = next.guests.length - inv.guests.length; setInv(next); setTxt(''); show(n ? `اتضاف ${arNum(n)} ضيف` : 'مفيش أسامي جديدة'); };
-  const msgFor = (g, kind) => (kind === 'remind' ? inv.waRemind || defRemind(inv) : inv.waMsg || defMsg(inv)).replace(/\{name\}/g, g.name).replace(/\{title\}/g, msgLang(inv) === 'en' ? titleEn(inv) : title(inv)).replace(/\{link\}/g, inviteUrl(inv, g, 'wa'));
-  const send = (g, kind = 'invite') => {
-    if (!live) { show('الإرسال بيشتغل أول ما الدعوة تتفعّل.'); return; }
-    const ph = normPhone(g.phone);
-    window.open(ph ? `https://wa.me/${ph}?text=${encodeURIComponent(msgFor(g, kind))}` : `https://wa.me/?text=${encodeURIComponent(msgFor(g, kind))}`, '_blank');
-    setInv({ ...inv, guests: inv.guests.map((x) => (x.id === g.id ? { ...x, sentAt: x.sentAt || Date.now() } : x)) });
-  };
+  const { send } = waTools(inv, setInv, live, show);
+  const over = eventOver(inv);
   const setG = (g, p) => setInv({ ...inv, guests: inv.guests.map((x) => (x.id === g.id ? { ...x, ...p } : x)) });
   const remove = (g) => setInv({ ...inv, guests: inv.guests.filter((x) => x.id !== g.id) });
   const waiting = gs.filter((g) => ['pending', 'sent', 'opened'].includes(g.status));
@@ -149,14 +170,16 @@ function Guests({ inv, setInv, gs, live, show }) {
           <tbody>
             {shown.map((g) => (
               <tr key={g.id}>
-                <td><b>{g.name}</b><small className="dim" style={{ display: 'block' }}>{[g.group, g.phone].filter(Boolean).join(' · ')}{g.opens ? ` · فتحها ${arNum(g.opens)}×` : ''}</small>{g.note && <small style={{ display: 'block', color: 'var(--gold)' }}>«{g.note}»</small>}</td>
+                <td><b>{g.name}</b><small className="dim" style={{ display: 'block' }}>{[g.group, g.phone].filter(Boolean).join(' · ')}{g.opens ? ` · فتحها ${arNum(g.opens)}×` : ''}{g.thankedAt ? ' · اتشكر ✓' : ''}</small>{g.note && <small style={{ display: 'block', color: 'var(--gold)' }}>«{g.note}»</small>}</td>
                 <td><span className="db-pill" style={{ color: ST[g.status][1], borderColor: ST[g.status][1] }}>{ST[g.status][0]}{g.status === 'yes' && g.count > 1 ? ` · ${arNum(g.count)}` : ''}</span>
                   {!g.replied && <select className="db-st" value={['yes', 'no', 'maybe'].includes(g.status) ? g.status : ''} onChange={(e) => setG(g, { status: e.target.value || 'pending' })} aria-label={'سجّل رد ' + g.name + ' بنفسك'}><option value="">سجّل الرد بنفسك</option><option value="yes">جاي</option><option value="maybe">يمكن</option><option value="no">مش جاي</option></select>}
                 </td>
                 <td className="db-cnt"><span className="db-num"><span className="dim db-cnt__l">المقاعد</span><button type="button" aria-label="أقل" onClick={() => setG(g, { max: Math.max(0, (g.max || 0) - 1) })}>−</button>{g.max ? arNum(g.max) : '—'}<button type="button" aria-label="أكتر" onClick={() => setG(g, { max: Math.min(20, (g.max || 0) + 1) })}>+</button></span></td>
                 <td><input className="input db-table" value={g.table || ''} placeholder="—" aria-label={'ترابيزة ' + g.name} onChange={(e) => setG(g, { table: e.target.value.slice(0, 12) })} /></td>
                 {inv.split && <td><select className="db-st" value={g.party || 0} aria-label={'حفلة ' + g.name} onChange={(e) => setG(g, { party: Number(e.target.value) })}><option value={0}>الاتنين</option><option value={1}>{inv.split.l1 || 'الأولى'}</option><option value={2}>{inv.split.l2 || 'التانية'}</option></select></td>}
-                <td><button type="button" className="btn btn--ghost btn--sm" onClick={() => send(g, ['sent', 'opened'].includes(g.status) ? 'remind' : 'invite')}><Icon n="send" size={16} />{['sent', 'opened'].includes(g.status) ? 'ذكّره' : 'واتساب'}</button></td>
+                <td>{over && thankable(g)
+                  ? <button type="button" className="btn btn--ghost btn--sm" onClick={() => send(g, 'thanks')}><Icon n="heart" size={16} />{g.thankedAt ? 'اشكره تاني' : 'اشكره'}</button>
+                  : <button type="button" className="btn btn--ghost btn--sm" onClick={() => send(g, ['sent', 'opened'].includes(g.status) ? 'remind' : 'invite')}><Icon n="send" size={16} />{['sent', 'opened'].includes(g.status) ? 'ذكّره' : 'واتساب'}</button>}</td>
                 <td><div className="db-acts">
                   <button type="button" aria-label="انسخ لينك الضيف" title="انسخ اللينك" onClick={async () => { if (!live) { show('اللينك بيشتغل بعد التفعيل'); return; } await copyText(inviteUrl(inv, g)); show('اتنسخ لينك ' + g.name); }}><Icon n="link" size={18} /></button>
                   <button type="button" aria-label="كود الدخول" title="كود الدخول" onClick={() => (live ? setQr(g) : show('الكود بيشتغل بعد التفعيل'))}><Icon n="qr" size={18} /></button>
@@ -318,6 +341,41 @@ function SongUpload({ inv, setInv, show }) {
   );
 }
 
+function Thanks({ inv, setInv, gs, live, show }) {
+  const came = gs.filter((g) => g.checkedIn);
+  const yes = gs.filter(thankable);
+  const [pick, setWho] = useState('');
+  const who = pick || (came.length ? 'came' : 'yes');   // check-ins arrive with the server data, so the default follows them
+  const [edit, setEdit] = useState(false);
+  const [queue, setQueue] = useState(null);
+  const { send } = waTools(inv, setInv, live, show);
+  const pool = who === 'came' ? came : who === 'yes' ? yes : gs;
+  const left = pool.filter((g) => !g.thankedAt);
+  const done = pool.length - left.length;
+  return (
+    <div className="panel db-thx">
+      <h3 style={{ margin: '0 0 4px', fontSize: 18 }}><Icon n="heart" size={18} /> قول شكرًا لضيوفك</h3>
+      <p className="dim" style={{ margin: '0 0 12px', fontSize: 14 }}>{hasAlbum(inv) ? 'ابعت لكل ضيف رسالة شكر باسمه على واتساب، ومعاها لينك ألبوم اليوم: يشوف الصور ويضيف صوره ورسايله الصوتية.' : 'ابعت لكل ضيف رسالة شكر باسمه على واتساب، ومعاها لينك الدعوة للذكرى.'}</p>
+      <div className="chips" role="group" aria-label="مين يوصله الشكر">
+        {[['came', 'اللي حضروا', came.length], ['yes', 'اللي أكدوا', yes.length], ['all', 'كل المعزومين', gs.length]].map(([k, l, n]) => <button key={k} type="button" className="chip" aria-pressed={who === k} onClick={() => setWho(k)}>{l} ({arNum(n)})</button>)}
+      </div>
+      {pool.length > 0 && <p className="dim db-thx__n">{done ? (left.length ? `اتشكر ${arNum(done)} من ${arNum(pool.length)}` : 'كلهم اتشكروا 🤍') : who === 'came' ? 'اللي اتسجّل وصولهم على الباب.' : ''}</p>}
+      {!pool.length && <p className="dim db-thx__n">{who === 'came' ? 'محدش اتسجّل وصوله على الباب. اختار «اللي أكدوا».' : 'مفيش ضيوف هنا لسه.'}</p>}
+      <div className="chips" style={{ marginTop: 10 }}>
+        <button type="button" className="btn btn--gold btn--sm" disabled={!left.length} onClick={() => (live ? setQueue(left) : show('الشكر بيشتغل أول ما الدعوة تتفعّل.'))}><Icon n="send" size={16} />ابعت الشكر ({arNum(left.length)})</button>
+        <button type="button" className="btn btn--ghost btn--sm" onClick={() => setEdit(!edit)} aria-expanded={edit}><Icon n="edit" size={16} />نص رسالة الشكر</button>
+      </div>
+      {edit && (
+        <div style={{ marginTop: 12 }}>
+          <label className="field">رسالة الشكر<textarea className="textarea" rows="5" value={inv.waThanks || defThanks(inv)} onChange={(e) => setInv({ ...inv, waThanks: e.target.value })} /></label>
+          <p className="dim" style={{ fontSize: 13, margin: '8px 0 0' }}>{'{name}'} اسم الضيف، {'{link}'} لينكه الشخصي، {'{title}'} اسم المناسبة.</p>
+        </div>
+      )}
+      {queue && <Queue inv={inv} list={queue} kind="thanks" onSent={send} onClose={() => setQueue(null)} />}
+    </div>
+  );
+}
+
 function Overview({ inv, setInv, gs, host, live, show }) {
   const now = useNow(60000);
   const yes = gs.filter((g) => g.status === 'yes');
@@ -333,8 +391,10 @@ function Overview({ inv, setInv, gs, host, live, show }) {
   const cities = Object.entries(opens).filter(([k]) => k.startsWith('c:')).map(([k, n]) => { const [name, cc, lat, lon] = k.slice(2).split('|'); return { name, cc, lat: parseFloat(lat), lon: parseFloat(lon), n }; }).sort((a, b) => b.n - a.n);
   const feed = [...gs.filter((g) => g.replied).map((g) => ({ n: g.name, s: g.status, c: g.count, note: g.note, at: g.replied })), ...extra.map((r) => ({ n: r.n, s: r.s, c: r.c, note: r.note, at: r.at }))].sort((a, b) => b.at - a.at).slice(0, 8);
   const [print, setPrint] = useState(false);
+  const over = eventOver(inv);
   return (
     <div className="db-ov">
+      {over && <Thanks inv={inv} setInv={setInv} gs={gs} live={live || !!inv.demo} show={show} />}
       <div className="db-stats">
         <Stat n={people} l="هيحضروا" c="var(--gold)" /><Stat n={c('maybe')} l="يمكن" c="#FF9AC4" /><Stat n={c('no')} l="مش جايين" c="#B4AECD" /><Stat n={waiting} l="لسه مردّوش" c="#7FB2FF" /><Stat n={opens.all || 0} l="فتحة للدعوة" c="#B79CFF" /><Stat n={days} l="يوم فاضل" />
       </div>
@@ -411,14 +471,14 @@ function AlbumTab({ inv, live, show }) {
   );
 }
 
-function Report({ inv, gs, host }) {
+function Report({ inv, setInv, gs, host, live, show }) {
   const yes = gs.filter((g) => g.status === 'yes');
   const came = gs.filter((g) => g.checkedIn);
   const noShow = yes.filter((g) => !g.checkedIn);
   const n = (arr) => arr.reduce((t, g) => t + Math.max(1, g.count || 1), 0);
   const opens = host ? host.opens || {} : {};
   const opened = gs.filter((g) => g.opens || ['opened', 'yes', 'no', 'maybe'].includes(g.status)).length;
-  const after = new Date(inv.date + 'T23:59') < new Date();
+  const after = eventOver(inv);
   return (
     <div className="db-report">
       <div className="db-note"><Icon n="card" size={18} />{after ? 'الفرح خلص، وده التقرير الكامل.' : 'التقرير بيتحدّث لوحده لحد يوم الفرح وبعده.'} <button type="button" className="btn btn--ghost btn--sm" onClick={() => window.print()} style={{ marginInlineStart: 'auto' }}>اطبع أو احفظ PDF</button></div>
@@ -427,6 +487,7 @@ function Report({ inv, gs, host }) {
       <div className="db-stats">
         <Stat n={gs.length} l="معزوم" /><Stat n={opened} l="فتحوا الدعوة" c="#B79CFF" /><Stat n={n(yes)} l="أكدوا (أفراد)" c="var(--gold)" /><Stat n={n(came)} l="حضروا فعلًا" c="#5BE3A0" /><Stat n={(yes.length ? Math.round((came.length / yes.length) * 100) : 0) + '%'} l="نسبة الحضور من المؤكدين" /><Stat n={opens.all || 0} l="مرات فتح الدعوة" />
       </div>
+      {after && <div className="db-noprint" style={{ marginTop: 18 }}><Thanks inv={inv} setInv={setInv} gs={gs} live={live} show={show} /></div>}
       <div className="db-two">
         <div className="panel"><h3 style={{ marginTop: 0, fontSize: 18 }}>حضروا ({arNum(came.length)})</h3><ul className="db-list">{came.map((g) => <li key={g.id}><span><b>{g.name}</b><small>{g.count > 1 ? arNum(g.count) + ' أفراد' : 'فرد'}{g.table ? ' · ترابيزة ' + arNum(g.table) : ''}</small></span></li>)}{!came.length && <li className="dim">لسه محدش اتسجّل وصوله.</li>}</ul></div>
         <div className="panel"><h3 style={{ marginTop: 0, fontSize: 18 }}>أكدوا ومجوش ({arNum(noShow.length)})</h3><ul className="db-list">{noShow.map((g) => <li key={g.id}><span><b>{g.name}</b><small>{g.phone || ''}</small></span></li>)}{!noShow.length && <li className="dim">ولا حد.</li>}</ul></div>
@@ -535,7 +596,7 @@ function App() {
           {tab === 'rp' && <Replies gs={gs} host={inv.demo ? null : host} />}
           {tab === 'al' && <AlbumTab inv={inv} live={live} show={show} />}
           {tab === 'door' && <Door inv={inv} gs={gs} host={host} refresh={refresh} live={live} show={show} />}
-          {tab === 'rep' && <Report inv={inv} gs={gs} host={host} />}
+          {tab === 'rep' && <Report inv={inv} setInv={setInv} gs={gs} host={host} live={live || !!inv.demo} show={show} />}
         </section>
       </div>
       {toast}

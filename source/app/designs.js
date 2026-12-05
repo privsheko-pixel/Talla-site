@@ -66,7 +66,10 @@ export const DESIGNS = [
   { id: 'hon', ar: 'هون السبوع', en: 'Sebou Mortar', occ: ['sebou'], style: 'eg', opener: 'ribbon', foil: 'gold', ink: '#4A3426', soft: '#7A6250', zone: [28, 71], seal: 'blush', tone: 'light', base: '#B98A3E', look: 'modern', fx: 'sparkle', fxc: ['#FFFFFF', '#F6E3B0'] },
   { id: 'camp', ar: 'ليلة البر', en: 'Desert Camp', occ: ['bday', 'gather'], style: 'kw', opener: 'curtain', foil: 'gold', ink: '#F6EAD2', soft: '#CDBFD6', zone: [9, 50], seal: 'gold', tone: 'dark', base: '#0B1030', look: 'bigdate', fx: 'sparkle', fxc: ['#FFE7A6', '#FFFFFF'] },
   { id: 'deco', ar: 'ديكو مصري', en: 'Egyptian Deco', occ: ['grad', 'bday'], style: 'eg', opener: 'door', foil: 'gold', ink: '#14302F', soft: '#5B5444', zone: [24, 62], seal: 'gold', tone: 'light', base: '#0F4C4E', look: 'bigdate', font: 'modern', fx: 'sparkle', fxc: ['#C9A24C', '#E9C46A'] },
-  { id: 'ghaf', ar: 'شجرة الغاف', en: 'Ghaf Tree', occ: ['sebou'], style: 'ae', opener: 'ribbon', foil: 'gold', ink: '#4A3A2E', soft: '#7A6A5C', zone: [27, 58], seal: 'blush', tone: 'light', base: '#E9D6C2', look: 'classic', font: 'naskh', fx: 'petals', fxc: ['#FFFFFF', '#F4E3D3', '#DCE6D0'] }
+  { id: 'ghaf', ar: 'شجرة الغاف', en: 'Ghaf Tree', occ: ['sebou'], style: 'ae', opener: 'ribbon', foil: 'gold', ink: '#4A3A2E', soft: '#7A6A5C', zone: [27, 58], seal: 'blush', tone: 'light', base: '#E9D6C2', look: 'classic', font: 'naskh', fx: 'petals', fxc: ['#FFFFFF', '#F4E3D3', '#DCE6D0'] },
+  { id: 'ghorbal', ar: 'غربال السبوع', en: 'Sebou Sieve', occ: ['sebou'], style: 'eg', opener: 'seal', foil: 'gold', ink: '#3E4A3C', soft: '#6B7666', zone: [31, 69], seal: 'blush', tone: 'light', base: '#DCE4D3', look: 'classic', font: 'naskh', fx: 'petals', fxc: ['#F4D3D6', '#FFFFFF', '#D6E6F2'] },
+  { id: 'ula', ar: 'مناطيد العُلا', en: 'AlUla Balloons', occ: ['grad', 'bday'], style: 'sa', opener: 'door', foil: 'gold', ink: '#2E2747', soft: '#574B6B', zone: [26, 63], seal: 'navy', tone: 'light', base: '#8F8FB9', look: 'bigdate', font: 'modern', fx: 'sparkle', fxc: ['#FFE7C2', '#FFFFFF'] },
+  { id: 'reef', ar: 'شعاب البحر الأحمر', en: 'Red Sea Reef', occ: ['bday', 'sebou'], style: 'eg', opener: 'ribbon', foil: 'gold', ink: '#0F3B5C', soft: '#28597A', zone: [24, 63], seal: 'navy', tone: 'light', base: '#6ACADC', look: 'modern', font: 'modern', fx: 'rise', fxc: ['#FFFFFF', '#D9F6F8'] }
 ];
 
 export const OPENERS = [
@@ -179,6 +182,15 @@ export function fmtDate(iso, lang = 'ar') {
   const wd = dt.getUTCDay();
   if (lang === 'en') return `${DAYS_EN[wd]}, ${MONTHS_EN[m - 1]} ${d}, ${y}`;
   return `${DAYS[wd]} ${arNum(d)} ${MONTHS[m - 1]} ${arNum(y)}`;
+}
+
+// the event counts as over 8 hours after the start of its last party (weddings run late into the night)
+export function eventOver(d, now = Date.now()) {
+  if (!d || !d.date) return false;
+  const parts = [[d.date, d.time]];
+  if (d.split && d.split.date) parts.push([d.split.date, d.split.time || d.time]);
+  const starts = parts.map(([dt, tm]) => new Date(`${dt}T${tm || '20:00'}:00`).getTime()).filter((n) => !Number.isNaN(n));
+  return starts.length > 0 && now > Math.max(...starts) + 8 * 36e5;
 }
 
 export function fmtTime(t, lang = 'ar') {

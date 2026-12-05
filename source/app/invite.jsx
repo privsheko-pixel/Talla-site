@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Invitation, Opener, Icon, useNow, Mark, copyText } from './components.jsx';
-import { designById, occById, fmtDate, fmtTime, arNum, musicUrl, artOf, loadDesigns } from './designs.js';
+import { designById, occById, fmtDate, fmtTime, arNum, musicUrl, artOf, loadDesigns, eventOver } from './designs.js';
 import { api, initPixels, track, shrinkImage, blobToB64, errText } from './api.js';
 import { getMyRsvp, saveMyRsvp, getPreview, demoContent, ls } from './store.js';
 import { qrPath } from './qr.js';
@@ -19,7 +19,8 @@ const T = {
     std: 'احفظوا الميعاد', stdNote: 'الدعوة الكاملة هتوصلكم قريب، بكل التفاصيل.', gallery: 'صورنا', album: 'ألبوم الفرح', albumNote: 'شاركونا صوركم ورسايلكم الصوتية من اليوم، كل الصور بتتجمع هنا.', addPhotos: 'ارفع صور', record: 'سجّل رسالة صوتية', stop: 'وقّف وابعت',
     uploading: 'بيترفع…', uploaded: 'اترفعت، شكرًا!', needName: 'اكتب اسمك الأول', yourName: 'اسمك', demoOnly: 'الرفع شغال في الدعوة الحقيقية بعد النشر.',
     music: 'الموسيقى', playMusic: 'شغّل الموسيقى', replay: 'افتحها تاني', more: 'انزل لتحت', pendingT: 'الدعوة دي بتتجهز', pendingS: 'أصحاب الدعوة لسه بيجهّزوها. جرّب تفتح اللينك كمان شوية.',
-    missingT: 'اللينك ده مش شغال', missingS: 'اتأكد إن اللينك كامل، أو اطلب لينك جديد من صاحب الدعوة.', hijri: 'هجري'
+    missingT: 'اللينك ده مش شغال', missingS: 'اتأكد إن اللينك كامل، أو اطلب لينك جديد من صاحب الدعوة.', hijri: 'هجري',
+    afterK: 'شكرًا إنكم نوّرتونا 🤍', afterH: 'الفرحة كملت بيكم', afterP: 'صور اليوم ورسايلكم كلها في الألبوم تحت، ولو معاكم صور شاركونا بيها.', afterP2: 'كان يوم حلو، وكان أحلى بوجودكم.', afterBtn: 'شوف الصور'
   },
   en: {
     days: 'Days', hours: 'Hours', mins: 'Minutes', secs: 'Seconds', until: 'Until the big day', story: 'Our story', program: 'Schedule', place: 'Venue',
@@ -33,7 +34,8 @@ const T = {
     std: 'Save the date', stdNote: 'The full invitation will follow soon, with all the details.', gallery: 'Our photos', album: 'Event album', albumNote: 'Share your photos and voice messages from the day. Everything gathers here.', addPhotos: 'Upload photos', record: 'Record a voice message', stop: 'Stop & send',
     uploading: 'Uploading…', uploaded: 'Uploaded, thank you!', needName: 'Write your name first', yourName: 'Your name', demoOnly: 'Uploading works on the real invitation after publishing.',
     music: 'Music', playMusic: 'Play music', replay: 'Open again', more: 'Scroll down', pendingT: 'This invitation is almost ready', pendingS: 'The hosts are still preparing it. Please try again a little later.',
-    missingT: 'This link is not working', missingS: 'Make sure the link is complete, or ask the host for a new one.', hijri: 'Hijri'
+    missingT: 'This link is not working', missingS: 'Make sure the link is complete, or ask the host for a new one.', hijri: 'Hijri',
+    afterK: 'Thank you for coming 🤍', afterH: 'You made our day complete', afterP: 'All the photos and messages from the day are in the album below. If you took photos, please add them too.', afterP2: 'It was a beautiful day, and it was better with you there.', afterBtn: 'See the photos'
   }
 };
 
@@ -90,6 +92,19 @@ function Countdown({ d, t, lang }) {
       <p className="ig-kicker">{t.until}</p>
       <div className="ig-count">{parts.map((v, i) => <div key={i}><b>{num(String(v).padStart(i ? 2 : 1, '0'), lang)}</b><span>{labels[i]}</span></div>)}</div>
       <p className="ig-when" style={{ marginBottom: 0 }}>{fmtDate(d.date, lang)}{d.hijri !== false && hijriOf(d.date, lang) ? <><br /><span className="ig-dim">{hijriOf(d.date, lang)}</span></> : null}</p>
+    </section>
+  );
+}
+
+// once the event is over the countdown gives way to a thank-you, with a way into the album
+function AfterParty({ d, t }) {
+  const album = d.album !== false;
+  return (
+    <section className="ig-card ig-after" aria-label={t.afterK}>
+      <p className="ig-kicker">{t.afterK}</p>
+      <h3 className="ig-h">{t.afterH}</h3>
+      <p className="ig-dim">{album ? t.afterP : t.afterP2}</p>
+      {album && <a className="ig-btn" href="#album" onClick={(e) => { const el = document.getElementById('album'); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }}><Icon n="photo" size={18} />{t.afterBtn}</a>}
     </section>
   );
 }
@@ -397,6 +412,7 @@ function App() {
       setLang(q.get('lang') === 'en' && c.d.lang === 'both' ? 'en' : L);
       document.title = `${titleOf(c.d)} | طلّة`;
       if (c.mode === 'live' && ls.read('talla.opened.' + c.sid, false)) setOpened(true);
+      if (location.hash === '#album') setOpened(true);
       const sp = c.d.split;
       if (sp && c.guest && c.guest.p === 2) c.d = { ...c.d, date: sp.date || c.d.date, time: sp.time || c.d.time, venue: sp.venue, address: sp.address, map: sp.map, party: sp.l2 };
       else if (sp && c.guest && c.guest.p === 1) c.d = { ...c.d, party: sp.l1 };
@@ -419,6 +435,11 @@ function App() {
     if (p && p.then) p.then(() => { setPlaying(true); let v = 0; clearInterval(fadeT.current); fadeT.current = setInterval(() => { v = Math.min(0.6, v + 0.04); a.volume = v; if (v >= 0.6) clearInterval(fadeT.current); }, 120); }).catch(() => setPlaying(false));
   };
   const toggleMusic = () => { const a = audio.current; if (!a) return; if (playing) { a.pause(); setPlaying(false); } else startMusic(); };
+  useEffect(() => {
+    if (!opened || location.hash !== '#album') return undefined;
+    const tm = setTimeout(() => { const el = document.getElementById('album'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 450);
+    return () => clearTimeout(tm);
+  }, [opened, !!ctx]);
 
   if (status) return <Status kind={status.kind} design={status.design} t={T.ar} />;
   if (!ctx) return <div className="ig-load"><Mark size={46} /></div>;
@@ -449,6 +470,7 @@ function App() {
   const o = occById(d.occ);
   const mono = o.two && !d.hideBride ? `${(d.n1 || o.d1).trim()[0] || ''} ${(d.n2 || o.d2).trim()[0] || ''}` : (d.hideBride ? (d.n2 || o.d2) : (d.n1 || o.d1)).trim()[0] || '';
   const ctxL = { ...ctx, lang };
+  const over = eventOver(d);
   const onOpen = () => {
     startMusic();
     if (mode === 'live') ls.write('talla.opened.' + sid, true);
@@ -482,7 +504,7 @@ function App() {
             )}
             {(d.message || d.hosts) && <section className="ig-card ig-msg">{d.hosts && <p className="ig-kicker">{t.hosts} {d.hosts}</p>}{d.message && <p className="ig-quote">{d.message}</p>}</section>}
             {d.gallery && d.gallery.length > 0 && <Gallery ids={d.gallery} t={t} />}
-            {d.date && <Countdown d={d} t={t} lang={lang} />}
+            {over ? <AfterParty d={d} t={t} /> : d.date && <Countdown d={d} t={t} lang={lang} />}
             {d.program && d.program.length > 0 && (
               <section className="ig-card"><h3 className="ig-h">{t.program}</h3>
                 <ul className="ig-prog">{d.program.map((p, i) => <li key={i}><span>{p.title}</span><b>{fmtTime(p.time, lang).replace('الساعة ', '')}</b></li>)}</ul>
@@ -495,8 +517,8 @@ function App() {
                 {mapQuery && <iframe className="ig-map" title={t.place} loading="lazy" referrerPolicy="no-referrer-when-downgrade" src={`https://maps.google.com/maps?q=${encodeURIComponent(mapQuery)}&z=15&output=embed`} />}
                 <div className="ig-row">
                   {mapUrl && <a className="ig-btn" href={mapUrl} target="_blank" rel="noopener"><Icon n="pin" size={18} />{t.map}</a>}
-                  <a className="ig-btn ig-btn--ghost" href={gcalUrl(d)} target="_blank" rel="noopener"><Icon n="cal" size={18} />{t.gcal}</a>
-                  <a className="ig-btn ig-btn--ghost" href={icsUrl(d, sid)} download="invitation.ics"><Icon n="cal" size={18} />{t.cal}</a>
+                  {!over && <a className="ig-btn ig-btn--ghost" href={gcalUrl(d)} target="_blank" rel="noopener"><Icon n="cal" size={18} />{t.gcal}</a>}
+                  {!over && <a className="ig-btn ig-btn--ghost" href={icsUrl(d, sid)} download="invitation.ics"><Icon n="cal" size={18} />{t.cal}</a>}
                 </div>
                 {d.dress && <p className="ig-dress"><b>{t.dress}:</b> {d.dress}</p>}
               </section>
@@ -507,7 +529,7 @@ function App() {
                 <p className="ig-when">{fmtDate(d.split.date || d.date, lang)}، {fmtTime(d.split.time || d.time, lang)}</p>
                 <div className="ig-row">
                   <a className="ig-btn" href={d.split.map || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([d.split.venue, d.split.address].filter(Boolean).join(' '))} target="_blank" rel="noopener"><Icon n="pin" size={18} />{t.map}</a>
-                  <a className="ig-btn ig-btn--ghost" href={gcalUrl({ ...d, ...d.split })} target="_blank" rel="noopener"><Icon n="cal" size={18} />{t.gcal}</a>
+                  {!over && <a className="ig-btn ig-btn--ghost" href={gcalUrl({ ...d, ...d.split })} target="_blank" rel="noopener"><Icon n="cal" size={18} />{t.gcal}</a>}
                 </div>
               </section>
             )}
@@ -516,7 +538,7 @@ function App() {
                 <ol className="ig-story">{d.story.map((s, i) => <li key={i}><b>{num(s.year, lang)}</b><span>{s.text}</span></li>)}</ol>
               </section>
             )}
-            <Rsvp ctx={ctxL} t={t} lang={lang} />
+            {!over && <Rsvp ctx={ctxL} t={t} lang={lang} />}
             <Gifts ctx={ctxL} t={t} lang={lang} />
             <Faq d={d} t={t} />
             <Social ctx={ctxL} t={t} />
