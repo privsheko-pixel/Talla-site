@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { createPortal } from 'react-dom';
 import { Page, Icon, useToast, copyText, PRICES, money, useCur, saleOn } from './components.jsx';
 import { api, errText, shrinkImage, getConfig, track } from './api.js';
-import { SiteView, SITE_THEMES, LINKS, embedOf, photoUrl } from './sitekit.jsx';
+import { SiteView, SITE_THEMES, LINKS, embedOf, photoUrl, themeOf } from './sitekit.jsx';
+import { qrMatrix } from './qr.js';
 
 const TOK = 'talla.ctok';
 const getTok = () => { try { return JSON.parse(localStorage.getItem(TOK) || '""'); } catch (e) { return ''; } };
@@ -141,6 +143,170 @@ function Pay({ s, onDone, show, renew }) {
   );
 }
 
+/* ---------- a printable QR card that opens the customer's site ---------- */
+const CARDS = [
+  { id: 'stand', ar: 'كارت للكاونتر', w: 1200, h: 1800, mm: [95, 142.5], cols: 2, n: 2, note: 'كارتين في ورقة A4، كل واحد 9.5 × 14.2 سم' },
+  { id: 'square', ar: 'ستيكر مربع', w: 1200, h: 1200, mm: [80, 80], cols: 2, n: 6, note: '6 ستيكرات في ورقة A4، كل واحد 8 × 8 سم' },
+  { id: 'biz', ar: 'كارت بيزنس', w: 1050, h: 600, mm: [89, 51], cols: 2, n: 10, note: '10 كروت في ورقة A4، بمقاس كارت البيزنس العادي' }
+];
+const cardLink = (h) => location.origin + '/s/' + h + '?s=qr';
+const cardLine = (s) => (s.lang === 'en' ? (s.type === 'me' ? 'Scan to get to know me' : 'Scan to see our work and prices') : (s.type === 'me' ? 'امسح الكود واتعرّف عليّا' : 'امسح الكود وشوف شغلنا وأسعارنا'));
+const lum = (hex) => { const n = parseInt(hex.slice(1), 16); return (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; };
+
+function wrapText(g, text, maxW, maxLines) {
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    const t = cur ? cur + ' ' + w : w;
+    if (!cur || g.measureText(t).width <= maxW) cur = t; else { lines.push(cur); cur = w; }
+  }
+  if (cur) lines.push(cur);
+  return lines.slice(0, maxLines);
+}
+function fitFont(g, text, weight, fam, size, min, maxW) {
+  let sz = size;
+  for (; sz > min; sz -= 2) { g.font = `${weight} ${sz}px ${fam}`; if (g.measureText(text).width <= maxW) break; }
+  g.font = `${weight} ${sz}px ${fam}`;
+  return sz;
+}
+function rrect(g, x, y, w, h, r) {
+  g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+function qrTile(g, text, x, y, size, ink) {
+  g.save();
+  g.shadowColor = 'rgba(0,0,0,.14)'; g.shadowBlur = size * 0.05; g.shadowOffsetY = size * 0.015;
+  g.fillStyle = '#FFFFFF'; rrect(g, x, y, size, size, size * 0.07); g.fill();
+  g.restore();
+  const m = qrMatrix(text);
+  const n = m.length + 6; // keeps a quiet zone of three modules inside the white tile
+  const cell = Math.floor(size / n);
+  const off = Math.round((size - cell * m.length) / 2);
+  g.fillStyle = ink;
+  m.forEach((row, j) => row.forEach((v, i) => { if (v) g.fillRect(x + off + i * cell, y + off + j * cell, cell, cell); }));
+}
+const loadImg = (src) => new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src; });
+
+// Draws the card on a canvas at print size. Text follows the site's own language and look.
+async function drawCard(cv, kind, s, o) {
+  const k = CARDS.find((c) => c.id === kind) || CARDS[0];
+  const t = themeOf(s.theme);
+  const en = s.lang === 'en';
+  const fam = t.font === 'var(--serif)' ? (en ? 'Cormorant' : 'Amiri') : 'Alexandria';
+  try { await Promise.all([document.fonts.load(`700 60px ${fam}`), document.fonts.load('500 40px Alexandria')]); } catch (e) { /* system fonts will do */ }
+  const av = s.avatar ? await loadImg(photoUrl(s.avatar)) : null;
+  cv.width = k.w; cv.height = k.h;
+  const g = cv.getContext('2d');
+  const [c1, c2] = (t.hero.match(/#[0-9a-f]{6}/gi) || [t.bg, t.bg]);
+  const bg = g.createLinearGradient(0, 0, k.w * 0.45, k.h);
+  bg.addColorStop(0, c1); bg.addColorStop(1, c2);
+  g.fillStyle = bg; g.fillRect(0, 0, k.w, k.h);
+  const ink = lum(t.ink) < 0.45 ? t.ink : '#17121F';
+  g.direction = en ? 'ltr' : 'rtl';
+  g.textBaseline = 'alphabetic';
+  const name = (s.name || s.handle).trim();
+  const line = (o.line || '').trim();
+  const url = location.host + '/s/' + s.handle;
+  const phone = o.phone && s.phone ? (en ? 'WhatsApp ' : 'واتساب ') + s.phone : '';
+  const avatar = (cx, cy, r) => {
+    g.save();
+    g.beginPath(); g.arc(cx, cy, r + r * 0.07, 0, Math.PI * 2); g.fillStyle = t.acc; g.fill();
+    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.clip();
+    if (av) {
+      const sc = Math.max((2 * r) / av.width, (2 * r) / av.height);
+      g.drawImage(av, cx - (av.width * sc) / 2, cy - (av.height * sc) / 2, av.width * sc, av.height * sc);
+    } else {
+      g.fillStyle = t.card; g.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+      g.fillStyle = t.acc; g.textAlign = 'center'; g.font = `700 ${Math.round(r * 1.05)}px ${fam}`;
+      g.fillText(name.charAt(0), cx, cy + r * 0.36);
+    }
+    g.restore();
+  };
+  g.fillStyle = t.acc;
+  if (kind === 'biz') {
+    const qs = 430, qx = en ? k.w - 60 - qs : 60, qy = (k.h - qs) / 2 - 8;
+    qrTile(g, cardLink(s.handle), qx, qy, qs, ink);
+    const tx = en ? 60 : k.w - 60, maxW = k.w - qs - 180;
+    avatar(en ? tx + 54 : tx - 54, 116, 50);
+    g.textAlign = en ? 'left' : 'right';
+    g.fillStyle = t.ink; fitFont(g, name, 700, fam, 56, 34, maxW); g.fillText(name, tx, 246);
+    g.fillStyle = t.acc; g.font = '500 30px Alexandria';
+    wrapText(g, line, maxW, 2).forEach((l, i) => g.fillText(l, tx, 302 + i * 42));
+    g.fillStyle = t.soft; g.font = '500 26px Alexandria';
+    g.save(); g.direction = 'ltr'; g.fillText(url, tx, 440); g.restore();
+    if (phone) { g.fillStyle = t.ink; g.font = '500 28px Alexandria'; g.fillText(phone, tx, 490); }
+    g.fillStyle = t.acc; g.fillRect(0, k.h - 22, k.w, 22);
+  } else if (kind === 'square') {
+    g.textAlign = 'center';
+    g.fillStyle = t.ink; fitFont(g, name, 700, fam, 84, 48, k.w - 140); g.fillText(name, k.w / 2, 150);
+    g.fillStyle = t.acc; fitFont(g, line, 500, 'Alexandria', 46, 30, k.w - 160); g.fillText(line, k.w / 2, 232);
+    qrTile(g, cardLink(s.handle), 280, 290, 640, ink);
+    g.fillStyle = t.soft; g.font = '500 40px Alexandria';
+    g.save(); g.direction = 'ltr'; g.fillText(url, k.w / 2, 1032); g.restore();
+    if (phone) { g.fillStyle = t.ink; g.font = '500 38px Alexandria'; g.fillText(phone, k.w / 2, 1094); }
+    g.fillStyle = t.acc; g.fillRect(0, k.h - 34, k.w, 34);
+  } else {
+    avatar(k.w / 2, 250, 140);
+    g.textAlign = 'center';
+    g.fillStyle = t.ink; fitFont(g, name, 700, fam, 96, 54, k.w - 160); g.fillText(name, k.w / 2, 520);
+    g.fillStyle = t.acc; g.font = '500 52px Alexandria';
+    const ls = wrapText(g, line, k.w - 220, 2);
+    ls.forEach((l, i) => g.fillText(l, k.w / 2, 610 + i * 70));
+    const qy = 640 + ls.length * 70;
+    qrTile(g, cardLink(s.handle), 250, qy, 700, ink);
+    g.fillStyle = t.soft; g.font = '500 44px Alexandria';
+    g.save(); g.direction = 'ltr'; g.fillText(url, k.w / 2, qy + 790); g.restore();
+    if (phone) { g.fillStyle = t.ink; g.font = '500 44px Alexandria'; g.fillText(phone, k.w / 2, qy + 860); }
+    g.fillStyle = t.acc; g.fillRect(0, k.h - 46, k.w, 46);
+  }
+}
+
+function QrCard({ s, onClose, show }) {
+  const [kind, setKind] = useState('stand');
+  const [line, setLine] = useState(cardLine(s));
+  const [phone, setPhone] = useState(!!s.phone);
+  const [img, setImg] = useState('');
+  const cv = useRef(null);
+  if (!cv.current && typeof document !== 'undefined') cv.current = document.createElement('canvas');
+  useEffect(() => { const k = (e) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
+  useEffect(() => {
+    let live = true;
+    const tm = setTimeout(async () => {
+      try { await drawCard(cv.current, kind, s, { line, phone }); if (live) setImg(cv.current.toDataURL('image/png')); } catch (e) { if (live) setImg(''); }
+    }, 120);
+    return () => { live = false; clearTimeout(tm); };
+  }, [kind, line, phone, s.name, s.theme, s.avatar, s.lang]);
+  const k = CARDS.find((c) => c.id === kind);
+  const save = () => {
+    try {
+      cv.current.toBlob((b) => {
+        if (!b) { show('مقدرناش نعمل الصورة. جرّب تاني.'); return; }
+        const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${s.handle}-qr-${kind}.png`; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      }, 'image/png');
+    } catch (e) { show('مقدرناش نعمل الصورة. جرّب تاني.'); }
+  };
+  return (
+    <div className="modal" role="dialog" aria-modal="true" aria-label="كارت QR لموقعك" onClick={onClose}>
+      <div className="modal__box ms-qr" onClick={(e) => e.stopPropagation()}>
+        <h3 style={{ margin: 0 }}>كارت QR لموقعك</h3>
+        <p className="dim" style={{ margin: '6px 0 14px' }}>اطبعه وحطه على الكاونتر أو المنيو أو مع الأوردرات. أي حد يمسحه بكاميرا موبايله بيفتح موقعك على طول.</p>
+        <div className="chips">{CARDS.map((c) => <button key={c.id} type="button" className="chip" aria-pressed={kind === c.id} onClick={() => setKind(c.id)}>{c.ar}</button>)}</div>
+        <div className={'ms-qr__pv ms-qr__pv--' + kind}>{img ? <img src={img} alt="شكل الكارت" /> : <span className="dim">بنجهّز الكارت…</span>}</div>
+        <label className="field">الجملة اللي على الكارت<input className="input" value={line} maxLength={60} onChange={(e) => setLine(e.target.value)} dir={s.lang === 'en' ? 'ltr' : 'rtl'} /></label>
+        {s.phone && <label className="ms-qr__chk"><input type="checkbox" checked={phone} onChange={(e) => setPhone(e.target.checked)} />رقم الواتساب على الكارت</label>}
+        <p className="dim ms-hint">{k.note}</p>
+        <div className="chips" style={{ justifyContent: 'center' }}>
+          <button type="button" className="btn btn--gold btn--sm" disabled={!img} onClick={save}><Icon n="photo" size={16} />نزّل الصورة</button>
+          <button type="button" className="btn btn--ghost btn--sm" disabled={!img} onClick={() => window.print()}><Icon n="card" size={16} />اطبع</button>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={onClose}>اقفل</button>
+        </div>
+        {img && createPortal(<div className="ms-qrprint" aria-hidden="true">{Array.from({ length: k.n }, (_, i) => <img key={i} src={img} alt="" style={{ width: k.mm[0] + 'mm', height: k.mm[1] + 'mm' }} />)}</div>, document.body)}
+      </div>
+    </div>
+  );
+}
+
 function Inbox({ s }) {
   const [r, setR] = useState(null);
   useEffect(() => { call('sinbox', { q: { h: s.handle } }).then(setR).catch(() => setR({ msgs: [], views: {} })); }, [s.handle]);
@@ -149,6 +315,7 @@ function Inbox({ s }) {
   return (
     <div className="panel">
       <h3 style={{ marginTop: 0 }}>زيارات موقعك: {total.toLocaleString('ar-EG')}</h3>
+      {r.qr > 0 && <p className="dim" style={{ marginTop: -6 }}>{'جم من كارت الـQR:'} {r.qr.toLocaleString('ar-EG')}</p>}
       {s.type !== 'me' && (<><h3>رسايل العملاء ({r.msgs.length.toLocaleString('ar-EG')})</h3>
         {!r.msgs.length && <p className="dim">لسه مفيش رسايل. أي حد يبعت استفسار من موقعك هيظهر هنا.</p>}
         <ul className="ak-rows">{r.msgs.map((x, i) => <li key={i}><span><b>{x.n || 'من غير اسم'}{x.p && <> · <a dir="ltr" href={'https://wa.me/' + x.p.replace(/\D/g, '').replace(/^0/, '20')} target="_blank" rel="noopener">{x.p}</a></>}</b><small>{x.t}</small><small>{day(x.at)}</small></span></li>)}</ul></>)}
@@ -162,6 +329,7 @@ function Editor({ site, setSite, show }) {
   const [busy, setBusy] = useState(false);
   const [vtext, setVtext] = useState((site.videos || []).join('\n'));
   const [tab, setTab] = useState('edit');
+  const [qr, setQr] = useState(false);
   const ref = useRef();
   const avRef = useRef();
   useEffect(() => { setS(site); setVtext((site.videos || []).join('\n')); setDirty(false); }, [site.handle]);
@@ -195,8 +363,10 @@ function Editor({ site, setSite, show }) {
           <div className="chips">
             <a className="btn btn--ghost btn--sm" href={'/s/' + s.handle} target="_blank" rel="noopener"><Icon n="eye" size={16} />افتح الموقع</a>
             {s.status === 'live' && <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { await copyText(link); show('اتنسخ اللينك'); }}><Icon n="copy" size={16} />انسخ اللينك</button>}
+            {s.status === 'live' && <button type="button" className="btn btn--ghost btn--sm" onClick={() => setQr(true)}><Icon n="qr" size={16} />كارت QR</button>}
           </div>
         </div>
+        {qr && <QrCard s={view} show={show} onClose={() => setQr(false)} />}
         <Renew s={s} show={show} onDone={(r) => { setS(r); setSite(r); }} />
         <div className="chips ms-tabs">{[['edit', 'عدّل موقعك'], ['stats', 'الزيارات والرسايل']].map(([k, l]) => <button key={k} type="button" className="chip" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
         {tab === 'stats' ? <Inbox s={s} /> : (

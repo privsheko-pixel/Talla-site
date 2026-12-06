@@ -5,13 +5,16 @@ import { api } from './api.js';
 import { SiteView } from './sitekit.jsx';
 
 const handle = decodeURIComponent(location.pathname.split('/').filter(Boolean).pop() || '').toLowerCase();
+// ?s=qr marks a visit that came from scanning the site's printed QR card
+const src = new URLSearchParams(location.search).get('s') === 'qr' ? 'qr' : '';
 const tok = (() => { try { return JSON.parse(localStorage.getItem('talla.ctok') || '""') || JSON.parse(localStorage.getItem('talla.atok') || '""'); } catch (e) { return ''; } })();
 
 function App() {
   const [r, setR] = useState(null);
   useEffect(() => {
-    api('sget', { q: { h: handle }, admin: tok || undefined }).then((x) => {
+    api('sget', { q: { h: handle, s: src }, admin: tok || undefined }).then((x) => {
       setR(x);
+      if (src) try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* keep the address as it is */ }
       if (x.site) document.title = (x.site.name || handle) + ' | طلّة';
     }).catch(() => setR({ status: 'nf' }));
   }, []);

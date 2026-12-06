@@ -1029,7 +1029,9 @@ A.sget = async (req, q) => {
     return { status: 'preview', site: s };
   }
   const day = cairoDay();
-  db(['HINCRBY', SK.views(h), day, 1]).catch(() => {});
+  // visits that came from scanning the printed QR card are also counted on their own
+  if (q.s === 'qr') dbp([['HINCRBY', SK.views(h), day, 1], ['HINCRBY', SK.views(h), 'qr', 1]]).catch(() => {});
+  else db(['HINCRBY', SK.views(h), day, 1]).catch(() => {});
   const { owner, pay, paid, note, renew, rnote, ...pub } = s;
   return { status: 'live', site: pub };
 };
@@ -1048,8 +1050,12 @@ A.sinbox = async (req, q) => {
   await siteOwned(req, h);
   const [msgs, views] = await dbp([['LRANGE', SK.inbox(h), 0, 99], ['HGETALL', SK.views(h)]]);
   const v = {};
-  for (let i = 0; i + 1 < (views || []).length; i += 2) v[views[i]] = Number(views[i + 1]);
-  return { msgs: (msgs || []).map(jparse).filter(Boolean), views: v };
+  let qr = 0;
+  for (let i = 0; i + 1 < (views || []).length; i += 2) {
+    if (views[i] === 'qr') qr = Number(views[i + 1]) || 0;
+    else v[views[i]] = Number(views[i + 1]);
+  }
+  return { msgs: (msgs || []).map(jparse).filter(Boolean), views: v, qr };
 };
 // admin
 A.asites = async (req) => {

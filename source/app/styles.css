@@ -1188,6 +1188,27 @@ html[lang=en] .h1,html[lang=en] .h2,html[lang=en] .h3{letter-spacing:-.01em}
 .ms-num{margin:0;padding:12px 14px;border-radius:12px;background:rgba(255,244,230,.05);border:1px solid var(--line2)}
 .ms-proof{max-width:200px;border-radius:12px}
 .ms-savebar{position:fixed;inset-inline:0;bottom:0;z-index:60;display:flex;align-items:center;justify-content:center;gap:16px;padding:12px 16px;background:var(--night2);border-top:1px solid var(--line2);box-shadow:0 -10px 30px rgba(0,0,0,.3)}
+/* QR card for a customer's site */
+.ms-qr{max-width:520px;display:flex;flex-direction:column;gap:12px;text-align:center}
+.ms-qr>*{flex-shrink:0}
+.ms-qr .chips{justify-content:center}
+.ms-qr .field{text-align:start}
+.ms-qr__pv{display:grid;place-items:center;min-height:200px;padding:14px;border-radius:18px;background:rgba(255,244,230,.05);border:1px solid var(--line2)}
+.ms-qr__pv img{display:block;max-width:100%;border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.ms-qr__pv--stand img{max-height:min(42vh,360px)}
+.ms-qr__pv--square img{max-height:min(36vh,290px)}
+.ms-qr__pv--biz img{width:min(100%,380px)}
+.ms-qr__chk{display:flex;align-items:center;gap:8px;font-size:15px;cursor:pointer;justify-content:center}
+.ms-qr__chk input{width:18px;height:18px;accent-color:var(--gold)}
+.ms-qrprint{display:none}
+@media print{
+  @page{size:A4;margin:10mm}
+  body:has(>.ms-qrprint){background:#fff!important}
+  body:has(>.ms-qrprint)>*:not(.ms-qrprint){display:none!important}
+  body>.ms-qrprint{display:grid;grid-template-columns:repeat(2,max-content);justify-content:center;align-content:start;gap:5mm;background:#fff}
+  .ms-qrprint,.ms-qrprint *{visibility:visible}
+  .ms-qrprint img{display:block;outline:.2mm dashed #b5b5b5;outline-offset:1.5mm;break-inside:avoid}
+}
 .st-demo{display:flex;flex-direction:column;gap:14px;align-items:stretch;width:min(400px,100%);margin:0 auto}
 .ak-site header{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .ak-site header h3{margin:0}
