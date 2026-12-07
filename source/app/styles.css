@@ -1227,3 +1227,39 @@ html[lang=en] .h1,html[lang=en] .h2,html[lang=en] .h3{letter-spacing:-.01em}
 .ak-push__nudge{flex-wrap:wrap;align-items:center}
 .ak-push__nudge>span:first-of-type{flex:1 1 220px}
 .ak-push__nudge .ak-actions{display:flex;align-items:center;gap:14px;margin:0}
+/* ---------- partner promo kit: story, post and A4 flyer ---------- */
+.pp-kit{display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:24px;align-items:center}
+.pp-kit__fan{position:relative;height:178px}
+.pp-kit__fan img{position:absolute;top:10px;left:50%;width:84px;aspect-ratio:9/16;object-fit:cover;border-radius:10px;box-shadow:0 10px 24px rgba(0,0,0,.4);border:1px solid var(--line2)}
+.pp-kit__fan img:nth-child(1){transform:translateX(-50%);z-index:2;top:0;width:96px}
+.pp-kit__fan img:nth-child(2){transform:translateX(-118%) rotate(-8deg)}
+.pp-kit__fan img:nth-child(3){transform:translateX(18%) rotate(8deg)}
+.pk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start}
+.pk-opts{display:flex;flex-direction:column;gap:12px}
+.pk-row{display:flex;flex-direction:column;gap:6px}
+.pk-lbl{font-size:13px;color:var(--dim);font-weight:600}
+.pk-chk{display:flex;align-items:center;gap:8px;font-size:15px;cursor:pointer}
+.pk-chk input{width:18px;height:18px;accent-color:var(--gold)}
+.pk-opts .ak-hint{margin:0}
+.pk-acts{margin-top:2px}
+.pk-pv{display:grid;place-items:center;min-height:320px;padding:14px;border-radius:18px;background:rgba(255,244,230,.05);border:1px solid var(--line2)}
+.pk-pv img{display:block;max-width:100%;border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.4)}
+.pk-pv--story img{max-height:min(68vh,620px)}
+.pk-pv--post img{max-height:min(60vh,520px)}
+.pk-pv--flyer img{max-height:min(66vh,600px)}
+.pk-print{display:none}
+@media (max-width:760px){
+  .pp-kit{grid-template-columns:1fr}
+  .pp-kit__fan{order:-1;height:170px}
+  .pk{grid-template-columns:1fr}
+  .pk-pv{order:-1;min-height:220px}
+  .pk-pv--story img{max-height:52vh}
+  .pk-pv--post img,.pk-pv--flyer img{max-height:48vh}
+}
+@media print{
+  body:has(>.pk-print){background:#fff!important}
+  body:has(>.pk-print)>*:not(.pk-print){display:none!important}
+  body>.pk-print{display:block;background:#fff}
+  .pk-print,.pk-print *{visibility:visible}
+  .pk-print img{display:block;width:190mm;height:auto;margin:0 auto;break-inside:avoid}
+}

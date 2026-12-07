@@ -19,7 +19,7 @@ export const when = (t) => new Date(t).toLocaleString('ar-EG', { day: 'numeric',
 const COUNTRY = { EG: 'مصر', SA: 'السعودية', AE: 'الإمارات', KW: 'الكويت', QA: 'قطر', OM: 'عُمان', BH: 'البحرين', JO: 'الأردن', LB: 'لبنان', IQ: 'العراق', MA: 'المغرب', TN: 'تونس', DZ: 'الجزائر', LY: 'ليبيا', SD: 'السودان', US: 'أمريكا', GB: 'بريطانيا', DE: 'ألمانيا', FR: 'فرنسا', IT: 'إيطاليا', NL: 'هولندا', ES: 'إسبانيا', CA: 'كندا', AU: 'أستراليا', TR: 'تركيا', XX: 'مش معروف' };
 export const flag = (cc) => (/^[A-Z]{2}$/.test(cc || '') && cc !== 'XX' ? String.fromCodePoint(...[...cc].map((c) => 127397 + c.charCodeAt(0))) : '🌐');
 export const country = (cc) => COUNTRY[cc] || cc || 'مش معروف';
-const SRC = { direct: 'مباشر', instagram: 'إنستجرام', facebook: 'فيسبوك', tiktok: 'تيك توك', google: 'جوجل', whatsapp: 'واتساب', snapchat: 'سناب شات', x: 'إكس', partner: 'لينك شريك' };
+const SRC = { direct: 'مباشر', instagram: 'إنستجرام', facebook: 'فيسبوك', tiktok: 'تيك توك', google: 'جوجل', whatsapp: 'واتساب', snapchat: 'سناب شات', x: 'إكس', partner: 'لينك شريك', kit: 'فلاير شريك' };
 export const source = (s) => SRC[s] || s;
 
 /* ---------- small UI ---------- */

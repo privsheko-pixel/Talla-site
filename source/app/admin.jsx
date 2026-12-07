@@ -5,6 +5,7 @@ import { occById, fmtDate, DESIGNS, OCCASIONS, OPENERS, loadDesigns } from './de
 import { errText, shrinkImage } from './api.js';
 import { ls } from './store.js';
 import { call, getToken, setToken, SignIn, useMe, Kpi, Bars, TopList, sorted, Modal, money, moneyMap, num, day, when, flag, country, source } from './adminkit.jsx';
+import { PromoKit } from './promokit.jsx';
 
 // keep someone who used the old admin key on this device signed in, until they make an email and password
 if (!getToken() && ls.read('talla.admin', '')) setToken(ls.read('talla.admin', ''));
@@ -466,6 +467,7 @@ function Partners({ cfg, setCfg, orders, an, show }) {
   const [form, setForm] = useState(null);
   const [pay, setPay] = useState(null);
   const [report, setReport] = useState(null);
+  const [kit, setKit] = useState(null);
   const list = [...(cfg.partners || [])].sort((a, b) => (b.since || 0) - (a.since || 0));
   const stats = (code) => {
     const mine = orders.filter((o) => o.pay && o.pay.ref === code && o.pay.kind !== 'promo');
@@ -505,6 +507,7 @@ function Partners({ cfg, setCfg, orders, an, show }) {
               <div className="chips ak-actions">
                 <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { await copyText(link); show('اتنسخ لينك ' + p.name); }}><Icon n="copy" size={16} />انسخ اللينك</button>
                 <button type="button" className="btn btn--ghost btn--sm" onClick={() => setReport(p)}><Icon n="chart" size={16} />التقرير</button>
+                <button type="button" className="btn btn--ghost btn--sm" onClick={() => setKit(p)}><Icon n="photo" size={16} />مواد دعاية</button>
                 <button type="button" className="btn btn--ghost btn--sm" onClick={() => setPay(p)}><Icon n="wallet" size={16} />الحساب والتحويلات</button>
                 <button type="button" className="btn btn--ghost btn--sm" onClick={() => setForm(p)}><Icon n="edit" size={16} />عدّل</button>
                 <button type="button" className="btn btn--ghost btn--sm ak-danger" onClick={() => del(p)} aria-label={'امسح ' + p.name}><Icon n="trash" size={16} /></button>
@@ -516,6 +519,7 @@ function Partners({ cfg, setCfg, orders, an, show }) {
       {form && <PartnerForm p={form.code ? form : null} show={show} onClose={() => setForm(null)} onSaved={(r) => setCfg({ ...cfg, partners: [...(cfg.partners || []).filter((x) => x.code !== r.code), r] })} />}
       {pay && <Payout p={pay} show={show} onClose={() => setPay(null)} />}
       {report && <PartnerReport p={report} show={show} onClose={() => setReport(null)} />}
+      {kit && <PromoKit p={kit} show={show} admin onClose={() => setKit(null)} />}
     </>
   );
 }

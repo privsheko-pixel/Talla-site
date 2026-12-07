@@ -5,6 +5,8 @@ import { occById, fmtDate } from './designs.js';
 import { errText } from './api.js';
 import { qrPath } from './qr.js';
 import { call, SignIn, useMe, Kpi, Bars, money, moneyMap, num, when, flag, country } from './adminkit.jsx';
+import { PromoKit, kitDesigns } from './promokit.jsx';
+import { artOf } from './designs.js';
 
 const ST = { pending: 'مستني مراجعة التحويل', live: 'اتفعّلت', rejected: 'اترفضت' };
 
@@ -67,6 +69,7 @@ function Portal({ me, out, show }) {
   const [days, setDays] = useState(30);
   const [r, setR] = useState(null);
   const [err, setErr] = useState('');
+  const [kit, setKit] = useState(false);
   useEffect(() => { setR(null); call('pstats', { q: { days } }).then((x) => { setR(x); setErr(''); }).catch((e) => { if (e.status === 403) out(); else setErr(errText(e)); }); }, [days]);
   if (err) return <p className="cr-err" role="alert">{err}</p>;
   if (!r) return <p className="dim">بنحمّل أرقامك…</p>;
@@ -119,6 +122,15 @@ function Portal({ me, out, show }) {
           <p className="dim ak-hint">العمولة بتتحسب على الدعوات اللي اتفعّلت بس. لو عندك سؤال عن حسابك كلّمنا واتساب على <a href="https://wa.me/201090858139" target="_blank" rel="noopener" dir="ltr">01090858139</a>.</p>
         </section>
       </div>
+      <section className="ak-card pp-kit">
+        <div>
+          <h3>مواد دعاية جاهزة باسمك</h3>
+          <p className="dim ak-hint">ستوري وبوست بتصاميم طلّة الحقيقية وكودك <b dir="ltr">{p.code}</b> عليهم، وفلاير A4 فيه QR بلينكك تطبعه وتحطه في مكانك. اختار اللهجة والمناسبات، ونزّلها صورة أو احفظها PDF.</p>
+          <button type="button" className="btn btn--gold btn--sm" onClick={() => setKit(true)}><Icon n="photo" size={16} />اعمل مواد الدعاية</button>
+        </div>
+        <div className="pp-kit__fan" aria-hidden="true">{kitDesigns('wedding', 'eg').map((x) => <img key={x.d.id} src={artOf(x.d, true)} alt="" loading="lazy" />)}</div>
+      </section>
+      {kit && <PromoKit p={p} show={show} onClose={() => setKit(false)} />}
       <section className="ak-card">
         <h3>كلام جاهز تنشره</h3>
         <p className="dim ak-hint">انسخ وانشر في البوست أو الستوري أو الواتساب. اللينك بتاعك جوه الكلام.</p>
