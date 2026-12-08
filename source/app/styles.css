@@ -741,6 +741,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .db-thx{margin-bottom:18px;border-color:rgba(255,197,61,.35);background:linear-gradient(160deg,rgba(255,197,61,.1),rgba(255,154,196,.06))}
 .db-thx h3 svg{vertical-align:-3px;color:var(--gold)}
 .db-thx__n{margin:10px 0 0;font-size:14px}
+.db-eve{border-color:rgba(127,178,255,.4);background:linear-gradient(160deg,rgba(127,178,255,.1),rgba(255,197,61,.05))}
+.db-eve__pv{margin:0;padding:12px 14px;border-radius:12px;background:rgba(255,244,230,.06);border:1px solid rgba(255,244,230,.12);font-family:var(--ui);font-size:14px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
 .ig-after .ig-h{margin:4px 0 6px}
 .ig-after .ig-dim{margin:0 auto 14px;max-width:34ch}
 .ig-after .ig-btn{margin:0 auto}

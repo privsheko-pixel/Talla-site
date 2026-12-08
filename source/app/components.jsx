@@ -193,7 +193,7 @@ export function Invitation({ design, occ = 'wedding', n1, n2, date = '2027-05-13
       <div className="inv__sheen" />
       {d.tone === 'dark' && !still && !d.fx && <div className="dust" aria-hidden="true">{dust.map((p, i) => <i key={i} style={{ left: p.l + '%', top: p.t + '%', animationDelay: p.d + 's', transform: `scale(${p.s})` }} />)}</div>}
       {d.fx && !still && !small && <div className={'fx fx--' + d.fx} aria-hidden="true">{dust.map((p, i) => <i key={i} style={{ left: p.l + '%', top: d.fx === 'sparkle' ? p.t * 0.95 + '%' : undefined, animationDelay: -(p.d * 1.9) + 's', animationDuration: (d.fx === 'sparkle' ? 2.6 + p.s * 2 : 8 + p.s * 5) + 's', '--c': (d.fxc || ['#fff'])[i % (d.fxc || ['#fff']).length], '--r': Math.round(p.s * 300) + 'deg', '--x': ((p.l % 7) - 3) * 2 + 'cqw' }} />)}</div>}
-      <div className="inv__text" style={{ top: d.zone[0] + '%', height: d.zone[1] - d.zone[0] + '%' }}>
+      <div className="inv__text" style={{ top: d.zone[0] + '%', height: d.zone[1] - d.zone[0] + '%', ...(d.pad ? { left: d.pad + '%', right: d.pad + '%' } : null) }}>
         <p className="inv__line">{line || (en ? o.lineEn : o.line)}</p>
         <p className={nameCls} style={{ '--nsize': nameSize(a) + 'cqw' }}>{a}</p>
         {two && b && <><p className={'inv__amp foil foil--' + d.foil + (en ? ' inv__en' : '')}>{en ? '&' : 'و'}</p><p className={nameCls} style={{ '--nsize': nameSize(b) + 'cqw' }}>{b}</p></>}
@@ -316,7 +316,7 @@ export const INCLUDED = [
   ['music', 'موسيقى خلفية، أو أغنيتكم انتو'],
   ['users', 'لينك خاص لكل ضيف باسمه، وضيوف من غير حد'],
   ['check', 'تأكيد حضور: جاي، مش جاي، يمكن، مع عدد الأفراد'],
-  ['send', 'إرسال على واتساب برسالة باسم كل ضيف، وتذكير للي مردّوش'],
+  ['send', 'إرسال على واتساب برسالة باسم كل ضيف، وتذكير للي مردّوش، وتفكير بالميعاد قبلها بيوم'],
   ['qr', 'كود دخول لكل ضيف ووضع الباب بيسجّل الحضور'],
   ['table', 'كل ضيف يعرف ترابيزته من جوه الدعوة'],
   ['photo', 'ألبوم بيرفع فيه الضيوف صورهم ورسايل صوتية، وشاشة صور لايف للقاعة'],

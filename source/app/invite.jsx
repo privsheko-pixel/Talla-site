@@ -112,7 +112,7 @@ function AfterParty({ d, t }) {
 function EntryPass({ url, guest, t, lang, count }) {
   const { d, size } = useMemo(() => qrPath(url), [url]);
   return (
-    <section className="ig-card ig-pass" aria-label={t.pass}>
+    <section className="ig-card ig-pass" id="pass" aria-label={t.pass}>
       <p className="ig-kicker">{t.pass}</p>
       <h3 className="ig-h" style={{ marginBottom: 6 }}>{guest.n}</h3>
       <p className="ig-dim" style={{ margin: '0 0 14px' }}>{count > 1 ? t.seatsN(count) : ''}{guest.t ? `${count > 1 ? '، ' : ''}${t.table} ${num(guest.t, lang)}` : ''}</p>
@@ -412,7 +412,7 @@ function App() {
       setLang(q.get('lang') === 'en' && c.d.lang === 'both' ? 'en' : L);
       document.title = `${titleOf(c.d)} | طلّة`;
       if (c.mode === 'live' && ls.read('talla.opened.' + c.sid, false)) setOpened(true);
-      if (location.hash === '#album') setOpened(true);
+      if (location.hash === '#album' || location.hash === '#pass') setOpened(true);
       const sp = c.d.split;
       if (sp && c.guest && c.guest.p === 2) c.d = { ...c.d, date: sp.date || c.d.date, time: sp.time || c.d.time, venue: sp.venue, address: sp.address, map: sp.map, party: sp.l2 };
       else if (sp && c.guest && c.guest.p === 1) c.d = { ...c.d, party: sp.l1 };
@@ -436,8 +436,9 @@ function App() {
   };
   const toggleMusic = () => { const a = audio.current; if (!a) return; if (playing) { a.pause(); setPlaying(false); } else startMusic(); };
   useEffect(() => {
-    if (!opened || location.hash !== '#album') return undefined;
-    const tm = setTimeout(() => { const el = document.getElementById('album'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 450);
+    if (!opened || (location.hash !== '#album' && location.hash !== '#pass')) return undefined;
+    // #pass (the reminder before the event) lands on the entry pass, or on the RSVP form if the guest hasn't replied
+    const tm = setTimeout(() => { const el = location.hash === '#pass' ? document.getElementById('pass') || document.getElementById('rsvp') : document.getElementById('album'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 450);
     return () => clearTimeout(tm);
   }, [opened, !!ctx]);
 

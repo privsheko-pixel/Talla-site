@@ -31,17 +31,79 @@ const defThanks = (inv) => {
   const k = msgLang(inv) === 'en' ? 'en' : ['sa', 'kw', 'ae', 'gulf'].includes(styleOf(designById(inv.design))) ? 'gulf' : 'eg';
   return THANKS[k][0] + THANKS[k][hasAlbum(inv) ? 1 : 2];
 };
-const TPL = { invite: (inv) => inv.waMsg || defMsg(inv), remind: (inv) => inv.waRemind || defRemind(inv), thanks: (inv) => inv.waThanks || defThanks(inv) };
+const isGulf = (inv) => ['sa', 'kw', 'ae', 'gulf'].includes(styleOf(designById(inv.design)));
+// reminder of the date for guests who said yes, sent in the last days before the event: the day, time and place are worked out when it goes out
+const EVE = {
+  eg: 'أهلًا {name} 🤍\nبنفكّرك إن {title} {when}، ومستنيينك.\n📍 {place}\n{map}\nترابيزتك رقم {table}.\nكود دخولك وكل التفاصيل في لينكك:\n{link}',
+  gulf: 'هلا {name} 🤍\nنذكّرك بموعد {title} {when}، وننتظرك.\n📍 {place}\n{map}\nطاولتك رقم {table}.\nبطاقة دخولك وتفاصيل الحفل في رابطك:\n{link}',
+  en: 'Hello {name} 🤍\nJust a reminder: {title} is {when}, and we look forward to seeing you.\n📍 {place}\n{map}\nYour table: {table}.\nYour entry pass and all the details are in your invitation:\n{link}'
+};
+const defEve = (inv) => EVE[msgLang(inv) === 'en' ? 'en' : isGulf(inv) ? 'gulf' : 'eg'];
+const EVE_DAYS = 3;
+const DAYS_GULF = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const DAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+// the parties a guest is invited to: both when the event is split and the guest isn't assigned to one
+function partsFor(inv, g) {
+  const a = { date: inv.date, time: inv.time, venue: inv.venue, address: inv.address, map: inv.map, label: inv.split ? inv.split.l1 : '' };
+  if (!inv.split) return [a];
+  const b = { date: inv.split.date || inv.date, time: inv.split.time || inv.time, venue: inv.split.venue, address: inv.split.address, map: inv.split.map, label: inv.split.l2 };
+  return g && g.party === 1 ? [a] : g && g.party === 2 ? [b] : [a, b];
+}
+const startOf = (p) => new Date(`${p.date}T${p.time || '20:00'}:00`).getTime();
+// the reminder is offered from 3 days before the first party until the event is over
+function eveWindow(inv, now = Date.now()) {
+  if (!inv || !inv.date || eventOver(inv, now)) return false;
+  const s = partsFor(inv, null).map(startOf).filter((n) => !Number.isNaN(n));
+  return s.length > 0 && Math.min(...s) - now <= EVE_DAYS * 864e5;
+}
+function gulfTime(t) {
+  if (!t) return '';
+  const [h, mi] = t.split(':').map(Number);
+  const h12 = ((h + 11) % 12) + 1;
+  return `الساعة ${arNum(h12)}${mi ? ':' + arNum(String(mi).padStart(2, '0')) : ''} ${h < 12 ? 'صباحًا' : h < 15 ? 'ظهرًا' : h < 18 ? 'عصرًا' : 'مساءً'}`;
+}
+function whenOf(p, lang, gulf, now) {
+  if (!p.date) return '';
+  const [y, m, d] = p.date.split('-').map(Number);
+  const t = new Date(now);
+  const diff = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())) / 864e5);
+  const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  if (lang === 'en') return `${diff === 0 ? 'today' : diff === 1 ? `tomorrow, ${DAYS_EN[wd]},` : `on ${fmtDate(p.date, 'en')}`}${p.time ? ' at ' + fmtTime(p.time, 'en') : ''}`;
+  if (gulf) return `${diff === 0 ? 'اليوم' : diff === 1 ? `غدًا ${DAYS_GULF[wd]}` : diff === 2 ? `بعد غد ${DAYS_GULF[wd]}` : `يوم ${fmtDate(p.date, 'ar').replace(/^\S+/, DAYS_GULF[wd])}`}${p.time ? ' ' + gulfTime(p.time) : ''}`;
+  return `${diff === 0 ? 'النهارده' : diff === 1 ? `بكرة ${fmtDate(p.date, 'ar').split(' ')[0]}` : diff === 2 ? `بعد بكرة ${fmtDate(p.date, 'ar').split(' ')[0]}` : `يوم ${fmtDate(p.date, 'ar')}`}${p.time ? ' ' + fmtTime(p.time, 'ar') : ''}`;
+}
+// only a map link the host pasted goes in the message (a short maps link); the guest's own page always has directions
+const mapOf = (p) => (p.map || '').trim();
+function eveVals(inv, g, now = Date.now()) {
+  const lang = msgLang(inv);
+  const gulf = isGulf(inv);
+  const ps = partsFor(inv, g);
+  const many = ps.length > 1;
+  const sep = lang === 'en' ? '; ' : '، و';
+  const where = (p) => [p.venue, p.address].filter(Boolean).join(lang === 'en' ? ', ' : '، ');
+  return {
+    when: ps.map((p) => (many && p.label ? p.label + ' ' : '') + whenOf(p, lang, gulf, now)).join(sep),
+    place: ps.filter(where).map((p) => (many && p.label ? p.label + ': ' : '') + where(p)).join(lang === 'en' ? ' · ' : ' · '),
+    map: ps.map(mapOf).filter(Boolean).join('\n'),
+    table: g.table ? (lang === 'en' ? String(g.table) : arNum(g.table)) : ''
+  };
+}
+// fill {placeholders}; a line that needs a value this guest doesn't have (no table, no place) is left out
+const fillMsg = (tpl, vals) => tpl.split('\n').filter((ln) => !Object.keys(vals).some((k) => !vals[k] && ln.includes('{' + k + '}'))).join('\n').replace(/\{(\w+)\}/g, (m, k) => (k in vals ? vals[k] : m));
+const TPL = { invite: (inv) => inv.waMsg || defMsg(inv), remind: (inv) => inv.waRemind || defRemind(inv), thanks: (inv) => inv.waThanks || defThanks(inv), eve: (inv) => inv.waEve || defEve(inv) };
 const thankable = (g) => g.status === 'yes' || g.checkedIn;
 
-/* WhatsApp sending shared by the guest list and the thank-you panel: opens the chat with the message ready, then marks the guest */
+/* WhatsApp sending shared by the guest list, the reminder and the thank-you panels: opens the chat with the message ready, then marks the guest */
 function waTools(inv, setInv, live, show) {
-  const msgFor = (g, kind) => (TPL[kind] || TPL.invite)(inv).replace(/\{name\}/g, g.name).replace(/\{title\}/g, msgLang(inv) === 'en' ? titleEn(inv) : title(inv)).replace(/\{link\}/g, inviteUrl(inv, g, 'wa') + (kind === 'thanks' && hasAlbum(inv) ? '#album' : ''));
+  const msgFor = (g, kind) => {
+    const vals = { name: g.name, title: msgLang(inv) === 'en' ? titleEn(inv) : title(inv), link: inviteUrl(inv, g, 'wa') + (kind === 'thanks' && hasAlbum(inv) ? '#album' : kind === 'eve' ? '#pass' : '') };
+    return fillMsg((TPL[kind] || TPL.invite)(inv), kind === 'eve' ? { ...vals, ...eveVals(inv, g) } : vals);
+  };
   const send = (g, kind = 'invite') => {
-    if (!live) { show(kind === 'thanks' ? 'الشكر بيشتغل أول ما الدعوة تتفعّل.' : 'الإرسال بيشتغل أول ما الدعوة تتفعّل.'); return; }
+    if (!live) { show(kind === 'thanks' ? 'الشكر بيشتغل أول ما الدعوة تتفعّل.' : kind === 'eve' ? 'التفكير بالميعاد بيشتغل أول ما الدعوة تتفعّل.' : 'الإرسال بيشتغل أول ما الدعوة تتفعّل.'); return; }
     const ph = normPhone(g.phone);
     window.open(ph ? `https://wa.me/${ph}?text=${encodeURIComponent(msgFor(g, kind))}` : `https://wa.me/?text=${encodeURIComponent(msgFor(g, kind))}`, '_blank');
-    const mark = kind === 'thanks' ? (x) => ({ ...x, thankedAt: Date.now() }) : (x) => ({ ...x, sentAt: x.sentAt || Date.now() });
+    const mark = kind === 'thanks' ? (x) => ({ ...x, thankedAt: Date.now() }) : kind === 'eve' ? (x) => ({ ...x, eveAt: Date.now() }) : (x) => ({ ...x, sentAt: x.sentAt || Date.now() });
     setInv({ ...inv, guests: inv.guests.map((x) => (x.id === g.id ? mark(x) : x)) });
   };
   return { msgFor, send };
@@ -87,7 +149,7 @@ function Queue({ inv, list, kind, onSent, onClose }) {
       <h3 style={{ margin: '6px 0 4px', fontSize: 26 }}>{g.name}</h3>
       <p className="dim" style={{ margin: '0 0 16px', direction: 'ltr' }}>{g.phone || 'من غير رقم: هتختار الشات بنفسك'}</p>
       <div className="chips" style={{ justifyContent: 'center' }}>
-        <button type="button" className="btn btn--gold" onClick={() => { onSent(g, kind); setI(i + 1); }}><Icon n={kind === 'thanks' ? 'heart' : 'send'} size={18} />{kind === 'remind' ? 'ابعت التذكير' : kind === 'thanks' ? 'ابعت الشكر' : 'ابعت الدعوة'}</button>
+        <button type="button" className="btn btn--gold" onClick={() => { onSent(g, kind); setI(i + 1); }}><Icon n={kind === 'thanks' ? 'heart' : kind === 'eve' ? 'bell' : 'send'} size={18} />{kind === 'remind' ? 'ابعت التذكير' : kind === 'thanks' ? 'ابعت الشكر' : kind === 'eve' ? 'ابعت التفكير' : 'ابعت الدعوة'}</button>
         <button type="button" className="btn btn--ghost" onClick={() => setI(i + 1)}>تخطّي</button>
       </div>
       <p className="dim" style={{ fontSize: 13, marginTop: 14 }}>بعد ما تبعت ارجع هنا، والضيف اللي بعده هيكون جاهز.</p>
@@ -109,6 +171,7 @@ function Guests({ inv, setInv, gs, live, show }) {
   const add = (text) => { const next = addGuests(inv, text); const n = next.guests.length - inv.guests.length; setInv(next); setTxt(''); show(n ? `اتضاف ${arNum(n)} ضيف` : 'مفيش أسامي جديدة'); };
   const { send } = waTools(inv, setInv, live, show);
   const over = eventOver(inv);
+  const eve = eveWindow(inv);
   const setG = (g, p) => setInv({ ...inv, guests: inv.guests.map((x) => (x.id === g.id ? { ...x, ...p } : x)) });
   const remove = (g) => setInv({ ...inv, guests: inv.guests.filter((x) => x.id !== g.id) });
   const waiting = gs.filter((g) => ['pending', 'sent', 'opened'].includes(g.status));
@@ -157,6 +220,8 @@ function Guests({ inv, setInv, gs, live, show }) {
           <label className="field">رسالة الدعوة<textarea className="textarea" rows="4" value={inv.waMsg || defMsg(inv)} onChange={(e) => setInv({ ...inv, waMsg: e.target.value })} /></label>
           <label className="field" style={{ marginTop: 10 }}>رسالة التذكير<textarea className="textarea" rows="3" value={inv.waRemind || defRemind(inv)} onChange={(e) => setInv({ ...inv, waRemind: e.target.value })} /></label>
           <p className="dim" style={{ fontSize: 13, margin: '8px 0 0' }}>{'{name}'} اسم الضيف، {'{link}'} لينكه الشخصي، {'{title}'} اسم المناسبة.</p>
+          <label className="field" style={{ marginTop: 14 }}>رسالة التفكير بالميعاد<textarea className="textarea" rows="6" value={inv.waEve || defEve(inv)} onChange={(e) => setInv({ ...inv, waEve: e.target.value })} /></label>
+          <p className="dim" style={{ fontSize: 13, margin: '8px 0 0' }}>بتتبعت للي أكدوا في آخر ٣ أيام قبل المناسبة، من «نظرة عامة». {'{when}'} اليوم والساعة، {'{place}'} المكان، {'{map}'} لينك الخريطة اللي حطيته، {'{table}'} الترابيزة.</p>
         </div>
       )}
 
@@ -170,7 +235,7 @@ function Guests({ inv, setInv, gs, live, show }) {
           <tbody>
             {shown.map((g) => (
               <tr key={g.id}>
-                <td><b>{g.name}</b><small className="dim" style={{ display: 'block' }}>{[g.group, g.phone].filter(Boolean).join(' · ')}{g.opens ? ` · فتحها ${arNum(g.opens)}×` : ''}{g.thankedAt ? ' · اتشكر ✓' : ''}</small>{g.note && <small style={{ display: 'block', color: 'var(--gold)' }}>«{g.note}»</small>}</td>
+                <td><b>{g.name}</b><small className="dim" style={{ display: 'block' }}>{[g.group, g.phone].filter(Boolean).join(' · ')}{g.opens ? ` · فتحها ${arNum(g.opens)}×` : ''}{g.eveAt && !g.thankedAt ? ' · اتفكّر ✓' : ''}{g.thankedAt ? ' · اتشكر ✓' : ''}</small>{g.note && <small style={{ display: 'block', color: 'var(--gold)' }}>«{g.note}»</small>}</td>
                 <td><span className="db-pill" style={{ color: ST[g.status][1], borderColor: ST[g.status][1] }}>{ST[g.status][0]}{g.status === 'yes' && g.count > 1 ? ` · ${arNum(g.count)}` : ''}</span>
                   {!g.replied && <select className="db-st" value={['yes', 'no', 'maybe'].includes(g.status) ? g.status : ''} onChange={(e) => setG(g, { status: e.target.value || 'pending' })} aria-label={'سجّل رد ' + g.name + ' بنفسك'}><option value="">سجّل الرد بنفسك</option><option value="yes">جاي</option><option value="maybe">يمكن</option><option value="no">مش جاي</option></select>}
                 </td>
@@ -179,6 +244,8 @@ function Guests({ inv, setInv, gs, live, show }) {
                 {inv.split && <td><select className="db-st" value={g.party || 0} aria-label={'حفلة ' + g.name} onChange={(e) => setG(g, { party: Number(e.target.value) })}><option value={0}>الاتنين</option><option value={1}>{inv.split.l1 || 'الأولى'}</option><option value={2}>{inv.split.l2 || 'التانية'}</option></select></td>}
                 <td>{over && thankable(g)
                   ? <button type="button" className="btn btn--ghost btn--sm" onClick={() => send(g, 'thanks')}><Icon n="heart" size={16} />{g.thankedAt ? 'اشكره تاني' : 'اشكره'}</button>
+                  : eve && g.status === 'yes'
+                  ? <button type="button" className="btn btn--ghost btn--sm" onClick={() => send(g, 'eve')}><Icon n="bell" size={16} />{g.eveAt ? 'فكّره تاني' : 'فكّره بالميعاد'}</button>
                   : <button type="button" className="btn btn--ghost btn--sm" onClick={() => send(g, ['sent', 'opened'].includes(g.status) ? 'remind' : 'invite')}><Icon n="send" size={16} />{['sent', 'opened'].includes(g.status) ? 'ذكّره' : 'واتساب'}</button>}</td>
                 <td><div className="db-acts">
                   <button type="button" aria-label="انسخ لينك الضيف" title="انسخ اللينك" onClick={async () => { if (!live) { show('اللينك بيشتغل بعد التفعيل'); return; } await copyText(inviteUrl(inv, g)); show('اتنسخ لينك ' + g.name); }}><Icon n="link" size={18} /></button>
@@ -341,6 +408,42 @@ function SongUpload({ inv, setInv, show }) {
   );
 }
 
+function Eve({ inv, setInv, gs, live, show }) {
+  const yes = gs.filter((g) => g.status === 'yes');
+  const maybe = gs.filter((g) => g.status === 'maybe');
+  const [who, setWho] = useState('yes');
+  const [edit, setEdit] = useState(false);
+  const [queue, setQueue] = useState(null);
+  const { send, msgFor } = waTools(inv, setInv, live, show);
+  const pool = who === 'yes' ? yes : yes.concat(maybe);
+  const left = pool.filter((g) => !g.eveAt);
+  const done = pool.length - left.length;
+  const first = pool[0] || yes[0];
+  return (
+    <div className="panel db-thx db-eve">
+      <h3 style={{ margin: '0 0 4px', fontSize: 18 }}><Icon n="bell" size={18} /> فكّر ضيوفك بالميعاد</h3>
+      <p className="dim" style={{ margin: '0 0 12px', fontSize: 14 }}>ابعت لكل ضيف أكّد رسالة باسمه على واتساب: اليوم والساعة والمكان، ولينكه اللي بيفتح على كود دخوله وترابيزته والخريطة على طول.</p>
+      <div className="chips" role="group" aria-label="مين يوصله التفكير">
+        {[['yes', 'اللي أكدوا', yes.length], ['ym', 'أكدوا ويمكن', yes.length + maybe.length]].map(([k, l, n]) => <button key={k} type="button" className="chip" aria-pressed={who === k} onClick={() => setWho(k)}>{l} ({arNum(n)})</button>)}
+      </div>
+      {pool.length > 0 && done > 0 && <p className="dim db-thx__n">{left.length ? `اتفكّر ${arNum(done)} من ${arNum(pool.length)}` : 'كلهم اتفكّروا 🤍'}</p>}
+      {!pool.length && <p className="dim db-thx__n">محدش أكّد لسه. أول ما الردود توصل هتقدر تفكّرهم من هنا.</p>}
+      <div className="chips" style={{ marginTop: 10 }}>
+        <button type="button" className="btn btn--gold btn--sm" disabled={!left.length} onClick={() => (live ? setQueue(left) : show('التفكير بالميعاد بيشتغل أول ما الدعوة تتفعّل.'))}><Icon n="send" size={16} />ابعت التفكير ({arNum(left.length)})</button>
+        <button type="button" className="btn btn--ghost btn--sm" onClick={() => setEdit(!edit)} aria-expanded={edit}><Icon n="edit" size={16} />نص رسالة التفكير</button>
+      </div>
+      {edit && (
+        <div style={{ marginTop: 12 }}>
+          <label className="field">رسالة التفكير بالميعاد<textarea className="textarea" rows="7" value={inv.waEve || defEve(inv)} onChange={(e) => setInv({ ...inv, waEve: e.target.value })} /></label>
+          <p className="dim" style={{ fontSize: 13, margin: '8px 0 0' }}>{'{when}'} اليوم والساعة، {'{place}'} المكان، {'{map}'} لينك الخريطة اللي حطيته، {'{table}'} الترابيزة، {'{name}'} اسم الضيف، {'{link}'} لينكه الشخصي. السطر اللي معلومته مش متسجّلة بيتشال لوحده.</p>
+          {first && <><p className="dim" style={{ fontSize: 13, margin: '12px 0 6px' }}>كده هتوصل لـ{first.name}:</p><pre className="db-eve__pv notr" dir={msgLang(inv) === 'en' ? 'ltr' : 'rtl'}>{msgFor(first, 'eve')}</pre></>}
+        </div>
+      )}
+      {queue && <Queue inv={inv} list={queue} kind="eve" onSent={send} onClose={() => setQueue(null)} />}
+    </div>
+  );
+}
+
 function Thanks({ inv, setInv, gs, live, show }) {
   const came = gs.filter((g) => g.checkedIn);
   const yes = gs.filter(thankable);
@@ -395,6 +498,7 @@ function Overview({ inv, setInv, gs, host, live, show }) {
   return (
     <div className="db-ov">
       {over && <Thanks inv={inv} setInv={setInv} gs={gs} live={live || !!inv.demo} show={show} />}
+      {!over && eveWindow(inv, now) && <Eve inv={inv} setInv={setInv} gs={gs} live={live || !!inv.demo} show={show} />}
       <div className="db-stats">
         <Stat n={people} l="هيحضروا" c="var(--gold)" /><Stat n={c('maybe')} l="يمكن" c="#FF9AC4" /><Stat n={c('no')} l="مش جايين" c="#B4AECD" /><Stat n={waiting} l="لسه مردّوش" c="#7FB2FF" /><Stat n={opens.all || 0} l="فتحة للدعوة" c="#B79CFF" /><Stat n={days} l="يوم فاضل" />
       </div>
