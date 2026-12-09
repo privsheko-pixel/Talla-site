@@ -79,6 +79,98 @@ export function addGuests(inv, text) {
   return { ...inv, guests: [...(inv.guests || []), ...add.filter((g) => !have.has(g.name + '|' + g.phone))] };
 }
 
+/* ---------- guests straight from the phone: the contact picker, a contacts file (vCard), or another invitation ---------- */
+export const MAX_GUESTS = 3000;
+// the same number written differently (+20 10…, 010…, 0020 10…) counts as one guest
+const phoneKey = (p) => { const d = String(p || '').replace(/\D/g, ''); return d.length > 9 ? d.slice(-9) : d; };
+const cleanPhone = (p) => String(p || '').trim().replace(/[\s().\-\u200e\u200f\u202a-\u202e]/g, '').slice(0, 20);
+// add {name, phone, group} people to the list, skipping anyone already on it (same number, or same name when there's no number)
+export function mergeGuests(inv, people, group = '') {
+  const have = inv.guests || [];
+  const phones = new Set(have.map((g) => phoneKey(g.phone)).filter(Boolean));
+  const names = new Set(have.map((g) => String(g.name || '').trim()));
+  const add = [];
+  for (const x of people) {
+    if (have.length + add.length >= MAX_GUESTS) break;
+    const phone = cleanPhone(x.phone);
+    const name = String(x.name || '').replace(/\s+/g, ' ').trim().slice(0, 60) || phone;
+    if (!name) continue;
+    const k = phoneKey(phone);
+    if (k ? phones.has(k) : names.has(name)) continue;
+    if (k) phones.add(k);
+    names.add(name);
+    add.push({ id: newId(6), name, phone, group: String(x.group || group || '').trim().slice(0, 40), table: '', max: 0, status: 'pending', count: 0 });
+  }
+  return { ...inv, guests: [...have, ...add] };
+}
+
+// Android Chrome lets the page open the phone's own contact list and pick many at once
+export const canPickContacts = () => typeof navigator !== 'undefined' && 'contacts' in navigator && typeof window !== 'undefined' && 'ContactsManager' in window;
+export async function pickContacts() {
+  const list = await navigator.contacts.select(['name', 'tel'], { multiple: true });
+  return (list || []).map((c) => {
+    const tels = (c.tel || []).map(cleanPhone).filter(Boolean);
+    return { name: (c.name || []).find((n) => n && n.trim()) || '', phone: tels.find((t) => /^(\+|00)?(20)?0?1[0125]\d{8}$/.test(t)) || tels[0] || '' };
+  }).filter((c) => c.name || c.phone);
+}
+
+// contacts exported as a .vcf file (iPhone: Contacts > Lists > Export; Android: Contacts > Export)
+const qpDecode = (s) => {
+  const bytes = [];
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === '=' && /^[0-9A-Fa-f]{2}$/.test(s.substr(i + 1, 2))) { bytes.push(parseInt(s.substr(i + 1, 2), 16)); i += 2; } else bytes.push(s.charCodeAt(i) & 255);
+  }
+  try { return new TextDecoder('utf-8').decode(new Uint8Array(bytes)); } catch (e) { return s; }
+};
+const vUnesc = (s) => String(s || '').replace(/\\n/gi, ' ').replace(/\\([,;:\\])/g, '$1').replace(/\s+/g, ' ').trim();
+// split a structured value on ; that isn't escaped (no regex lookbehind: older iPhones can't parse it)
+const vSplit = (v) => {
+  const out = [''];
+  for (let i = 0; i < v.length; i++) {
+    if (v[i] === '\\' && i + 1 < v.length) { out[out.length - 1] += v[i] + v[i + 1]; i++; } else if (v[i] === ';') out.push(''); else out[out.length - 1] += v[i];
+  }
+  return out;
+};
+export const isVcf = (text) => /BEGIN:VCARD/i.test(String(text || '').slice(0, 4000));
+export function parseVcf(text) {
+  const lines = [];
+  for (const l of String(text || '').replace(/\r\n?/g, '\n').split('\n')) {
+    const last = lines.length - 1;
+    if (last >= 0 && /^[ \t]/.test(l)) lines[last] += l.slice(1);
+    else if (last >= 0 && /QUOTED-PRINTABLE/i.test(lines[last].split(':')[0]) && /=$/.test(lines[last])) lines[last] = lines[last].slice(0, -1) + l.trim();
+    else lines.push(l);
+  }
+  const out = [];
+  let cur = null;
+  for (const l of lines) {
+    if (/^BEGIN:VCARD/i.test(l)) { cur = { fn: '', n: '', org: '', tels: [] }; continue; }
+    if (/^END:VCARD/i.test(l)) {
+      if (cur) {
+        const tel = cur.tels.find((t) => t.cell) || cur.tels[0];
+        const name = cur.fn || cur.n || cur.org;
+        if (name || tel) out.push({ name, phone: tel ? tel.v : '' });
+      }
+      cur = null;
+      continue;
+    }
+    const i = l.indexOf(':');
+    if (!cur || i < 0) continue;
+    const [prop, ...params] = l.slice(0, i).split(';');
+    const key = prop.replace(/^item\d+\./i, '').toUpperCase();
+    const p = params.join(';').toUpperCase();
+    let v = l.slice(i + 1);
+    if (/QUOTED-PRINTABLE/.test(p)) v = qpDecode(v);
+    if (key === 'FN') cur.fn = vUnesc(v);
+    else if (key === 'N') { const [fam, giv, mid, pre, suf] = vSplit(v).map(vUnesc); cur.n = [pre, giv, mid, fam, suf].filter(Boolean).join(' '); }
+    else if (key === 'ORG') cur.org = vUnesc(vSplit(v)[0]);
+    else if (key === 'TEL') { const t = cleanPhone(v.replace(/^tel:/i, '')); if (t) cur.tels.push({ v: t, cell: /CELL|MOBILE|IPHONE/.test(p) }); }
+  }
+  return out;
+}
+
+// the other invitations on this device that already have a guest list
+export const guestListsBesides = (id) => listInvites().filter((x) => x.id !== id && !x.demo && (x.guests || []).length > 0);
+
 /* ---------- links ---------- */
 const origin = () => (typeof location !== 'undefined' ? location.origin : '');
 export const inviteUrl = (inv, g, src) => {

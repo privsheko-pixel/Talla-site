@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Page, Invitation, Icon, useToast, copyText, useNow, HELP_URL } from './components.jsx';
 import { occById, fmtDate, fmtTime, arNum, MUSIC, loadDesigns, eventOver, designById, styleOf } from './designs.js';
-import { listInvites, saveInvite, deleteInvite, addGuests, inviteUrl, entryUrl, doorUrl, wallUrl, pullHost, pushGuests, pushContent, newId } from './store.js';
+import { listInvites, saveInvite, deleteInvite, addGuests, mergeGuests, canPickContacts, pickContacts, parseVcf, isVcf, guestListsBesides, inviteUrl, entryUrl, doorUrl, wallUrl, pullHost, pushGuests, pushContent, newId } from './store.js';
 import { api, errText, blobToB64, getConfig, shrinkImage } from './api.js';
 import { qrPath } from './qr.js';
 import { EN, LANG } from './i18n.js';
@@ -168,7 +168,27 @@ function Guests({ inv, setInv, gs, live, show }) {
   const [queue, setQueue] = useState(null);
   const [tplOpen, setTplOpen] = useState(false);
   const fileRef = useRef();
-  const add = (text) => { const next = addGuests(inv, text); const n = next.guests.length - inv.guests.length; setInv(next); setTxt(''); show(n ? `اتضاف ${arNum(n)} ضيف` : 'مفيش أسامي جديدة'); };
+  const [grp, setGrp] = useState('');
+  const [copyFrom, setCopyFrom] = useState(false);
+  const others = useMemo(() => guestListsBesides(inv.id), [inv.id]);
+  const canPick = useMemo(canPickContacts, []);
+  const ios = useMemo(() => /iPhone|iPad|iPod/.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), []);
+  const added = (next) => { const n = next.guests.length - inv.guests.length; setInv(next); show(n ? `اتضاف ${arNum(n)} ضيف` : 'مفيش أسامي جديدة'); };
+  const add = (text) => {
+    let next = addGuests(inv, text);
+    const g0 = grp.trim().slice(0, 40);
+    if (g0) next = { ...next, guests: next.guests.map((g, i) => (i >= inv.guests.length && !g.group ? { ...g, group: g0 } : g)) };
+    added(next); setTxt('');
+  };
+  // people from the phone's contacts, a contacts file or another invitation: same number = same guest
+  const merge = (people) => added(mergeGuests(inv, people, grp));
+  const fromContacts = async () => {
+    try { const people = await pickContacts(); if (people.length) merge(people); } catch (e) { show('مقدرناش نفتح جهات الاتصال. ارفع ملف جهات الاتصال بدلها.'); }
+  };
+  const fromFile = async (f) => {
+    const text = await f.text();
+    if (isVcf(text) || /\.vcf$/i.test(f.name)) { const people = parseVcf(text); if (people.length) merge(people); else show('الملف ده مفيهوش أسامي.'); } else add(text);
+  };
   const { send } = waTools(inv, setInv, live, show);
   const over = eventOver(inv);
   const eve = eveWindow(inv);
@@ -189,13 +209,24 @@ function Guests({ inv, setInv, gs, live, show }) {
         <label className="field" style={{ color: 'var(--text)', fontSize: 15, fontWeight: 700 }}>ضيف ضيوفك
           <textarea className="textarea" rows="4" placeholder={'كل ضيف في سطر، والرقم جنبه:\nخالتو منى 01012345678\nأو الصق من Excel: الاسم، الرقم، المجموعة، الترابيزة'} value={txt} onChange={(e) => setTxt(e.target.value)} />
         </label>
+        <input className="input db-grp" value={grp} maxLength={40} placeholder="المجموعة (اختياري): أهل العروسة، الصحاب…" aria-label="مجموعة الضيوف الجداد" onChange={(e) => setGrp(e.target.value)} />
         <div className="chips" style={{ marginTop: 12 }}>
           <button type="button" className="btn btn--gold btn--sm" disabled={!txt.trim()} onClick={() => add(txt)}><Icon n="plus" size={16} />ضيفهم</button>
-          <button type="button" className="btn btn--ghost btn--sm" onClick={() => fileRef.current.click()}><Icon n="copy" size={16} />من ملف Excel (CSV)</button>
-          <input ref={fileRef} type="file" accept=".csv,.txt,text/csv,text/plain" hidden onChange={async (e) => { const f = e.target.files[0]; if (f) add(await f.text()); e.target.value = ''; }} />
+          {canPick && <button type="button" className="btn btn--gold btn--sm db-contacts" onClick={fromContacts}><Icon n="phone" size={16} />من جهات الاتصال</button>}
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => fileRef.current.click()}><Icon n="copy" size={16} />من ملف (Excel أو جهات اتصال)</button>
+          <input ref={fileRef} type="file" accept=".csv,.txt,.vcf,.vcard,text/csv,text/plain,text/vcard,text/x-vcard" hidden onChange={async (e) => { const f = e.target.files[0]; if (f) await fromFile(f); e.target.value = ''; }} />
+          {others.length > 0 && <button type="button" className="btn btn--ghost btn--sm" onClick={() => setCopyFrom(true)}><Icon n="users" size={16} />من دعوة تانية</button>}
           {gs.length > 0 && <button type="button" className="btn btn--ghost btn--sm" onClick={exportCsv}><Icon n="card" size={16} />نزّل القايمة Excel</button>}
         </div>
+        {!canPick && <p className="dim db-hint">{ios ? 'على الآيفون: من «جهات الاتصال» افتح «القوائم»، ودوس مطوّل على القايمة واختار «تصدير»، وارفع الملف من «من ملف».' : 'تقدر كمان ترفع ملف جهات الاتصال (vcf) اللي بيطلع من «تصدير» في جهات اتصال موبايلك.'}</p>}
       </div>
+      {copyFrom && (
+        <Modal label="انقل ضيوف من دعوة تانية" onClose={() => setCopyFrom(false)}>
+          <h3 style={{ margin: '0 0 6px', fontSize: 22 }}>ضيوف من دعوة تانية</h3>
+          <p className="dim" style={{ margin: '0 0 14px', fontSize: 14 }}>بننقل الأسامي والأرقام والمجموعات بس، والردود والترابيزات بتبدأ من جديد.</p>
+          <ul className="db-pick">{others.map((x) => <li key={x.id}><button type="button" onClick={() => { merge(x.guests.map(({ name, phone, group }) => ({ name, phone, group }))); setCopyFrom(false); }}><b>{title(x)}</b><small>{`${arNum(x.guests.length)} ضيف`}</small></button></li>)}</ul>
+        </Modal>
+      )}
 
       <div className="db-bulk">
         <button type="button" className="btn btn--gold btn--sm" disabled={!unsent.length} onClick={() => (live ? setQueue({ list: unsent, kind: 'invite' }) : show('الإرسال بيشتغل أول ما الدعوة تتفعّل.'))}><Icon n="send" size={16} />ابعت للي لسه ماتبعتلهمش ({arNum(unsent.length)})</button>
