@@ -499,19 +499,38 @@ A.host = async (req, q) => {
   for (const [k, v] of Object.entries(asObj(ci))) checkins[k] = Number(v) || 0;
   const openAt = {};
   for (const [k, v] of Object.entries(asObj(oa))) openAt[k] = Number(v) || 0;
-  return { ...summary(inv), data: inv.data, guests: jparse(hd, null), rsvps, opens, openAt, checkins, gifts, albumCount: Number(al) || 0, gallery: gal || [] };
+  return { ...summary(inv), data: inv.data, guests: jparse(hd, null), seating: inv.seating || null, rsvps, opens, openAt, checkins, gifts, albumCount: Number(al) || 0, gallery: gal || [] };
 };
 
 A.save = async (req, q, b) => {
   const inv = await loadInv(b.id);
   hostOk(inv, b.key);
   const ops = [];
+  let dirty = false;
   if (b.inv) {
     const next = cleanData(b.inv);
     // after activation the names and occasion stay as paid for; date, place and everything else can change
     if (inv.st === 'live' && inv.data) { next.n1 = inv.data.n1; next.n2 = inv.data.n2; next.occ = inv.data.occ; }
-    inv.data = next; inv.updated = Date.now(); ops.push(['SET', K.inv(inv.id), JSON.stringify(inv)]);
+    inv.data = next; inv.updated = Date.now(); dirty = true;
   }
+  // the host's seating plan settings (chairs per table, empty tables); only the host ever sees these.
+  // A device with older settings (a second phone that hasn't refreshed yet) doesn't overwrite newer ones.
+  const olderSeating = b.seating && inv.seating && Number(b.seating.at) > 0 && Number(b.seating.at) < (inv.seating.at || 0);
+  if (b.seating && typeof b.seating === 'object' && !olderSeating) {
+    const sp = b.seating;
+    const cap = {};
+    for (const [k, v] of Object.entries(sp.cap && typeof sp.cap === 'object' ? sp.cap : {}).slice(0, 300)) {
+      const n = parseInt(v, 10);
+      if (str(k, 12) && n > 0) cap[str(k, 12)] = Math.min(60, n);
+    }
+    inv.seating = {
+      per: Math.min(30, Math.max(1, parseInt(sp.per, 10) || 10)), cap,
+      extra: (Array.isArray(sp.extra) ? sp.extra : []).slice(0, 300).map((x) => str(x, 12)).filter(Boolean),
+      at: Math.min(Date.now() + 6e4, Number(sp.at) || Date.now())
+    };
+    dirty = true;
+  }
+  if (dirty) ops.push(['SET', K.inv(inv.id), JSON.stringify(inv)]);
   if (Array.isArray(b.guests)) {
     const guests = b.guests.slice(0, 3000).map((g) => ({
       id: str(g.id, 24), name: str(g.name, 60), phone: str(g.phone, 30), group: str(g.group, 40), table: str(g.table, 12), max: Math.min(20, Math.max(0, parseInt(g.max, 10) || 0)), status: str(g.status, 10), count: Math.min(20, Math.max(0, parseInt(g.count, 10) || 0)), sentAt: Number(g.sentAt) || 0, party: [1, 2].includes(Number(g.party)) ? Number(g.party) : 0, thankedAt: Number(g.thankedAt) || 0, eveAt: Number(g.eveAt) || 0

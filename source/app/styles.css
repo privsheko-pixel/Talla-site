@@ -1271,3 +1271,55 @@ html[lang=en] .h1,html[lang=en] .h2,html[lang=en] .h3{letter-spacing:-.01em}
   .pk-print,.pk-print *{visibility:visible}
   .pk-print img{display:block;width:190mm;height:auto;margin:0 auto;break-inside:avoid}
 }
+/* ---------- seating plan (dashboard › tables) ---------- */
+.db-seat{display:grid;gap:16px;padding-bottom:84px}
+.db-seat__ctl{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-top:16px}
+.db-seat__ctl .db-num b{min-width:22px;text-align:center}
+.db-seat .db-cnt__l,.db-tables .db-cnt__l{display:inline;font-size:13px;margin-inline-end:4px}
+.db-pick button[aria-pressed=true]{border-color:var(--gold);background:rgba(255,197,61,.1)}
+.db-seatlist{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.db-seatg{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:6px 12px 6px 10px;border-radius:999px;border:1.5px solid var(--line2);background:rgba(255,244,230,.04);color:var(--text);font:inherit;font-size:14px;cursor:pointer;transition:border-color .2s,background .2s}
+.db-seatg b{font-weight:600}
+.db-seatg:hover,.db-seatg:focus-visible{border-color:var(--gold)}
+.db-seatg[aria-pressed=true]{border-color:var(--gold);background:rgba(255,197,61,.14)}
+.db-seatg__box{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:6px;border:1.5px solid var(--line2);color:var(--night);flex:0 0 auto}
+.db-seatg[aria-pressed=true] .db-seatg__box{background:var(--gold);border-color:var(--gold)}
+.db-seatg__n{color:var(--gold);font-weight:700}
+.db-tables{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.db-tcard{display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:20px;background:var(--card);border:1px solid var(--line)}
+.db-tcard.is-over{border-color:rgba(255,46,94,.55);background:rgba(255,46,94,.06)}
+.db-tcard header{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.db-tcard h4{margin:0;font-size:18px}
+.db-tcap{color:var(--dim);font-size:13px;white-space:nowrap}
+.db-tbar{display:flex;height:6px;border-radius:6px;background:rgba(255,244,230,.1);overflow:hidden}
+.db-tbar i{display:block;height:100%;background:var(--gold)}
+.db-tbar i.db-tbar__w{background:rgba(255,197,61,.38)}
+.db-tover{margin:0;color:#FF7B9C;font-size:13px;font-weight:600}
+.db-tempty{margin:0;font-size:13px}
+.db-tcard footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:8px;border-top:1px solid var(--line)}
+.db-tacts{display:inline-flex;gap:6px}
+.db-tacts button{width:34px;height:34px;display:inline-grid;place-items:center;border-radius:50%;border:1px solid var(--line2);background:transparent;color:var(--text);cursor:pointer}
+.db-seatbar{position:sticky;bottom:12px;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 14px;border-radius:18px;background:rgba(28,13,70,.96);border:1px solid rgba(255,197,61,.45);box-shadow:0 14px 40px rgba(0,0,0,.45)}
+.db-seatbar b{font-size:14px}
+.db-seatbar select{width:auto;min-width:190px;min-height:42px;flex:1 1 190px;font-size:14px;padding-inline:12px 30px}
+@media (max-width:760px){.db-seatbar{margin-left:62px}.db-seatbar select{min-width:150px;flex-basis:150px}}
+.db-seatprint{display:none}
+@media print{
+  body:has(>.db-seatprint){background:#fff!important}
+  body:has(>.db-seatprint)>*:not(.db-seatprint){display:none!important}
+  body>.db-seatprint{display:block;background:#fff;color:#241A33;font-family:'Amiri','Alexandria',serif}
+  .db-seatprint,.db-seatprint *{visibility:visible}
+  .sp-kicker{margin:0 0 2mm;text-align:center;font-size:12pt;letter-spacing:.04em;color:#7A6A55}
+  .sp-title{margin:0 0 7mm;text-align:center;font-size:24pt;font-weight:700;color:#241A33}
+  .sp-names{list-style:none;margin:0;padding:0;columns:3;column-gap:9mm;font-size:12.5pt;line-height:1.35}
+  .sp-names li{display:flex;align-items:baseline;gap:2mm;padding:1.3mm 0;border-bottom:.2mm dotted #C9BFAF;break-inside:avoid}
+  .sp-names i{flex:1}
+  .sp-names b{font-family:'Alexandria',sans-serif;font-size:11.5pt;color:#8A6A2E}
+  .db-seatprint--cards{display:block}
+  .sp-card{box-sizing:border-box;height:134mm;margin:0 0 6mm;padding:9mm 12mm;border:.3mm dashed #BDB3A3;border-radius:4mm;text-align:center;break-inside:avoid;page-break-inside:avoid;overflow:hidden}
+  .sp-card:nth-of-type(2n){break-after:page;page-break-after:always}
+  .sp-tword{margin:3mm 0 0;font-size:16pt;color:#7A6A55}
+  .sp-num{display:block;font-family:'Alexandria',sans-serif;font-size:64pt;line-height:1.05;color:#8A6A2E}
+  .sp-list{list-style:none;margin:4mm 0 0;padding:0;columns:2;column-gap:8mm;font-size:12.5pt;line-height:1.5}
+  .sp-list li{break-inside:avoid}
+}

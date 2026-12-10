@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { createPortal } from 'react-dom';
 import { Page, Invitation, Icon, useToast, copyText, useNow, HELP_URL } from './components.jsx';
 import { occById, fmtDate, fmtTime, arNum, MUSIC, loadDesigns, eventOver, designById, styleOf } from './designs.js';
 import { listInvites, saveInvite, deleteInvite, addGuests, mergeGuests, canPickContacts, pickContacts, parseVcf, isVcf, guestListsBesides, inviteUrl, entryUrl, doorUrl, wallUrl, pullHost, pushGuests, pushContent, newId } from './store.js';
 import { api, errText, blobToB64, getConfig, shrinkImage } from './api.js';
 import { qrPath } from './qr.js';
 import { EN, LANG } from './i18n.js';
+import { seatsOf, seatCfg, capOf, tableList, nextLabel, usage, autoSeat, seatBoard, MAX_PER } from './seating.js';
 
 const ST = { pending: ['لسه ماتبعتش', '#8F80BF'], sent: ['اتبعت', '#7FB2FF'], opened: ['فتح الدعوة', '#B79CFF'], yes: ['جاي', '#FFC53D'], maybe: ['يمكن', '#FF9AC4'], no: ['مش جاي', '#8E8AA8'] };
 const SRC = [['wa', 'واتساب'], ['ig', 'إنستجرام'], ['tt', 'تيك توك'], ['fb', 'فيسبوك'], ['sms', 'رسالة SMS'], ['qr', 'QR مطبوع'], ['link', 'لينك مباشر']];
@@ -606,6 +608,220 @@ function AlbumTab({ inv, live, show }) {
   );
 }
 
+/* ---------- seating plan: who sits at which table ---------- */
+const SEAT_WORDS = {
+  eg: { table: 'ترابيزة', find: 'دوّر على اسمك واعرف ترابيزتك' },
+  gulf: { table: 'طاولة', find: 'ابحث عن اسمك لتعرف طاولتك' },
+  en: { table: 'Table', find: 'Find your name to see your table' }
+};
+const tLabel = (t) => arNum(t);
+
+function SeatPrint({ inv, gs, kind, tables }) {
+  const lang = msgLang(inv);
+  const w = SEAT_WORDS[lang === 'en' ? 'en' : isGulf(inv) ? 'gulf' : 'eg'];
+  const num = (t) => (lang === 'en' ? String(t) : arNum(t));
+  const head = lang === 'en' ? titleEn(inv) : title(inv);
+  const board = seatBoard(gs, lang);
+  return createPortal(
+    <div className={'db-seatprint db-seatprint--' + kind} translate="no" dir={lang === 'en' ? 'ltr' : 'rtl'} lang={lang} aria-hidden="true">
+      {kind === 'board' ? (
+        <section className="sp-board">
+          <p className="sp-kicker">{head}</p>
+          <h1 className="sp-title">{w.find}</h1>
+          <ol className="sp-names">{board.map((x) => <li key={x.id}><span>{x.name}</span><i /><b>{num(x.table)}</b></li>)}</ol>
+        </section>
+      ) : tables.map((t) => {
+        const list = gs.filter((g) => String(g.table || '') === t && g.status !== 'no');
+        return (
+          <section className="sp-card" key={t}>
+            <p className="sp-kicker">{head}</p>
+            <p className="sp-tword">{w.table}</p>
+            <b className="sp-num">{num(t)}</b>
+            <ul className="sp-list">{list.map((g) => <li key={g.id}>{g.name}{seatsOf(g) > 1 ? ` (${num(seatsOf(g))})` : ''}</li>)}</ul>
+          </section>
+        );
+      })}
+    </div>,
+    document.body
+  );
+}
+
+function Seating({ inv, setInv, gs: all, show }) {
+  const [pv, setPv] = useState(inv.split ? 1 : 0);
+  const gs = inv.split && pv ? all.filter((g) => !g.party || g.party === pv) : all;
+  const cfg = seatCfg(inv);
+  const tables = tableList(gs, cfg);
+  const [sel, setSel] = useState(() => new Set());
+  const [undo, setUndo] = useState(null);
+  const [autoOpen, setAutoOpen] = useState(false);
+  const [onlyYes, setOnlyYes] = useState(() => all.some((g) => g.status === 'yes'));
+  const [printOpen, setPrintOpen] = useState(false);
+  const [kind, setKind] = useState('board');
+  const loose = gs.filter((g) => !g.table && g.status !== 'no');
+  const seated = gs.filter((g) => g.table && g.status !== 'no');
+  const people = seated.reduce((n, g) => n + seatsOf(g), 0);
+  const empty = tables.reduce((n, t) => n + Math.max(0, capOf(cfg, t) - usage(gs, t).seats), 0);
+  const groups = [...new Set(loose.map((g) => (g.group || '').trim()).filter(Boolean))].map((k) => [k, loose.filter((g) => (g.group || '').trim() === k)]);
+  const picked = gs.filter((g) => sel.has(g.id));
+  const pickedSeats = picked.reduce((n, g) => n + seatsOf(g), 0);
+  const toggle = (id) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const pickAll = (list) => setSel((s) => { const n = new Set(s); const on = list.every((g) => n.has(g.id)); list.forEach((g) => (on ? n.delete(g.id) : n.add(g.id))); return n; });
+  const snap = () => ({ tables: Object.fromEntries(inv.guests.map((g) => [g.id, g.table || ''])), seating: inv.seating });
+  const apply = (map, seating) => {
+    const next = { ...inv, guests: inv.guests.map((g) => (g.id in map ? { ...g, table: map[g.id] } : g)) };
+    if (seating) next.seating = { ...cfg, ...seating, at: Date.now() };
+    setInv(next);
+  };
+  const saveCfg = (p) => setInv({ ...inv, seating: { ...cfg, ...p, at: Date.now() } });
+  const moveTo = (t) => {
+    if (!picked.length) return;
+    const label = t === '__new' ? nextLabel(tableList(all, cfg)) : t;
+    apply(Object.fromEntries(picked.map((g) => [g.id, label])), t === '__new' ? { extra: [...cfg.extra, label] } : null);
+    setSel(new Set());
+    show(label ? 'تمام، اتنقلوا.' : 'اتشالوا من الترابيزة.');
+  };
+  const setCap = (t, n) => saveCfg({ cap: { ...cfg.cap, [t]: Math.min(60, Math.max(1, n)) } });
+  const addTable = () => { const l = nextLabel(tableList(all, cfg)); saveCfg({ extra: [...cfg.extra, l] }); show('اتضافت ترابيزة جديدة'); };
+  const rename = (t) => {
+    const v = (window.prompt('اسم أو رقم الترابيزة', t) || '').trim().slice(0, 12);
+    if (!v || v === t) return;
+    if (tableList(all, cfg).includes(v) && !window.confirm('فيه ترابيزة بالاسم ده. تدمجهم؟')) return;
+    const cap = { ...cfg.cap };
+    if (cap[t]) { cap[v] = cap[t]; delete cap[t]; }
+    apply(Object.fromEntries(inv.guests.filter((g) => String(g.table || '') === t).map((g) => [g.id, v])), { cap, extra: cfg.extra.map((x) => (x === t ? v : x)) });
+  };
+  const drop = (t) => {
+    const n = all.filter((g) => String(g.table || '') === t).length;
+    if (n && !window.confirm('الضيوف اللي عليها هيرجعوا لـ«من غير ترابيزة». تشيلها؟')) return;
+    const cap = { ...cfg.cap };
+    delete cap[t];
+    apply(Object.fromEntries(inv.guests.filter((g) => String(g.table || '') === t).map((g) => [g.id, ''])), { cap, extra: cfg.extra.filter((x) => x !== t) });
+  };
+  const runAuto = () => {
+    const { out, added } = autoSeat(gs, cfg, onlyYes);
+    const n = Object.keys(out).length;
+    setAutoOpen(false);
+    if (!n) { show(onlyYes ? 'مفيش حد أكّد ومالوش ترابيزة.' : 'كل الضيوف ليهم ترابيزات.'); return; }
+    setUndo(snap());
+    apply(out, { extra: [...cfg.extra, ...added] });
+    setSel(new Set());
+    show(`اتوزّع ${arNum(n)} ضيف على ${arNum(new Set(Object.values(out)).size)} ترابيزة`);
+  };
+  const back = () => {
+    if (!undo) return;
+    setInv({ ...inv, guests: inv.guests.map((g) => (g.id in undo.tables ? { ...g, table: undo.tables[g.id] } : g)), seating: { ...seatCfg({ seating: undo.seating }), at: Date.now() } });
+    setUndo(null);
+    show('رجع زي ما كان');
+  };
+  const freeOf = (t) => capOf(cfg, t) - usage(gs, t).seats;
+  const row = (g) => (
+    <li key={g.id}>
+      <button type="button" className="db-seatg" aria-pressed={sel.has(g.id)} onClick={() => toggle(g.id)}>
+        <span className="db-seatg__box" aria-hidden="true">{sel.has(g.id) && <Icon n="check" size={14} sw={3} />}</span>
+        <span className="db-dot" style={{ background: ST[g.status][1] }} />
+        <b className="notr">{g.name}</b>
+        {seatsOf(g) > 1 && <small className="db-seatg__n">{'×' + arNum(seatsOf(g))}</small>}
+        {g.status === 'no' && <small className="dim">مش جاي</small>}
+      </button>
+    </li>
+  );
+  if (!all.length) return <div className="db-note"><Icon n="users" size={18} />ضيف ضيوفك الأول من «الضيوف»، وبعدها وزّعهم على الترابيزات هنا.</div>;
+  return (
+    <div className="db-seat">
+      <div className="panel">
+        <h3 style={{ margin: '0 0 4px', fontSize: 20 }}>رتّب الترابيزات</h3>
+        <p className="dim" style={{ margin: '0 0 14px', fontSize: 14 }}>اختار ضيوف وحطهم على ترابيزة، أو خلّينا نوزّعهم ونخلّي كل مجموعة مع بعض. كل ضيف بيشوف رقم ترابيزته جوه دعوته وعلى كود دخوله.</p>
+        {inv.split && <div className="chips" style={{ marginBottom: 12 }}>{[[1, inv.split.l1 || 'الأولى'], [2, inv.split.l2 || 'التانية']].map(([k, l]) => <button key={k} type="button" className="chip" aria-pressed={pv === k} onClick={() => { setPv(k); setSel(new Set()); }}>{l}</button>)}</div>}
+        <div className="db-stats">
+          <Stat n={tables.length} l="ترابيزات" c="var(--gold)" /><Stat n={people} l="قاعدين (أفراد)" c="#5BE3A0" /><Stat n={loose.length} l="من غير ترابيزة" c="#7FB2FF" /><Stat n={empty} l="كرسي فاضي" />
+        </div>
+        <div className="db-seat__ctl">
+          <span className="db-num"><span className="dim db-cnt__l">كراسي كل ترابيزة</span><button type="button" aria-label="كراسي أقل" onClick={() => saveCfg({ per: Math.max(1, cfg.per - 1) })}>−</button><b>{arNum(cfg.per)}</b><button type="button" aria-label="كراسي أكتر" onClick={() => saveCfg({ per: Math.min(MAX_PER, cfg.per + 1) })}>+</button></span>
+          <div className="chips">
+            <button type="button" className="btn btn--gold btn--sm" onClick={() => setAutoOpen(true)}><Icon n="spark" size={16} />وزّعهم أوتوماتيك</button>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={addTable}><Icon n="plus" size={16} />ترابيزة جديدة</button>
+            <button type="button" className="btn btn--ghost btn--sm" disabled={!seated.length} onClick={() => setPrintOpen(true)}><Icon n="card" size={16} />اطبع لوحة الترابيزات</button>
+            {undo && <button type="button" className="btn btn--ghost btn--sm" onClick={back}><Icon n="repeat" size={16} />رجّع زي ما كان</button>}
+          </div>
+        </div>
+      </div>
+
+      <div className="panel db-loose">
+        <h3 style={{ margin: '0 0 10px', fontSize: 18 }}>من غير ترابيزة ({arNum(loose.length)})</h3>
+        {groups.length > 0 && <div className="chips" style={{ marginBottom: 10 }}>{groups.map(([k, list]) => <button key={k} type="button" className="chip" aria-pressed={list.every((g) => sel.has(g.id))} onClick={() => pickAll(list)}>{`اختار ${k} (${arNum(list.length)})`}</button>)}</div>}
+        <ul className="db-seatlist">{loose.map(row)}</ul>
+        {!loose.length && <p className="dim" style={{ margin: 0 }}>كل الضيوف ليهم ترابيزات 🤍</p>}
+      </div>
+
+      <div className="db-tables">
+        {tables.map((t) => {
+          const list = gs.filter((g) => String(g.table || '') === t);
+          const u = usage(gs, t);
+          const cap = capOf(cfg, t);
+          const over = u.seats - cap;
+          return (
+            <article key={t} className={'db-tcard' + (over > 0 ? ' is-over' : '')}>
+              <header>
+                <h4>{`ترابيزة ${tLabel(t)}`}</h4>
+                <span className="db-tcap">{`${arNum(u.seats)} من ${arNum(cap)} كرسي`}</span>
+              </header>
+              <div className="db-tbar" aria-hidden="true"><i style={{ width: Math.min(100, (u.yes / cap) * 100) + '%' }} /><i className="db-tbar__w" style={{ width: Math.max(0, Math.min(100, (u.seats / cap) * 100) - Math.min(100, (u.yes / cap) * 100)) + '%' }} /></div>
+              {over > 0 && <p className="db-tover">{`زيادة ${arNum(over)} كرسي`}</p>}
+              <ul className="db-seatlist">{list.map(row)}</ul>
+              {!list.length && <p className="dim db-tempty">فاضية</p>}
+              <footer>
+                <span className="db-num"><span className="dim db-cnt__l">كراسي</span><button type="button" aria-label="كراسي أقل" onClick={() => setCap(t, cap - 1)}>−</button>{arNum(cap)}<button type="button" aria-label="كراسي أكتر" onClick={() => setCap(t, cap + 1)}>+</button></span>
+                <span className="db-tacts">
+                  <button type="button" aria-label="غيّر اسم الترابيزة" title="غيّر الاسم" onClick={() => rename(t)}><Icon n="edit" size={16} /></button>
+                  <button type="button" aria-label="شيل الترابيزة" title="شيل الترابيزة" onClick={() => drop(t)}><Icon n="trash" size={16} /></button>
+                </span>
+              </footer>
+            </article>
+          );
+        })}
+      </div>
+
+      {picked.length > 0 && (
+        <div className="db-seatbar" role="region" aria-label="الضيوف اللي اخترتهم">
+          <b>{`اخترت ${arNum(picked.length)} ضيف (${arNum(pickedSeats)} كرسي)`}</b>
+          <select className="input" value="" aria-label="حطهم على ترابيزة" onChange={(e) => e.target.value && moveTo(e.target.value)}>
+            <option value="">حطهم على ترابيزة…</option>
+            {tables.map((t) => <option key={t} value={t}>{`ترابيزة ${tLabel(t)} (فاضي ${arNum(Math.max(0, freeOf(t)))})`}</option>)}
+            <option value="__new">ترابيزة جديدة</option>
+          </select>
+          {picked.some((g) => g.table) && <button type="button" className="btn btn--ghost btn--sm" onClick={() => moveTo('')}>شيلهم من الترابيزة</button>}
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => setSel(new Set())}>إلغاء</button>
+        </div>
+      )}
+
+      {autoOpen && (
+        <Modal label="وزّعهم أوتوماتيك" onClose={() => setAutoOpen(false)}>
+          <h3 style={{ margin: '0 0 6px', fontSize: 22 }}>وزّعهم أوتوماتيك</h3>
+          <p className="dim" style={{ margin: '0 0 14px', fontSize: 14 }}>هنحط اللي مالهمش ترابيزة على الترابيزات اللي فيها مكان، وكل مجموعة مع بعض قد ما نقدر. اللي قاعدين خلاص مش هيتحركوا، وتقدر ترجّع كل حاجة بزرار واحد.</p>
+          <div className="chips" style={{ marginBottom: 16 }}>
+            <button type="button" className="chip" aria-pressed={onlyYes} onClick={() => setOnlyYes(true)}>اللي أكدوا بس</button>
+            <button type="button" className="chip" aria-pressed={!onlyYes} onClick={() => setOnlyYes(false)}>كل اللي ماعتذروش</button>
+          </div>
+          <button type="button" className="btn btn--gold btn--sm" onClick={runAuto}><Icon n="spark" size={16} />وزّع</button>
+        </Modal>
+      )}
+
+      {printOpen && (
+        <Modal label="اطبع لوحة الترابيزات" onClose={() => setPrintOpen(false)}>
+          <h3 style={{ margin: '0 0 6px', fontSize: 22 }}>اطبع لوحة الترابيزات</h3>
+          <p className="dim" style={{ margin: '0 0 14px', fontSize: 14 }}>بتتطبع بلغة دعوتك على ورق A4، أو احفظها PDF وابعتها للقاعة.</p>
+          <ul className="db-pick" style={{ marginBottom: 16 }}>
+            <li><button type="button" aria-pressed={kind === 'board'} onClick={() => setKind('board')}><b>لوحة «دوّر على اسمك»</b><small>أسامي الضيوف بالترتيب وجنب كل اسم رقم ترابيزته، تتعلّق على باب القاعة.</small></button></li>
+            <li><button type="button" aria-pressed={kind === 'cards'} onClick={() => setKind('cards')}><b>كروت الترابيزات</b><small>كارت لكل ترابيزة برقمها والأسامي اللي عليها، كارتين في الورقة.</small></button></li>
+          </ul>
+          <button type="button" className="btn btn--gold btn--sm" onClick={() => window.print()}><Icon n="card" size={16} />اطبع أو احفظ PDF</button>
+        </Modal>
+      )}
+      {printOpen && <SeatPrint inv={inv} gs={gs} kind={kind} tables={tables.filter((t) => gs.some((g) => String(g.table || '') === t && g.status !== 'no'))} />}
+    </div>
+  );
+}
+
 function Report({ inv, setInv, gs, host, live, show }) {
   const yes = gs.filter((g) => g.status === 'yes');
   const came = gs.filter((g) => g.checkedIn);
@@ -660,6 +876,8 @@ function App() {
         let next = x;
         if (h.status !== x.status || (h.note || '') !== (x.note || '')) next = { ...next, status: h.status, note: h.note };
         if ((!x.guests || !x.guests.length) && h.guests && h.guests.length) next = { ...next, guests: h.guests };
+        // seating settings changed on another device (the management link) win when they're newer
+        if (h.seating && (h.seating.at || 0) > ((x.seating && x.seating.at) || 0)) next = { ...next, seating: h.seating };
         if (next !== x) saveInvite(next);
         return next;
       }));
@@ -724,10 +942,11 @@ function App() {
             </div>
           </div>
           <div className="chips db-tabs" role="tablist">
-            {[['ov', 'نظرة عامة'], ['gs', `الضيوف (${arNum(inv.guests.length)})`], ['rp', 'الردود'], ['al', 'الألبوم'], ['door', 'وضع الباب'], ['rep', 'التقرير']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className="chip" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
+            {[['ov', 'نظرة عامة'], ['gs', `الضيوف (${arNum(inv.guests.length)})`], ['tb', 'الترابيزات'], ['rp', 'الردود'], ['al', 'الألبوم'], ['door', 'وضع الباب'], ['rep', 'التقرير']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className="chip" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
           </div>
           {tab === 'ov' && <Overview inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live} show={show} />}
           {tab === 'gs' && <Guests inv={inv} setInv={setInv} gs={gs} live={live || inv.demo} show={show} />}
+          {tab === 'tb' && <Seating key={inv.id} inv={inv} setInv={setInv} gs={gs} show={show} />}
           {tab === 'rp' && <Replies gs={gs} host={inv.demo ? null : host} />}
           {tab === 'al' && <AlbumTab inv={inv} live={live} show={show} />}
           {tab === 'door' && <Door inv={inv} gs={gs} host={host} refresh={refresh} live={live} show={show} />}
@@ -746,7 +965,7 @@ function App() {
   try {
     const h = await api('host', { q: { id: m[1], key: m[2] } });
     const exists = listInvites().find((x) => x.sid === m[1]);
-    const local = { ...(exists || { id: newId(), createdAt: Date.now(), addons: [] }), ...h.data, sid: m[1], key: m[2], status: h.status, note: h.note, guests: h.guests || (exists && exists.guests) || [] };
+    const local = { ...(exists || { id: newId(), createdAt: Date.now(), addons: [] }), ...h.data, sid: m[1], key: m[2], status: h.status, note: h.note, guests: h.guests || (exists && exists.guests) || [], ...(h.seating ? { seating: h.seating } : null) };
     saveInvite(local);
     history.replaceState(null, '', '/dashboard?id=' + local.id);
   } catch (e) { /* bad link */ }
