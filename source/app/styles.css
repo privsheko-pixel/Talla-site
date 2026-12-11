@@ -1256,6 +1256,14 @@ html[lang=en] .h1,html[lang=en] .h2,html[lang=en] .h3{letter-spacing:-.01em}
 .pk-pv--post img{max-height:min(60vh,520px)}
 .pk-pv--flyer img{max-height:min(66vh,600px)}
 .pk-print{display:none}
+/* the host's invitation as a story or post picture (dashboard) */
+.pic{text-align:start}
+.pic .pk-pv--story img{max-height:min(64vh,600px)}
+.pic-hint{margin:0;font-size:13px;line-height:1.7}
+.pic-up{display:flex;align-items:center;gap:8px;margin:2px 0 0;padding:10px 12px;border-radius:14px;background:rgba(255,244,230,.05);border:1px dashed var(--line2);font-size:14px;line-height:1.6}
+.pic-up svg{flex:none;color:var(--gold)}
+.pic-up a{color:var(--gold);font-weight:600}
+@media (max-width:760px){.pic .pk-pv--story img{max-height:46vh}.pic .pk-pv--post img{max-height:40vh}}
 @media (max-width:760px){
   .pp-kit{grid-template-columns:1fr}
   .pp-kit__fan{order:-1;height:170px}

@@ -8,9 +8,11 @@ import { api, errText, blobToB64, getConfig, shrinkImage } from './api.js';
 import { qrPath } from './qr.js';
 import { EN, LANG } from './i18n.js';
 import { seatsOf, seatCfg, capOf, tableList, nextLabel, usage, autoSeat, seatBoard, MAX_PER } from './seating.js';
+import { StoryKit } from './storykit.jsx';
 
 const ST = { pending: ['لسه ماتبعتش', '#8F80BF'], sent: ['اتبعت', '#7FB2FF'], opened: ['فتح الدعوة', '#B79CFF'], yes: ['جاي', '#FFC53D'], maybe: ['يمكن', '#FF9AC4'], no: ['مش جاي', '#8E8AA8'] };
 const SRC = [['wa', 'واتساب'], ['ig', 'إنستجرام'], ['tt', 'تيك توك'], ['fb', 'فيسبوك'], ['sms', 'رسالة SMS'], ['qr', 'QR مطبوع'], ['link', 'لينك مباشر']];
+const SRC_SEEN = [...SRC, ['st', 'صورة الستوري']];   // where opens came from, including the story picture's QR and link
 const normPhone = (p) => { let d = (p || '').replace(/[^\d+]/g, ''); if (d.startsWith('+')) d = d.slice(1); if (d.startsWith('00')) d = d.slice(2); if (d.startsWith('0')) d = '20' + d.slice(1); return d; };
 const namesOf = (inv, en) => { const o = occById(inv.occ); const a = inv.hideBride && o.two ? inv.n2 || o.d2 : inv.n1 || o.d1; const b = o.two && !inv.hideBride ? inv.n2 || o.d2 : ''; return b ? (en ? `${a} & ${b}` : `${a} و${b}`) : a; };
 const title = (inv) => `${occById(inv.occ).ar} ${namesOf(inv, false)}`;
@@ -129,11 +131,11 @@ function QrBox({ text, size = 220 }) {
   return <svg viewBox={`0 0 ${s} ${s}`} style={{ width: size, height: size, background: '#fff', borderRadius: 14 }} shapeRendering="crispEdges" role="img" aria-label="QR"><path d={d} fill="#140A33" /></svg>;
 }
 
-function Modal({ label, onClose, children, wide }) {
+function Modal({ label, onClose, children, wide, size }) {
   useEffect(() => { const k = (e) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
   return (
     <div className="modal" role="dialog" aria-modal="true" aria-label={label} onClick={onClose}>
-      <div className="modal__box" style={{ maxWidth: wide ? 560 : 400, textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
+      <div className="modal__box" style={{ maxWidth: size || (wide ? 560 : 400), textAlign: 'center', ...(size ? { width: `min(${size}px, 100%)` } : null) }} onClick={(e) => e.stopPropagation()}>
         {children}
         <button type="button" className="btn btn--ghost btn--sm" style={{ marginTop: 14 }} onClick={onClose}>اقفل</button>
       </div>
@@ -512,7 +514,7 @@ function Thanks({ inv, setInv, gs, live, show }) {
   );
 }
 
-function Overview({ inv, setInv, gs, host, live, show }) {
+function Overview({ inv, setInv, gs, host, live, show, onPic }) {
   const now = useNow(60000);
   const yes = gs.filter((g) => g.status === 'yes');
   const extra = host ? Object.entries(host.rsvps || {}).filter(([k]) => k.startsWith('x:')).map(([, r]) => r) : [];
@@ -522,7 +524,7 @@ function Overview({ inv, setInv, gs, host, live, show }) {
   const waiting = gs.filter((g) => ['pending', 'sent', 'opened'].includes(g.status)).length;
   const total = gs.length + extra.length || 1;
   const opens = host ? host.opens || {} : {};
-  const src = SRC.map(([k, l]) => [l, opens['s:' + k] || 0]).filter(([, n]) => n);
+  const src = SRC_SEEN.map(([k, l]) => [l, opens['s:' + k] || 0]).filter(([, n]) => n);
   const srcMax = Math.max(1, ...src.map(([, n]) => n));
   const cities = Object.entries(opens).filter(([k]) => k.startsWith('c:')).map(([k, n]) => { const [name, cc, lat, lon] = k.slice(2).split('|'); return { name, cc, lat: parseFloat(lat), lon: parseFloat(lon), n }; }).sort((a, b) => b.n - a.n);
   const feed = [...gs.filter((g) => g.replied).map((g) => ({ n: g.name, s: g.status, c: g.count, note: g.note, at: g.replied })), ...extra.map((r) => ({ n: r.n, s: r.s, c: r.c, note: r.note, at: r.at }))].sort((a, b) => b.at - a.at).slice(0, 8);
@@ -547,6 +549,7 @@ function Overview({ inv, setInv, gs, host, live, show }) {
           <div className="chips" style={{ marginTop: 12 }}>
             <a className="btn btn--ghost btn--sm" href={wallUrl(inv)} target="_blank" rel="noopener"><Icon n="photo" size={16} />شاشة الصور للقاعة</a>
             <button type="button" className="btn btn--ghost btn--sm" onClick={() => setPrint(true)}><Icon n="qr" size={16} />كارت QR للترابيزات</button>
+            {onPic && <button type="button" className="btn btn--ghost btn--sm" onClick={onPic}><Icon n="photo" size={16} />صورة للستوري والبوست</button>}
           </div>
         </div>
       )}
@@ -863,6 +866,7 @@ function App() {
     if (all.length) setSel((all.find((x) => x.id === q || x.sid === q) || all[0]).id);
   }, []);
   const inv = list.find((x) => x.id === sel);
+  const [pic, setPic] = useState(false);
   const invRef = useRef(inv);
   invRef.current = inv;
   const refresh = async () => {
@@ -935,6 +939,7 @@ function App() {
             <div className="chips">
               {live && <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { await copyText(inviteUrl(inv)); show('اتنسخ لينك الدعوة'); }}><Icon n="link" size={16} />لينك الدعوة</button>}
               {live && <a className="btn btn--ghost btn--sm" href={'https://wa.me/?text=' + encodeURIComponent((inv.lang === 'en' ? 'Save the date! ' : 'احفظوا الميعاد! ') + inviteUrl(inv) + '?std=1')} target="_blank" rel="noopener"><Icon n="cal" size={16} />ابعت «احفظ الميعاد»</a>}
+              {(live || inv.demo) && <button type="button" className="btn btn--ghost btn--sm" onClick={() => setPic(true)}><Icon n="photo" size={16} />صورة للستوري</button>}
               <a className="btn btn--ghost btn--sm" href={live ? inviteUrl(inv, null, 'link') + '&p=1' : '/i?demo=' + inv.design + '&occ=' + inv.occ} target="_blank" rel="noopener"><Icon n="eye" size={16} />افتحها</a>
               {!inv.demo && <a className="btn btn--ghost btn--sm" href={'/create?id=' + inv.id}><Icon n="edit" size={16} />عدّل</a>}
               {live && <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { await copyText(`${location.origin}/dashboard#k=${inv.sid}.${inv.key}`); show('اتنسخ لينك الإدارة. افتحه على أي جهاز تاني.'); }}><Icon n="lock" size={16} />لينك الإدارة</button>}
@@ -944,7 +949,7 @@ function App() {
           <div className="chips db-tabs" role="tablist">
             {[['ov', 'نظرة عامة'], ['gs', `الضيوف (${arNum(inv.guests.length)})`], ['tb', 'الترابيزات'], ['rp', 'الردود'], ['al', 'الألبوم'], ['door', 'وضع الباب'], ['rep', 'التقرير']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className="chip" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
           </div>
-          {tab === 'ov' && <Overview inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live} show={show} />}
+          {tab === 'ov' && <Overview inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live} show={show} onPic={() => setPic(true)} />}
           {tab === 'gs' && <Guests inv={inv} setInv={setInv} gs={gs} live={live || inv.demo} show={show} />}
           {tab === 'tb' && <Seating key={inv.id} inv={inv} setInv={setInv} gs={gs} show={show} />}
           {tab === 'rp' && <Replies gs={gs} host={inv.demo ? null : host} />}
@@ -953,6 +958,7 @@ function App() {
           {tab === 'rep' && <Report inv={inv} setInv={setInv} gs={gs} host={host} live={live || !!inv.demo} show={show} />}
         </section>
       </div>
+      {pic && <Modal label="صورة للستوري" onClose={() => setPic(false)} size={880}><StoryKit inv={inv} title={title(inv)} show={show} /></Modal>}
       {toast}
     </Page>
   );
