@@ -32,13 +32,13 @@ export function defaultDate() {
 export function blankInvite(occ = 'wedding') {
   return {
     id: newId(), occ, n1: '', n2: '', design: 'velvet', opener: 'curtain', still: false, music: musicFor(occ), font: '', hijri: !EN, hideBride: false,
-    date: defaultDate(), time: '20:00', venue: '', address: '', map: '', message: '', hosts: '', dress: '', contact: '',
+    date: defaultDate(), time: '20:00', venue: '', address: '', map: '', stream: '', message: '', hosts: '', dress: '', contact: '',
     program: [], story: [], faq: [], gifts: [], cash: '', album: true, rsvpBy: '', lang: EN ? 'en' : 'ar', addons: [],
     status: 'draft', guests: [], createdAt: Date.now()
   };
 }
 
-export const CONTENT = ['occ', 'n1', 'n2', 'design', 'opener', 'still', 'music', 'songV', 'font', 'hijri', 'hideBride', 'date', 'time', 'venue', 'address', 'map', 'message', 'hosts', 'program', 'story', 'lang', 'faq', 'gifts', 'cash', 'contact', 'dress', 'album', 'rsvpBy', 'line', 'lineEn', 'split'];
+export const CONTENT = ['occ', 'n1', 'n2', 'design', 'opener', 'still', 'music', 'songV', 'font', 'hijri', 'hideBride', 'date', 'time', 'venue', 'address', 'map', 'stream', 'message', 'hosts', 'program', 'story', 'lang', 'faq', 'gifts', 'cash', 'contact', 'dress', 'album', 'rsvpBy', 'line', 'lineEn', 'split'];
 export const content = (inv) => {
   const o = {};
   for (const k of CONTENT) if (inv[k] !== undefined) o[k] = inv[k];
@@ -173,6 +173,19 @@ export const guestListsBesides = (id) => listInvites().filter((x) => x.id !== id
 
 /* ---------- links ---------- */
 const origin = () => (typeof location !== 'undefined' ? location.origin : '');
+/* ---------- live stream link: for guests who can't make it ---------- */
+export const streamOk = (u) => /^https?:\/\/[^\s<>"'`]+\.[^\s<>"'`]+$/i.test(String(u || '').trim()) && String(u).trim().length <= 400;
+const PLATFORMS = [[/(^|\.)(youtube\.com|youtu\.be)$/, 'يوتيوب', 'YouTube'], [/(^|\.)(facebook\.com|fb\.watch|fb\.com)$/, 'فيسبوك', 'Facebook'], [/(^|\.)instagram\.com$/, 'إنستجرام', 'Instagram'],
+  [/(^|\.)tiktok\.com$/, 'تيك توك', 'TikTok'], [/(^|\.)zoom\.(us|com)$/, 'زووم', 'Zoom'], [/^meet\.google\.com$/, 'جوجل ميت', 'Google Meet'], [/(^|\.)snapchat\.com$/, 'سناب شات', 'Snapchat'], [/(^|\.)twitch\.tv$/, 'تويتش', 'Twitch']];
+export function platformOf(u, lang = 'ar') {
+  let host = '';
+  try { host = new URL(String(u || '').trim()).hostname.toLowerCase(); } catch (e) { return ''; }
+  const p = PLATFORMS.find(([re]) => re.test(host));
+  return p ? (lang === 'en' ? p[2] : p[1]) : '';
+}
+// a link typed without https:// (youtube.com/live/...) gets it added
+export const fixStream = (u) => { const v = String(u || '').trim(); return v && !/^[a-z]+:/i.test(v) && /^[\w-]+(\.[\w-]+)+(\/|$)/.test(v) ? 'https://' + v : v; };
+
 export const inviteUrl = (inv, g, src) => {
   if (!inv || !inv.sid) return '';
   const q = [];
@@ -193,7 +206,7 @@ export async function submitInvite(inv, pay, proof) {
 }
 export const pullHost = (inv) => api('host', { q: { id: inv.sid, key: inv.key } });
 export const pushContent = (inv) => api('save', { body: { id: inv.sid, key: inv.key, inv: content(inv) } });
-export const pushGuests = (inv) => api('save', { body: { id: inv.sid, key: inv.key, guests: (inv.guests || []).map(({ id, name, phone, group, table, max, status, count, sentAt, party, thankedAt, eveAt }) => ({ id, name, phone, group, table, max, status, count, sentAt, party, thankedAt, eveAt })), ...(inv.seating ? { seating: inv.seating } : null) } });
+export const pushGuests = (inv) => api('save', { body: { id: inv.sid, key: inv.key, guests: (inv.guests || []).map(({ id, name, phone, group, table, max, status, count, sentAt, party, thankedAt, eveAt, liveAt }) => ({ id, name, phone, group, table, max, status, count, sentAt, party, thankedAt, eveAt, liveAt })), ...(inv.seating ? { seating: inv.seating } : null) } });
 
 /* ---------- preview of a draft on the real guest page ---------- */
 export const setPreview = (inv) => write('talla.preview', content(inv));
@@ -215,7 +228,7 @@ const DEMO_EN = (design, occ, music, two) => {
     story: two ? [{ year: '2019', text: 'We first met at university' }, { year: '2024', text: 'Adam proposed by the sea in Alexandria' }, { year: '2027', text: 'And the big night is coming' }] : [],
     faq: [{ q: 'What is the dress code?', a: 'Evening wear, and light colors are welcome.' }, { q: 'Is there parking?', a: 'Yes, there is a free garage in front of the venue.' }, { q: 'Can I bring the kids?', a: 'Kids are welcome, and there is a corner for them.' }],
     gifts: [{ id: 'g1', name: 'Coffee cup set', link: '' }, { id: 'g2', name: 'Electric blender', link: '' }, { id: 'g3', name: 'Living room rug', link: '' }],
-    cash: '', album: true, demo: true
+    stream: 'https://www.youtube.com/live', cash: '', album: true, demo: true
   };
 };
 export function demoContent(design = 'velvet', occ = 'wedding', music, lang) {
@@ -230,7 +243,7 @@ export function demoContent(design = 'velvet', occ = 'wedding', music, lang) {
     story: two ? [{ year: '2019', text: 'اتقابلنا أول مرة في الجامعة' }, { year: '2024', text: 'آدم طلبها على البحر في إسكندرية' }, { year: '2027', text: 'والليلة الكبيرة جاية' }] : [],
     faq: [{ q: 'الدريس كود إيه؟', a: 'سواريه، والألوان الفاتحة منورة.' }, { q: 'فيه مكان للعربيات؟', a: 'أيوه، فيه جراج قدام القاعة ببلاش.' }, { q: 'ينفع أجيب الأطفال؟', a: 'الأطفال منورين، وفيه ركن ليهم.' }],
     gifts: [{ id: 'g1', name: 'طقم فناجين قهوة', link: '' }, { id: 'g2', name: 'خلاط كهربائي', link: '' }, { id: 'g3', name: 'سجادة للصالة', link: '' }],
-    cash: '', album: true, demo: true
+    stream: 'https://www.youtube.com/live', cash: '', album: true, demo: true
   };
 }
 

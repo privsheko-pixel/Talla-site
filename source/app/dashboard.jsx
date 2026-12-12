@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import { Page, Invitation, Icon, useToast, copyText, useNow, HELP_URL } from './components.jsx';
 import { occById, fmtDate, fmtTime, arNum, MUSIC, loadDesigns, eventOver, designById, styleOf } from './designs.js';
-import { listInvites, saveInvite, deleteInvite, addGuests, mergeGuests, canPickContacts, pickContacts, parseVcf, isVcf, guestListsBesides, inviteUrl, entryUrl, doorUrl, wallUrl, pullHost, pushGuests, pushContent, newId } from './store.js';
+import { listInvites, saveInvite, deleteInvite, addGuests, mergeGuests, canPickContacts, pickContacts, parseVcf, isVcf, guestListsBesides, inviteUrl, entryUrl, doorUrl, wallUrl, pullHost, pushGuests, pushContent, newId, streamOk, platformOf } from './store.js';
 import { api, errText, blobToB64, getConfig, shrinkImage } from './api.js';
 import { qrPath } from './qr.js';
 import { EN, LANG } from './i18n.js';
@@ -43,6 +43,13 @@ const EVE = {
   en: 'Hello {name} 🤍\nJust a reminder: {title} is {when}, and we look forward to seeing you.\n📍 {place}\n{map}\nYour table: {table}.\nYour entry pass and all the details are in your invitation:\n{link}'
 };
 const defEve = (inv) => EVE[msgLang(inv) === 'en' ? 'en' : isGulf(inv) ? 'gulf' : 'eg'];
+// the live stream link for guests who can't come: when it starts and the link itself
+const LIVE = {
+  eg: 'أهلًا {name} 🤍\nلو مش هتقدر تحضر {title}، تقدر تبقى معانا وتتابع البث المباشر {when}:\n{stream}',
+  gulf: 'هلا {name} 🤍\nإذا ما تقدر تحضر {title}، تقدر تكون معنا وتتابع البث المباشر {when}:\n{stream}',
+  en: 'Hello {name} 🤍\nIf you can\'t make it to {title}, you can still be with us and watch the live stream {when}:\n{stream}'
+};
+const defLive = (inv) => LIVE[msgLang(inv) === 'en' ? 'en' : isGulf(inv) ? 'gulf' : 'eg'];
 const EVE_DAYS = 3;
 const DAYS_GULF = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const DAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -94,20 +101,21 @@ function eveVals(inv, g, now = Date.now()) {
 }
 // fill {placeholders}; a line that needs a value this guest doesn't have (no table, no place) is left out
 const fillMsg = (tpl, vals) => tpl.split('\n').filter((ln) => !Object.keys(vals).some((k) => !vals[k] && ln.includes('{' + k + '}'))).join('\n').replace(/\{(\w+)\}/g, (m, k) => (k in vals ? vals[k] : m));
-const TPL = { invite: (inv) => inv.waMsg || defMsg(inv), remind: (inv) => inv.waRemind || defRemind(inv), thanks: (inv) => inv.waThanks || defThanks(inv), eve: (inv) => inv.waEve || defEve(inv) };
+const TPL = { invite: (inv) => inv.waMsg || defMsg(inv), remind: (inv) => inv.waRemind || defRemind(inv), thanks: (inv) => inv.waThanks || defThanks(inv), eve: (inv) => inv.waEve || defEve(inv), live: (inv) => inv.waLive || defLive(inv) };
 const thankable = (g) => g.status === 'yes' || g.checkedIn;
 
 /* WhatsApp sending shared by the guest list, the reminder and the thank-you panels: opens the chat with the message ready, then marks the guest */
 function waTools(inv, setInv, live, show) {
   const msgFor = (g, kind) => {
     const vals = { name: g.name, title: msgLang(inv) === 'en' ? titleEn(inv) : title(inv), link: inviteUrl(inv, g, 'wa') + (kind === 'thanks' && hasAlbum(inv) ? '#album' : kind === 'eve' ? '#pass' : '') };
-    return fillMsg((TPL[kind] || TPL.invite)(inv), kind === 'eve' ? { ...vals, ...eveVals(inv, g) } : vals);
+    const extra = kind === 'eve' ? eveVals(inv, g) : kind === 'live' ? { when: eveVals(inv, g).when, stream: (inv.stream || '').trim() } : null;
+    return fillMsg((TPL[kind] || TPL.invite)(inv), extra ? { ...vals, ...extra } : vals);
   };
   const send = (g, kind = 'invite') => {
-    if (!live) { show(kind === 'thanks' ? 'الشكر بيشتغل أول ما الدعوة تتفعّل.' : kind === 'eve' ? 'التفكير بالميعاد بيشتغل أول ما الدعوة تتفعّل.' : 'الإرسال بيشتغل أول ما الدعوة تتفعّل.'); return; }
+    if (!live) { show(kind === 'thanks' ? 'الشكر بيشتغل أول ما الدعوة تتفعّل.' : kind === 'eve' ? 'التفكير بالميعاد بيشتغل أول ما الدعوة تتفعّل.' : kind === 'live' ? 'لينك البث بيتبعت أول ما الدعوة تتفعّل.' : 'الإرسال بيشتغل أول ما الدعوة تتفعّل.'); return; }
     const ph = normPhone(g.phone);
     window.open(ph ? `https://wa.me/${ph}?text=${encodeURIComponent(msgFor(g, kind))}` : `https://wa.me/?text=${encodeURIComponent(msgFor(g, kind))}`, '_blank');
-    const mark = kind === 'thanks' ? (x) => ({ ...x, thankedAt: Date.now() }) : kind === 'eve' ? (x) => ({ ...x, eveAt: Date.now() }) : (x) => ({ ...x, sentAt: x.sentAt || Date.now() });
+    const mark = kind === 'thanks' ? (x) => ({ ...x, thankedAt: Date.now() }) : kind === 'eve' ? (x) => ({ ...x, eveAt: Date.now() }) : kind === 'live' ? (x) => ({ ...x, liveAt: Date.now() }) : (x) => ({ ...x, sentAt: x.sentAt || Date.now() });
     setInv({ ...inv, guests: inv.guests.map((x) => (x.id === g.id ? mark(x) : x)) });
   };
   return { msgFor, send };
@@ -153,7 +161,7 @@ function Queue({ inv, list, kind, onSent, onClose }) {
       <h3 style={{ margin: '6px 0 4px', fontSize: 26 }}>{g.name}</h3>
       <p className="dim" style={{ margin: '0 0 16px', direction: 'ltr' }}>{g.phone || 'من غير رقم: هتختار الشات بنفسك'}</p>
       <div className="chips" style={{ justifyContent: 'center' }}>
-        <button type="button" className="btn btn--gold" onClick={() => { onSent(g, kind); setI(i + 1); }}><Icon n={kind === 'thanks' ? 'heart' : kind === 'eve' ? 'bell' : 'send'} size={18} />{kind === 'remind' ? 'ابعت التذكير' : kind === 'thanks' ? 'ابعت الشكر' : kind === 'eve' ? 'ابعت التفكير' : 'ابعت الدعوة'}</button>
+        <button type="button" className="btn btn--gold" onClick={() => { onSent(g, kind); setI(i + 1); }}><Icon n={kind === 'thanks' ? 'heart' : kind === 'eve' ? 'bell' : kind === 'live' ? 'video' : 'send'} size={18} />{kind === 'remind' ? 'ابعت التذكير' : kind === 'thanks' ? 'ابعت الشكر' : kind === 'eve' ? 'ابعت التفكير' : kind === 'live' ? 'ابعت لينك البث' : 'ابعت الدعوة'}</button>
         <button type="button" className="btn btn--ghost" onClick={() => setI(i + 1)}>تخطّي</button>
       </div>
       <p className="dim" style={{ fontSize: 13, marginTop: 14 }}>بعد ما تبعت ارجع هنا، والضيف اللي بعده هيكون جاهز.</p>
@@ -196,6 +204,7 @@ function Guests({ inv, setInv, gs, live, show }) {
   const { send } = waTools(inv, setInv, live, show);
   const over = eventOver(inv);
   const eve = eveWindow(inv);
+  const streamOn = !over && streamOk(inv.stream);
   const setG = (g, p) => setInv({ ...inv, guests: inv.guests.map((x) => (x.id === g.id ? { ...x, ...p } : x)) });
   const remove = (g) => setInv({ ...inv, guests: inv.guests.filter((x) => x.id !== g.id) });
   const waiting = gs.filter((g) => ['pending', 'sent', 'opened'].includes(g.status));
@@ -270,7 +279,7 @@ function Guests({ inv, setInv, gs, live, show }) {
           <tbody>
             {shown.map((g) => (
               <tr key={g.id}>
-                <td><b>{g.name}</b><small className="dim" style={{ display: 'block' }}>{[g.group, g.phone].filter(Boolean).join(' · ')}{g.opens ? ` · فتحها ${arNum(g.opens)}×` : ''}{g.eveAt && !g.thankedAt ? ' · اتفكّر ✓' : ''}{g.thankedAt ? ' · اتشكر ✓' : ''}</small>{g.note && <small style={{ display: 'block', color: 'var(--gold)' }}>«{g.note}»</small>}</td>
+                <td><b>{g.name}</b><small className="dim" style={{ display: 'block' }}>{[g.group, g.phone].filter(Boolean).join(' · ')}{g.opens ? ` · فتحها ${arNum(g.opens)}×` : ''}{g.eveAt && !g.thankedAt ? ' · اتفكّر ✓' : ''}{g.thankedAt ? ' · اتشكر ✓' : ''}{g.liveAt && !g.thankedAt ? ' · اتبعتله البث ✓' : ''}</small>{g.note && <small style={{ display: 'block', color: 'var(--gold)' }}>«{g.note}»</small>}</td>
                 <td><span className="db-pill" style={{ color: ST[g.status][1], borderColor: ST[g.status][1] }}>{ST[g.status][0]}{g.status === 'yes' && g.count > 1 ? ` · ${arNum(g.count)}` : ''}</span>
                   {!g.replied && <select className="db-st" value={['yes', 'no', 'maybe'].includes(g.status) ? g.status : ''} onChange={(e) => setG(g, { status: e.target.value || 'pending' })} aria-label={'سجّل رد ' + g.name + ' بنفسك'}><option value="">سجّل الرد بنفسك</option><option value="yes">جاي</option><option value="maybe">يمكن</option><option value="no">مش جاي</option></select>}
                 </td>
@@ -281,6 +290,8 @@ function Guests({ inv, setInv, gs, live, show }) {
                   ? <button type="button" className="btn btn--ghost btn--sm" onClick={() => send(g, 'thanks')}><Icon n="heart" size={16} />{g.thankedAt ? 'اشكره تاني' : 'اشكره'}</button>
                   : eve && g.status === 'yes'
                   ? <button type="button" className="btn btn--ghost btn--sm" onClick={() => send(g, 'eve')}><Icon n="bell" size={16} />{g.eveAt ? 'فكّره تاني' : 'فكّره بالميعاد'}</button>
+                  : streamOn && g.status === 'no'
+                  ? <button type="button" className="btn btn--ghost btn--sm" onClick={() => send(g, 'live')}><Icon n="video" size={16} />{g.liveAt ? 'ابعتله البث تاني' : 'ابعتله البث'}</button>
                   : <button type="button" className="btn btn--ghost btn--sm" onClick={() => send(g, ['sent', 'opened'].includes(g.status) ? 'remind' : 'invite')}><Icon n="send" size={16} />{['sent', 'opened'].includes(g.status) ? 'ذكّره' : 'واتساب'}</button>}</td>
                 <td><div className="db-acts">
                   <button type="button" aria-label="انسخ لينك الضيف" title="انسخ اللينك" onClick={async () => { if (!live) { show('اللينك بيشتغل بعد التفعيل'); return; } await copyText(inviteUrl(inv, g)); show('اتنسخ لينك ' + g.name); }}><Icon n="link" size={18} /></button>
@@ -479,6 +490,45 @@ function Eve({ inv, setInv, gs, live, show }) {
   );
 }
 
+function LivePanel({ inv, setInv, gs, live, show }) {
+  const no = gs.filter((g) => g.status === 'no');
+  const maybe = gs.filter((g) => g.status === 'maybe');
+  const [pick, setWho] = useState('');
+  const who = pick || (no.length ? 'no' : 'nm');
+  const [edit, setEdit] = useState(false);
+  const [queue, setQueue] = useState(null);
+  const { send, msgFor } = waTools(inv, setInv, live, show);
+  const pool = who === 'no' ? no : who === 'nm' ? no.concat(maybe) : gs;
+  const left = pool.filter((g) => !g.liveAt);
+  const done = pool.length - left.length;
+  const first = pool[0] || gs[0];
+  const where = platformOf(inv.stream, EN ? 'en' : 'ar');
+  return (
+    <div className="panel db-thx db-live">
+      <h3 style={{ margin: '0 0 4px', fontSize: 18 }}><Icon n="video" size={18} /> البث المباشر</h3>
+      <p className="dim" style={{ margin: '0 0 10px', fontSize: 14 }}>ابعت لينك البث للي مش هيقدروا ييجوا: رسالة باسمه على واتساب فيها ميعاد البث واللينك. والضيوف كلهم بيلاقوا زرار البث جوه الدعوة، وبيتعلّم «مباشر دلوقتي» وقت الحفلة.</p>
+      <p className="db-live__url"><Icon n="link" size={14} /><span dir="ltr" className="notr">{inv.stream}</span>{where && <small className="dim">{where}</small>}</p>
+      <div className="chips" role="group" aria-label="مين يوصله لينك البث">
+        {[['no', 'اللي اعتذروا', no.length], ['nm', 'اعتذروا ويمكن', no.length + maybe.length], ['all', 'كل المعزومين', gs.length]].map(([k, l, n]) => <button key={k} type="button" className="chip" aria-pressed={who === k} onClick={() => setWho(k)}>{l} ({arNum(n)})</button>)}
+      </div>
+      {pool.length > 0 && done > 0 && <p className="dim db-thx__n">{left.length ? `اتبعت البث لـ${arNum(done)} من ${arNum(pool.length)}` : 'كلهم وصلهم لينك البث 🤍'}</p>}
+      {!pool.length && <p className="dim db-thx__n">{who === 'no' ? 'محدش اعتذر لحد دلوقتي. تقدر تختار «كل المعزومين».' : 'مفيش ضيوف هنا لسه.'}</p>}
+      <div className="chips" style={{ marginTop: 10 }}>
+        <button type="button" className="btn btn--gold btn--sm" disabled={!left.length} onClick={() => (live ? setQueue(left) : show('لينك البث بيتبعت أول ما الدعوة تتفعّل.'))}><Icon n="send" size={16} />ابعت لينك البث ({arNum(left.length)})</button>
+        <button type="button" className="btn btn--ghost btn--sm" onClick={() => setEdit(!edit)} aria-expanded={edit}><Icon n="edit" size={16} />نص رسالة البث</button>
+      </div>
+      {edit && (
+        <div style={{ marginTop: 12 }}>
+          <label className="field">رسالة البث المباشر<textarea className="textarea" rows="5" value={inv.waLive || defLive(inv)} onChange={(e) => setInv({ ...inv, waLive: e.target.value })} /></label>
+          <p className="dim" style={{ fontSize: 13, margin: '8px 0 0' }}>{'{stream}'} لينك البث، {'{when}'} ميعاده، {'{name}'} اسم الضيف، {'{link}'} لينكه الشخصي.</p>
+          {first && <><p className="dim" style={{ fontSize: 13, margin: '12px 0 6px' }}>كده هتوصل لـ{first.name}:</p><pre className="db-eve__pv notr" dir={msgLang(inv) === 'en' ? 'ltr' : 'rtl'}>{msgFor(first, 'live')}</pre></>}
+        </div>
+      )}
+      {queue && <Queue inv={inv} list={queue} kind="live" onSent={send} onClose={() => setQueue(null)} />}
+    </div>
+  );
+}
+
 function Thanks({ inv, setInv, gs, live, show }) {
   const came = gs.filter((g) => g.checkedIn);
   const yes = gs.filter(thankable);
@@ -534,6 +584,7 @@ function Overview({ inv, setInv, gs, host, live, show, onPic }) {
     <div className="db-ov">
       {over && <Thanks inv={inv} setInv={setInv} gs={gs} live={live || !!inv.demo} show={show} />}
       {!over && eveWindow(inv, now) && <Eve inv={inv} setInv={setInv} gs={gs} live={live || !!inv.demo} show={show} />}
+      {!over && streamOk(inv.stream) && <LivePanel inv={inv} setInv={setInv} gs={gs} live={live || !!inv.demo} show={show} />}
       <div className="db-stats">
         <Stat n={people} l="هيحضروا" c="var(--gold)" /><Stat n={c('maybe')} l="يمكن" c="#FF9AC4" /><Stat n={c('no')} l="مش جايين" c="#B4AECD" /><Stat n={waiting} l="لسه مردّوش" c="#7FB2FF" /><Stat n={opens.all || 0} l="فتحة للدعوة" c="#B79CFF" /><Stat n={days} l="يوم فاضل" />
       </div>

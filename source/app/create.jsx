@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Invitation, PhoneScreen, Icon, Mark, HelpButton, HELP_URL, useToast, copyText, ADDONS, INCLUDED, PRICES, money, useCur, saleOn, FULL } from './components.jsx';
 import { LINES, MESSAGES, TAGS } from './wording.js';
 import { OCCASIONS, DESIGNS, OPENERS, MUSIC, FAQ_IDEAS, designsFor, stylesFor, occById, designById, musicFor, musicForDesign, musicUrl, loadDesigns } from './designs.js';
-import { blankInvite, getInvite, saveInvite, submitInvite, pushContent, setPreview, newId } from './store.js';
+import { blankInvite, getInvite, saveInvite, submitInvite, pushContent, setPreview, newId, streamOk, fixStream, platformOf } from './store.js';
 import { api, getConfig, initPixels, track, shrinkImage, errText, savedRef, saveRef, clearRef, hit } from './api.js';
 import { t } from './i18n.js';
 
@@ -388,6 +388,9 @@ function App() {
                 <label className="field">المكان<input className="input" value={inv.venue} placeholder="قاعة النيل" onChange={(e) => upd({ venue: e.target.value })} /></label>
                 <label className="field">العنوان<input className="input" value={inv.address} placeholder="كورنيش المعادي، القاهرة" onChange={(e) => upd({ address: e.target.value })} /></label>
                 <label className="field cr-wide">لينك الخريطة (اختياري)<input className="input" dir="ltr" value={inv.map} placeholder="https://maps.app.goo.gl/…" onChange={(e) => upd({ map: e.target.value })} /></label>
+                <label className="field cr-wide cr-stream"><span><Icon n="video" size={15} /> لينك البث المباشر (اختياري)</span><input className="input" dir="ltr" inputMode="url" value={inv.stream || ''} placeholder="https://youtube.com/live/…" onChange={(e) => upd({ stream: e.target.value })} onBlur={(e) => { const v = fixStream(e.target.value); if (v !== (inv.stream || '')) upd({ stream: v }); }} />
+                  {inv.stream && !streamOk(fixStream(inv.stream)) ? <small className="cr-stream__err">اكتبوا اللينك كامل، بيبدأ بـ https://</small> : <small>{inv.stream && platformOf(inv.stream) ? <>بث على {platformOf(inv.stream, t('ar', 'en'))}. </> : null}للي مش هيقدروا ييجوا: لينك بث من يوتيوب أو فيسبوك أو إنستجرام أو زووم. بيظهر للضيوف جوه الدعوة، ووقت الحفلة بيتعلّم «مباشر دلوقتي».</small>}
+                </label>
                 <label className="field">بدعوة من (اختياري)<input className="input" value={inv.hosts} placeholder="عائلتي الشافعي والمصري" onChange={(e) => upd({ hosts: e.target.value })} /></label>
                 <label className="field">الدريس كود (اختياري)<input className="input" value={inv.dress || ''} placeholder="سواريه" onChange={(e) => upd({ dress: e.target.value })} /></label>
                 <label className="field">آخر ميعاد للرد (اختياري)<input className="input" type="date" value={inv.rsvpBy || ''} onChange={(e) => upd({ rsvpBy: e.target.value })} /></label>

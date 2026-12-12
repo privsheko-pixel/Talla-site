@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Invitation, Opener, Icon, useNow, Mark, copyText } from './components.jsx';
 import { designById, occById, fmtDate, fmtTime, arNum, musicUrl, artOf, loadDesigns, eventOver } from './designs.js';
 import { api, initPixels, track, shrinkImage, blobToB64, errText } from './api.js';
-import { getMyRsvp, saveMyRsvp, getPreview, demoContent, ls } from './store.js';
+import { getMyRsvp, saveMyRsvp, getPreview, demoContent, ls, streamOk, platformOf } from './store.js';
 import { qrPath } from './qr.js';
 
 const T = {
@@ -20,7 +20,9 @@ const T = {
     uploading: 'بيترفع…', uploaded: 'اترفعت، شكرًا!', needName: 'اكتب اسمك الأول', yourName: 'اسمك', demoOnly: 'الرفع شغال في الدعوة الحقيقية بعد النشر.',
     music: 'الموسيقى', playMusic: 'شغّل الموسيقى', replay: 'افتحها تاني', more: 'انزل لتحت', pendingT: 'الدعوة دي بتتجهز', pendingS: 'أصحاب الدعوة لسه بيجهّزوها. جرّب تفتح اللينك كمان شوية.',
     missingT: 'اللينك ده مش شغال', missingS: 'اتأكد إن اللينك كامل، أو اطلب لينك جديد من صاحب الدعوة.', hijri: 'هجري',
-    afterK: 'شكرًا إنكم نوّرتونا 🤍', afterH: 'الفرحة كملت بيكم', afterP: 'صور اليوم ورسايلكم كلها في الألبوم تحت، ولو معاكم صور شاركونا بيها.', afterP2: 'كان يوم حلو، وكان أحلى بوجودكم.', afterBtn: 'شوف الصور'
+    afterK: 'شكرًا إنكم نوّرتونا 🤍', afterH: 'الفرحة كملت بيكم', afterP: 'صور اليوم ورسايلكم كلها في الألبوم تحت، ولو معاكم صور شاركونا بيها.', afterP2: 'كان يوم حلو، وكان أحلى بوجودكم.', afterBtn: 'شوف الصور',
+    liveK: 'مش هتقدر تيجي؟', liveH: 'تابعونا بث مباشر', liveSoon: 'البث هيبدأ', liveNow: 'مباشر دلوقتي', liveNowH: 'البث شغال دلوقتي', liveWatch: 'اتفرّج على البث', liveOn: (p) => `اتفرّج على ${p}`,
+    liveAfterK: 'فاتك اليوم؟', liveAfterH: 'تسجيل البث', liveAfterBtn: 'اتفرّج على التسجيل', liveDemo: 'لينك البث بيشتغل في الدعوة الحقيقية.', liveNo: 'تقدر تتابعنا بث مباشر'
   },
   en: {
     days: 'Days', hours: 'Hours', mins: 'Minutes', secs: 'Seconds', until: 'Until the big day', story: 'Our story', program: 'Schedule', place: 'Venue',
@@ -35,7 +37,9 @@ const T = {
     uploading: 'Uploading…', uploaded: 'Uploaded, thank you!', needName: 'Write your name first', yourName: 'Your name', demoOnly: 'Uploading works on the real invitation after publishing.',
     music: 'Music', playMusic: 'Play music', replay: 'Open again', more: 'Scroll down', pendingT: 'This invitation is almost ready', pendingS: 'The hosts are still preparing it. Please try again a little later.',
     missingT: 'This link is not working', missingS: 'Make sure the link is complete, or ask the host for a new one.', hijri: 'Hijri',
-    afterK: 'Thank you for coming 🤍', afterH: 'You made our day complete', afterP: 'All the photos and messages from the day are in the album below. If you took photos, please add them too.', afterP2: 'It was a beautiful day, and it was better with you there.', afterBtn: 'See the photos'
+    afterK: 'Thank you for coming 🤍', afterH: 'You made our day complete', afterP: 'All the photos and messages from the day are in the album below. If you took photos, please add them too.', afterP2: 'It was a beautiful day, and it was better with you there.', afterBtn: 'See the photos',
+    liveK: 'Can\'t make it?', liveH: 'Watch us live', liveSoon: 'The stream starts', liveNow: 'Live now', liveNowH: 'We\'re live now', liveWatch: 'Watch the stream', liveOn: (p) => `Watch on ${p}`,
+    liveAfterK: 'Missed the day?', liveAfterH: 'The stream recording', liveAfterBtn: 'Watch the recording', liveDemo: 'The stream link works on the real invitation.', liveNo: 'You can still watch us live'
   }
 };
 
@@ -109,6 +113,27 @@ function AfterParty({ d, t }) {
   );
 }
 
+// the live stream for guests who can't make it: "live now" from half an hour before the start until the event is over,
+// then the recording for platforms that keep one
+function LiveStream({ d, t, lang, demo }) {
+  const now = useNow(30000);
+  const [note, setNote] = useState(false);
+  const start = new Date(`${d.date}T${d.time || '20:00'}:00`).getTime();
+  const phase = eventOver(d, now) ? 'after' : !Number.isNaN(start) && now >= start - 30 * 6e4 ? 'now' : 'soon';
+  const where = platformOf(d.stream, lang);
+  if (phase === 'after' && !['YouTube', 'Facebook'].includes(platformOf(d.stream, 'en'))) return null;
+  const label = phase === 'after' ? t.liveAfterBtn : where ? t.liveOn(where) : t.liveWatch;
+  return (
+    <section className={'ig-card ig-live' + (phase === 'now' ? ' is-on' : '')} id="live" aria-label={t.liveH}>
+      {phase === 'now' ? <p className="ig-kicker ig-live__on"><span className="ig-live__dot" aria-hidden="true" />{t.liveNow}</p> : <p className="ig-kicker">{phase === 'after' ? t.liveAfterK : t.liveK}</p>}
+      <h3 className="ig-h">{phase === 'now' ? t.liveNowH : phase === 'after' ? t.liveAfterH : t.liveH}</h3>
+      {phase === 'soon' && d.date && <p className="ig-dim">{t.liveSoon} {fmtDate(d.date, lang)}{d.time ? (lang === 'en' ? ' at ' : '، ') + fmtTime(d.time, lang) : ''}</p>}
+      <a className={'ig-btn' + (phase === 'soon' ? ' ig-btn--ghost' : '')} href={demo ? '#live' : d.stream} target={demo ? undefined : '_blank'} rel="noopener noreferrer" onClick={demo ? (e) => { e.preventDefault(); setNote(true); } : undefined}><Icon n="video" size={18} />{label}</a>
+      {note && <p className="ig-small" role="status">{t.liveDemo}</p>}
+    </section>
+  );
+}
+
 function EntryPass({ url, guest, t, lang, count }) {
   const { d, size } = useMemo(() => qrPath(url), [url]);
   return (
@@ -153,6 +178,7 @@ function Rsvp({ ctx, t, lang }) {
           <span className="ig-check"><Icon n="check" size={30} sw={2.6} /></span>
           <h3>{t.thanks}</h3>
           <p>{saved.status === 'yes' ? (lang === 'en' ? `See you there${saved.count > 1 ? `, party of ${saved.count}` : ''}!` : saved.count > 1 ? `مستنيينكم، ${arNum(saved.count)} أفراد!` : 'مستنيينك!') : saved.status === 'maybe' ? (lang === 'en' ? 'Let them know when you decide.' : 'عرّفهم أول ما تتأكد.') : (lang === 'en' ? 'Thank you for letting them know.' : 'شكرًا إنك عرّفتهم.')}</p>
+          {saved.status === 'no' && streamOk(d.stream) && <a className="ig-btn ig-btn--ghost ig-live__go" href="#live" onClick={(e) => { const el = document.getElementById('live'); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }}><Icon n="video" size={18} />{t.liveNo}</a>}
           <button type="button" className="ig-link" onClick={() => setSaved(null)}>{t.change}</button>
         </section>
         {saved.status === 'yes' && guest && mode === 'live' && <EntryPass url={`${location.origin}/q/${sid}/${guest.gid}`} guest={guest} t={t} lang={lang} count={saved.count} />}
@@ -506,6 +532,7 @@ function App() {
             {(d.message || d.hosts) && <section className="ig-card ig-msg">{d.hosts && <p className="ig-kicker">{t.hosts} {d.hosts}</p>}{d.message && <p className="ig-quote">{d.message}</p>}</section>}
             {d.gallery && d.gallery.length > 0 && <Gallery ids={d.gallery} t={t} />}
             {over ? <AfterParty d={d} t={t} /> : d.date && <Countdown d={d} t={t} lang={lang} />}
+            {streamOk(d.stream) && <LiveStream d={d} t={t} lang={lang} demo={mode === 'demo'} />}
             {d.program && d.program.length > 0 && (
               <section className="ig-card"><h3 className="ig-h">{t.program}</h3>
                 <ul className="ig-prog">{d.program.map((p, i) => <li key={i}><span>{p.title}</span><b>{fmtTime(p.time, lang).replace('الساعة ', '')}</b></li>)}</ul>

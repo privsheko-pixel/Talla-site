@@ -134,9 +134,11 @@ async function limit(req, action, max) {
 
 function cleanData(d) {
   if (!d || typeof d !== 'object') fail(400, 'no data');
-  const keep = ['occ', 'n1', 'n2', 'design', 'opener', 'still', 'music', 'songV', 'font', 'hijri', 'hideBride', 'date', 'time', 'venue', 'address', 'map', 'message', 'hosts', 'program', 'story', 'lang', 'faq', 'gifts', 'cash', 'contact', 'dress', 'album', 'rsvpBy', 'line', 'lineEn', 'split'];
+  const keep = ['occ', 'n1', 'n2', 'design', 'opener', 'still', 'music', 'songV', 'font', 'hijri', 'hideBride', 'date', 'time', 'venue', 'address', 'map', 'stream', 'message', 'hosts', 'program', 'story', 'lang', 'faq', 'gifts', 'cash', 'contact', 'dress', 'album', 'rsvpBy', 'line', 'lineEn', 'split'];
   const out = {};
   for (const k of keep) if (d[k] !== undefined) out[k] = d[k];
+  // guests open the live stream link, so only a plain web link is kept
+  if (out.stream !== undefined) { const v = String(out.stream || '').trim(); out.stream = v.length <= 400 && /^https?:\/\/[^\s<>"'`]+\.[^\s<>"'`]+$/i.test(v) ? v : ''; }
   const s = JSON.stringify(out);
   if (s.length > MAX_DATA) fail(413, 'too big');
   return out;
@@ -533,7 +535,7 @@ A.save = async (req, q, b) => {
   if (dirty) ops.push(['SET', K.inv(inv.id), JSON.stringify(inv)]);
   if (Array.isArray(b.guests)) {
     const guests = b.guests.slice(0, 3000).map((g) => ({
-      id: str(g.id, 24), name: str(g.name, 60), phone: str(g.phone, 30), group: str(g.group, 40), table: str(g.table, 12), max: Math.min(20, Math.max(0, parseInt(g.max, 10) || 0)), status: str(g.status, 10), count: Math.min(20, Math.max(0, parseInt(g.count, 10) || 0)), sentAt: Number(g.sentAt) || 0, party: [1, 2].includes(Number(g.party)) ? Number(g.party) : 0, thankedAt: Number(g.thankedAt) || 0, eveAt: Number(g.eveAt) || 0
+      id: str(g.id, 24), name: str(g.name, 60), phone: str(g.phone, 30), group: str(g.group, 40), table: str(g.table, 12), max: Math.min(20, Math.max(0, parseInt(g.max, 10) || 0)), status: str(g.status, 10), count: Math.min(20, Math.max(0, parseInt(g.count, 10) || 0)), sentAt: Number(g.sentAt) || 0, party: [1, 2].includes(Number(g.party)) ? Number(g.party) : 0, thankedAt: Number(g.thankedAt) || 0, eveAt: Number(g.eveAt) || 0, liveAt: Number(g.liveAt) || 0
     })).filter((g) => g.id && g.name);
     const s = JSON.stringify(guests);
     if (s.length > 900000) fail(413, 'too many');
