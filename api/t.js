@@ -75,6 +75,7 @@ const pubUser = (u) => ({ email: u.email, name: u.name || '', role: u.role, code
 const K = {
   inv: (id) => 't:inv:' + id,
   proof: (id) => 't:proof:' + id,
+  mproof: (id, n) => 't:mproof:' + id + ':' + n, // transfer screenshot for add-ons bought after payment
   guests: (id) => 't:g:' + id, // public: gid -> {n, t, m}
   hostGuests: (id) => 't:hd:' + id, // private full guest list
   rsvp: (id) => 't:rsvp:' + id,
@@ -145,7 +146,18 @@ function cleanData(d) {
 }
 function summary(inv) {
   const d = inv.data || {};
-  return { id: inv.id, status: inv.st, note: inv.note || '', created: inv.created, paidAt: inv.paidAt || null, auto: !!inv.auto, occ: d.occ, n1: d.n1, n2: d.n2, date: d.date, time: d.time, venue: d.venue, lang: d.lang, design: d.design, pay: inv.pay || null };
+  return { id: inv.id, status: inv.st, note: inv.note || '', created: inv.created, paidAt: inv.paidAt || null, auto: !!inv.auto, occ: d.occ, n1: d.n1, n2: d.n2, date: d.date, time: d.time, venue: d.venue, lang: d.lang, design: d.design, pay: inv.pay || null, extras: inv.extras || [] };
+}
+// add-ons: chosen at checkout (pay.addons) or bought later from «دعواتي» (extras). A later purchase counts once it's
+// approved, or right away when automatic activation is on (the admin can still refuse it after checking the transfer).
+const ADDON_IDS = ['vip', 'custom', 'video', 'domain'];
+const ADDON_AR = { vip: 'فريق VIP', custom: 'تصميم مخصوص', video: 'فيديو الستوري', domain: 'لينك باسمكم' };
+const extraOn = (x) => x.st === 'ok' || (x.st === 'pending' && x.auto);
+const ownedAddons = (inv) => [...new Set([...(((inv.pay || {}).addons) || []), ...(inv.extras || []).filter(extraOn).flatMap((x) => x.ids || [])])];
+function whoOf(inv) {
+  const d0 = inv.data || {};
+  const two = ['wedding', 'engage', 'katb'].includes(d0.occ) && d0.n2 && !d0.hideBride;
+  return `${OCC_AR[d0.occ] || 'دعوة'} ${d0.hideBride && d0.n2 ? d0.n2 : d0.n1 || ''}${two ? ' و' + d0.n2 : ''}`.trim();
 }
 function geo(req) {
   const h = req.headers;
@@ -212,15 +224,53 @@ A.submit = async (req, q, b) => {
     ['ZADD', K.orders, now, inv.id],
     ...extra
   ]);
-  const d0 = inv.data || {};
-  const two = ['wedding', 'engage', 'katb'].includes(d0.occ) && d0.n2 && !d0.hideBride;
-  const who = `${OCC_AR[d0.occ] || 'دعوة'} ${d0.hideBride && d0.n2 ? d0.n2 : d0.n1 || ''}${two ? ' و' + d0.n2 : ''}`.trim();
+  const who = whoOf(inv);
   await notifyStaff({
     title: autoNow ? 'طلب جديد واتفعّل تلقائي' : b.id ? 'صورة تحويل جديدة' : 'طلب جديد مستني مراجعة',
     body: `${who} · ${moneyAr(p.amount, p.cur)} ${PAY_AR[p.method] || ''}${p.ref ? ' · كود ' + p.ref : ''}`.trim(),
     url: '/admin#orders', tag: 'o-' + inv.id
   });
   return { id: inv.id, key, dk, status: inv.st };
+};
+
+// the host buys add-ons for an invitation that's already live, with a transfer screenshot like any order
+A.more = async (req, q, b) => {
+  await limit(req, 'submit', 12);
+  const inv = await loadInv(b.id);
+  hostOk(inv, b.key);
+  if (inv.st !== 'live') fail(409, 'not live');
+  const extras = inv.extras || [];
+  // already owned, or waiting for its transfer to be checked: not on sale again
+  const taken = new Set([...ownedAddons(inv), ...extras.filter((x) => x.st === 'pending').flatMap((x) => x.ids || [])]);
+  const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map((x) => str(x, 20)))].filter((x) => ADDON_IDS.includes(x) && !taken.has(x));
+  if (!ids.length) fail(400, 'addons');
+  const proof = typeof b.proof === 'string' ? b.proof : '';
+  if (!/^data:image\/(png|jpe?g|webp|heic|heif);base64,/.test(proof) || proof.length > MAX_PROOF) fail(400, 'proof');
+  const pay = b.pay || {};
+  const cfg = jparse(await db(['GET', K.config]), {}) || {};
+  const now = Date.now();
+  const n = extras.reduce((m, x) => Math.max(m, x.n || 0), 0) + 1;
+  const x = {
+    n, ids, at: now, st: 'pending', auto: !!cfg.auto, note: '',
+    method: ['vf', 'intl'].includes(pay.method) ? pay.method : 'instapay', payer: str(pay.payer, 80), phone: str(pay.phone, 30),
+    amount: Math.max(0, Math.round((Number(pay.amount) || 0) * 100) / 100), cur: str(pay.cur || 'EGP', 4), country: str(req.headers['x-vercel-ip-country'], 2).toUpperCase()
+  };
+  // finished purchases beyond the last 20 drop off; anything still waiting is always kept
+  const open_ = extras.filter((e) => e.st === 'pending');
+  const done = extras.filter((e) => e.st !== 'pending');
+  inv.extras = [...done.slice(-Math.max(0, 19 - open_.length)), ...open_, x].sort((a2, b2) => a2.n - b2.n);
+  inv.updated = now;
+  await dbp([
+    ['SET', K.inv(inv.id), JSON.stringify(inv)],
+    ['SET', K.mproof(inv.id, n), proof, 'EX', 200 * DAY],
+    ['ZADD', K.orders, now, inv.id]
+  ]);
+  await notifyStaff({
+    title: x.auto ? 'خدمة زيادة اتفعّلت تلقائي' : 'طلب خدمة زيادة مستني مراجعة',
+    body: `${whoOf(inv)} · ${ids.map((i) => ADDON_AR[i]).join(' و')} · ${moneyAr(x.amount, x.cur)} ${PAY_AR[x.method] || ''}`.trim(),
+    url: '/admin#orders', tag: 'm-' + inv.id + '-' + n
+  });
+  return summary(inv);
 };
 
 // public invitation for guests
@@ -596,8 +646,23 @@ A.orders = async (req, q) => {
 
 A.proof = async (req, q) => {
   await adminOk(req);
-  const p = await db(['GET', K.proof(str(q.id, 16))]);
+  const n = parseInt(q.n, 10);
+  const p = await db(['GET', n > 0 ? K.mproof(str(q.id, 16), n) : K.proof(str(q.id, 16))]);
   return { proof: p || null };
+};
+
+// add-ons bought after payment: approve (or confirm an automatic one), or refuse with a reason the host sees
+A.mdecide = async (req, q, b) => {
+  await adminOk(req);
+  const inv = await loadInv(b.id);
+  const x = (inv.extras || []).find((e) => e.n === parseInt(b.n, 10));
+  if (!x) fail(404, 'extra');
+  if (b.action === 'approve') { x.st = 'ok'; x.auto = false; x.note = ''; }
+  else if (b.action === 'reject') { x.st = 'no'; x.auto = false; x.note = str(b.note, 300) || 'التحويل مش واضح، ابعت صورة تانية.'; }
+  else fail(400, 'action');
+  x.done = Date.now();
+  await saveInv(inv);
+  return summary(inv);
 };
 
 A.decide = async (req, q, b) => {
@@ -855,8 +920,8 @@ A.aedit = async (req, q, b) => {
 A.adel = async (req, q, b) => {
   await adminOk(req, true);
   const id = str(b.id, 16);
-  await loadInv(id);
-  await dbp([['DEL', K.inv(id)], ['DEL', K.proof(id)], ['ZREM', K.orders, id], ['DEL', K.guests(id)], ['DEL', K.hostGuests(id)], ['DEL', K.rsvp(id)], ['DEL', K.opens(id)], ['DEL', K.openAt(id)], ['DEL', K.checkin(id)], ['DEL', K.album(id)], ['DEL', K.albumMeta(id)], ['DEL', K.gifts(id)], ['DEL', K.gallery(id)]]);
+  const gone = await loadInv(id);
+  await dbp([...(gone.extras || []).map((x) => ['DEL', K.mproof(id, x.n)]), ['DEL', K.inv(id)], ['DEL', K.proof(id)], ['ZREM', K.orders, id], ['DEL', K.guests(id)], ['DEL', K.hostGuests(id)], ['DEL', K.rsvp(id)], ['DEL', K.opens(id)], ['DEL', K.openAt(id)], ['DEL', K.checkin(id)], ['DEL', K.album(id)], ['DEL', K.albumMeta(id)], ['DEL', K.gifts(id)], ['DEL', K.gallery(id)]]);
   return { ok: true };
 };
 
@@ -1200,7 +1265,7 @@ A.pushtest = async (req) => {
   return r;
 };
 
-const WRITE = new Set(['pushsub', 'pushdel', 'pushtest', 'submit', 'rsvp', 'gift', 'media', 'save', 'mdel', 'checkin', 'decide', 'setconfig', 'songput', 'wasend', 'setup', 'login', 'logout', 'passwd', 'useradd', 'userdel', 'partnerput', 'partnerdel', 'payout', 'hit', 'aedit', 'adel', 'dzput', 'dzdel', 'gput', 'gdel', 'signup', 'ssave', 'sphoto', 'sphdel', 'spay', 'smsg', 'sdecide']);
+const WRITE = new Set(['pushsub', 'pushdel', 'pushtest', 'submit', 'more', 'mdecide', 'rsvp', 'gift', 'media', 'save', 'mdel', 'checkin', 'decide', 'setconfig', 'songput', 'wasend', 'setup', 'login', 'logout', 'passwd', 'useradd', 'userdel', 'partnerput', 'partnerdel', 'payout', 'hit', 'aedit', 'adel', 'dzput', 'dzdel', 'gput', 'gdel', 'signup', 'ssave', 'sphoto', 'sphdel', 'spay', 'smsg', 'sdecide']);
 
 module.exports = async function handler(req, res) {
   const q = req.query || {};

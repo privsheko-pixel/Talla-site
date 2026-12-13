@@ -9,6 +9,7 @@ import { qrPath } from './qr.js';
 import { EN, LANG } from './i18n.js';
 import { seatsOf, seatCfg, capOf, tableList, nextLabel, usage, autoSeat, seatBoard, MAX_PER } from './seating.js';
 import { StoryKit } from './storykit.jsx';
+import { ExtrasPanel, ExtrasShop, addonState } from './extras.jsx';
 
 const ST = { pending: ['لسه ماتبعتش', '#8F80BF'], sent: ['اتبعت', '#7FB2FF'], opened: ['فتح الدعوة', '#B79CFF'], yes: ['جاي', '#FFC53D'], maybe: ['يمكن', '#FF9AC4'], no: ['مش جاي', '#8E8AA8'] };
 const SRC = [['wa', 'واتساب'], ['ig', 'إنستجرام'], ['tt', 'تيك توك'], ['fb', 'فيسبوك'], ['sms', 'رسالة SMS'], ['qr', 'QR مطبوع'], ['link', 'لينك مباشر']];
@@ -564,7 +565,7 @@ function Thanks({ inv, setInv, gs, live, show }) {
   );
 }
 
-function Overview({ inv, setInv, gs, host, live, show, onPic }) {
+function Overview({ inv, setInv, gs, host, live, show, onPic, onShop }) {
   const now = useNow(60000);
   const yes = gs.filter((g) => g.status === 'yes');
   const extra = host ? Object.entries(host.rsvps || {}).filter(([k]) => k.startsWith('x:')).map(([, r]) => r) : [];
@@ -604,6 +605,8 @@ function Overview({ inv, setInv, gs, host, live, show, onPic }) {
           </div>
         </div>
       )}
+
+      {(live || inv.demo) && onShop && <ExtrasPanel inv={inv} host={host} title={title(inv)} onOpen={onShop} waitingGuests={waiting} over={over} />}
 
       {(src.length > 0 || cities.length > 0) && (
         <div className="db-two">
@@ -918,6 +921,7 @@ function App() {
   }, []);
   const inv = list.find((x) => x.id === sel);
   const [pic, setPic] = useState(false);
+  const [shop, setShop] = useState(null);
   const invRef = useRef(inv);
   invRef.current = inv;
   const refresh = async () => {
@@ -964,6 +968,8 @@ function App() {
   if (!inv) return <Page><div className="wrap section"><p className="dim">بنحمّل…</p></div></Page>;
   const live = inv.status === 'live' && !!inv.sid;
   const gs = derive(inv, inv.demo ? null : host);
+  const ads = addonState(inv, inv.demo ? null : host);
+  const vstate = ads.owned.includes('video') ? 'own' : ads.waiting.includes('video') ? 'wait' : '';
   const status = inv.demo ? 'مثال تجريبي' : { draft: 'مسودة', pending: 'بنراجع التحويل', live: 'شغالة', rejected: 'محتاجة مراجعة' }[inv.status] || 'مسودة';
   return (
     <Page>
@@ -1000,7 +1006,7 @@ function App() {
           <div className="chips db-tabs" role="tablist">
             {[['ov', 'نظرة عامة'], ['gs', `الضيوف (${arNum(inv.guests.length)})`], ['tb', 'الترابيزات'], ['rp', 'الردود'], ['al', 'الألبوم'], ['door', 'وضع الباب'], ['rep', 'التقرير']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className="chip" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
           </div>
-          {tab === 'ov' && <Overview inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live} show={show} onPic={() => setPic(true)} />}
+          {tab === 'ov' && <Overview inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live} show={show} onPic={() => setPic(true)} onShop={(ids) => setShop(ids)} />}
           {tab === 'gs' && <Guests inv={inv} setInv={setInv} gs={gs} live={live || inv.demo} show={show} />}
           {tab === 'tb' && <Seating key={inv.id} inv={inv} setInv={setInv} gs={gs} show={show} />}
           {tab === 'rp' && <Replies gs={gs} host={inv.demo ? null : host} />}
@@ -1009,7 +1015,8 @@ function App() {
           {tab === 'rep' && <Report inv={inv} setInv={setInv} gs={gs} host={host} live={live || !!inv.demo} show={show} />}
         </section>
       </div>
-      {pic && <Modal label="صورة للستوري" onClose={() => setPic(false)} size={880}><StoryKit inv={inv} title={title(inv)} show={show} /></Modal>}
+      {pic && <Modal label="صورة للستوري" onClose={() => setPic(false)} size={880}><StoryKit inv={inv} title={title(inv)} show={show} video={vstate} onVideo={live ? () => { setPic(false); setShop(['video']); } : null} /></Modal>}
+      {shop && <Modal label="زوّد دعوتك" onClose={() => setShop(null)} size={640}><ExtrasShop key={shop.join()} inv={inv} host={inv.demo ? null : host} title={title(inv)} pre={shop} show={show} onDone={(r) => { setHost((h) => (h ? { ...h, extras: r.extras } : h)); refresh(); }} /></Modal>}
       {toast}
     </Page>
   );

@@ -16,6 +16,16 @@ const CURS = ['EGP', 'SAR', 'AED', 'KWD', 'QAR', 'OMR', 'BHD', 'USD', 'EUR', 'GB
 const title = (o) => { const x = occById(o.occ); return `${x.ar} ${o.n1 || ''}${x.two && o.n2 ? ' و' + o.n2 : ''}`; };
 const cairoDay = (t) => new Date(t + 2 * 3600e3).toISOString().slice(0, 10);
 const wa = (p) => 'https://wa.me/' + String(p || '').replace(/\D/g, '').replace(/^00/, '').replace(/^0/, '20');
+// add-ons: chosen at checkout (pay.addons) or bought later from «دعواتي» (o.extras)
+const ADD_AR = { vip: 'فريق VIP', custom: 'تصميم مخصوص', video: 'فيديو الستوري', domain: 'لينك باسمكم' };
+const addNames = (ids) => (ids || []).map((x) => ADD_AR[x] || x).join('، ');
+const extraOn = (x) => x.st === 'ok' || (x.st === 'pending' && x.auto);
+const extrasWaiting = (o) => (o.extras || []).filter((x) => x.st === 'pending');
+// money from add-ons bought later, by the day they were bought
+function extraRev(orders, from, to = Infinity, into = {}) {
+  orders.forEach((o) => (o.extras || []).forEach((x) => { if (extraOn(x) && x.at >= from && x.at < to) into[x.cur || 'EGP'] = (into[x.cur || 'EGP'] || 0) + (x.amount || 0); }));
+  return into;
+}
 const NAV = [['home', 'الرئيسية', 'chart'], ['orders', 'الطلبات', 'card'], ['sites', 'المواقع', 'globe'], ['customers', 'العملاء', 'users'], ['partners', 'الشركاء', 'share'], ['promos', 'أكواد الخصم', 'gift'], ['designs', 'التصاميم', 'photo'], ['team', 'الفريق', 'user'], ['settings', 'الإعدادات', 'lock']];
 const EMPTY_AN = { series: [], uniq: 0, countries: {}, sources: {}, pages: {}, refs: {} };
 
@@ -26,6 +36,9 @@ function Overview({ orders, an, days, setDays, go, nudge }) {
   const live = inRange.filter((o) => o.status === 'live');
   const rev = {};
   live.forEach((o) => { const p = o.pay || {}; rev[p.cur || 'EGP'] = (rev[p.cur || 'EGP'] || 0) + (p.amount || 0); });
+  extraRev(orders, start, Infinity, rev);
+  const xWait = orders.reduce((t, o) => t + extrasWaiting(o).filter((x) => !x.auto).length, 0);
+  const xAuto = orders.reduce((t, o) => t + extrasWaiting(o).filter((x) => x.auto).length, 0);
   const byDay = {};
   inRange.forEach((o) => { const d = cairoDay(o.created); byDay[d] = (byDay[d] || 0) + 1; });
   const a = an || EMPTY_AN;
@@ -44,10 +57,12 @@ function Overview({ orders, an, days, setDays, go, nudge }) {
         <div><h1>أهلًا بيك في طلّة</h1><p className="dim">عدّاد الزيارات شغال من 29 نوفمبر 2026، فالأيام اللي قبله هتبان صفر.</p></div>
         <div className="chips" role="group" aria-label="المدة">{[[1, 'النهارده'], [7, '7 أيام'], [30, '30 يوم'], [90, '90 يوم']].map(([d, l]) => <button key={d} type="button" className="chip" aria-pressed={days === d} onClick={() => setDays(d)}>{l}</button>)}</div>
       </div>
-      {(pending > 0 || autoCheck > 0) && (
+      {(pending > 0 || autoCheck > 0 || xWait > 0 || xAuto > 0) && (
         <div className="ak-alert">
           {pending > 0 && <button type="button" onClick={() => go('orders', 'pending')}><b>{num(pending)}</b> طلب مستني تراجع التحويل</button>}
           {autoCheck > 0 && <button type="button" onClick={() => go('orders', 'auto')}><b>{num(autoCheck)}</b> دعوة اتفعّلت تلقائي ومحتاجة تبص على تحويلها</button>}
+          {xWait > 0 && <button type="button" onClick={() => go('orders', 'extras')}><b>{num(xWait)}</b> طلب خدمة زيادة مستني تراجع التحويل</button>}
+          {xAuto > 0 && <button type="button" onClick={() => go('orders', 'extras')}><b>{num(xAuto)}</b> خدمة زيادة اتفعّلت تلقائي ومحتاجة تبص على تحويلها</button>}
         </div>
       )}
       {nudge}
@@ -56,7 +71,7 @@ function Overview({ orders, an, days, setDays, go, nudge }) {
         <Kpi label="زيارات" value={num(sum('views'))} sub={num(a.uniq) + ' زائر مختلف'} />
         <Kpi label="بدأوا يعملوا دعوة" value={num(sum('start'))} />
         <Kpi label="طلبات" value={num(inRange.length)} sub={num(live.length) + ' اتفعّلت'} tone="gold" onClick={() => go('orders', 'all')} />
-        <Kpi label="الإيرادات" value={moneyMap(rev)} sub="من الدعوات اللي اتفعّلت" tone="mint" />
+        <Kpi label="الإيرادات" value={moneyMap(rev)} sub="من الدعوات والخدمات اللي اتفعّلت" tone="mint" />
         <Kpi label="نسبة الشراء" value={conv + '%'} sub="طلبات ÷ زوار مختلفين" />
       </div>
       <div className="ak-grid2">
@@ -96,11 +111,14 @@ function DailySummary({ orders, an }) {
   const live = todays.filter((o) => o.status === 'live');
   const rev = {};
   live.forEach((o) => { const p = o.pay || {}; rev[p.cur || 'EGP'] = (rev[p.cur || 'EGP'] || 0) + (p.amount || 0); });
+  const t0 = Date.parse(today + 'T00:00:00+02:00');
+  extraRev(orders, t0, t0 + 864e5, rev);
   const row = an.series.find((x) => x.d === today) || { views: 0, uniq: 0, start: 0 };
   const pending = orders.filter((o) => o.status === 'pending').length;
+  const xWait = orders.reduce((t, o) => t + extrasWaiting(o).filter((x) => !x.auto).length, 0);
   const byC = {};
   todays.forEach((o) => { const c = (o.pay && o.pay.country) || 'XX'; byC[c] = (byC[c] || 0) + 1; });
-  const text = ['ملخص طلّة النهارده (' + today + ')', 'زيارات: ' + num(row.views) + ' (' + num(row.uniq) + ' زائر)', 'بدأوا يعملوا دعوة: ' + num(row.start), 'طلبات جديدة: ' + num(todays.length) + '، اتفعّل منها ' + num(live.length), 'الإيرادات: ' + moneyMap(rev), 'مستني مراجعة: ' + num(pending)].concat(Object.keys(byC).length ? ['من: ' + Object.entries(byC).map(([c, n]) => country(c) + ' ' + n).join('، ')] : []).join('\n');
+  const text = ['ملخص طلّة النهارده (' + today + ')', 'زيارات: ' + num(row.views) + ' (' + num(row.uniq) + ' زائر)', 'بدأوا يعملوا دعوة: ' + num(row.start), 'طلبات جديدة: ' + num(todays.length) + '، اتفعّل منها ' + num(live.length), 'الإيرادات: ' + moneyMap(rev), 'مستني مراجعة: ' + num(pending)].concat(xWait ? ['خدمات زيادة مستنية مراجعة: ' + num(xWait)] : []).concat(Object.keys(byC).length ? ['من: ' + Object.entries(byC).map(([c, n]) => country(c) + ' ' + n).join('، ')] : []).join('\n');
   return (
     <section className="ak-card ak-today">
       <div><h3>النهارده</h3><p className="dim">{num(row.views)} زيارة · {num(todays.length)} طلب · {moneyMap(rev)}</p></div>
@@ -110,10 +128,10 @@ function DailySummary({ orders, an }) {
 }
 
 /* ================================================================== orders */
-function Proof({ id }) {
+function Proof({ id, n }) {
   const [src, setSrc] = useState(null);
   const [big, setBig] = useState(false);
-  useEffect(() => { call('proof', { q: { id } }).then((r) => setSrc(r.proof || '')).catch(() => setSrc('')); }, [id]);
+  useEffect(() => { call('proof', { q: { id, n } }).then((r) => setSrc(r.proof || '')).catch(() => setSrc('')); }, [id, n]);
   if (src === null) return <p className="dim">بنحمّل الصورة…</p>;
   if (!src) return <p className="dim">مفيش صورة تحويل.</p>;
   return (
@@ -198,7 +216,7 @@ function OrderCard({ o, onChange, show, owner }) {
           <li><span>الطريقة</span><b>{METHOD[p.method] || '—'}</b></li>
           <li><span>اسم المحوّل</span><b>{p.payer || '—'}</b></li>
           <li><span>رقمه</span><b dir="ltr">{p.phone ? <a href={wa(p.phone)} target="_blank" rel="noopener">{p.phone}</a> : '—'}</b></li>
-          {p.addons && p.addons.length > 0 && <li className="ak-kv__wide"><span>خدمات زيادة</span><b>{p.addons.join('، ')}</b></li>}
+          {p.addons && p.addons.length > 0 && <li className="ak-kv__wide"><span>خدمات زيادة</span><b>{addNames(p.addons)}</b></li>}
           {p.ref && <li className="ak-kv__wide"><span>{p.kind === 'promo' ? 'كود خصم' : 'من شريك'}</span><b>{p.ref} · خصم {p.disc || 0}%{p.comm ? ' · عمولته ' + p.comm + '% = ' + money(((p.amount || 0) * p.comm) / 100, p.cur) : ''}</b></li>}
           {o.note && <li className="ak-kv__wide"><span>ملحوظة للعميل</span><b>{o.note}</b></li>}
         </ul>
@@ -213,25 +231,66 @@ function OrderCard({ o, onChange, show, owner }) {
         </div>
       </div>
       {proof && <div className="ak-order__proof"><Proof id={o.id} /></div>}
+      {(o.extras || []).length > 0 && (
+        <div className="ak-order__extras">
+          {[...o.extras].reverse().filter((x, i) => x.st === 'pending' || i < 3).map((x) => <ExtraBox key={x.n} o={o} x={x} onChange={onChange} show={show} />)}
+        </div>
+      )}
       {edit && <EditInv id={o.id} owner={owner} show={show} onClose={() => setEdit(false)} onSaved={onChange} />}
     </article>
+  );
+}
+
+// an add-on bought after payment: approve (or confirm an automatic one) or refuse it with a reason the customer sees
+function ExtraBox({ o, x, onChange, show }) {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  const [proof, setProof] = useState(x.st === 'pending');
+  const waiting = x.st === 'pending';
+  const act = async (action) => {
+    if (action === 'reject' && !note.trim() && !confirm('ترفض من غير ما تكتب السبب؟')) return;
+    setBusy(true);
+    try { const r = await call('mdecide', { body: { id: o.id, n: x.n, action, note } }); onChange(r); show(action === 'approve' ? (x.auto ? 'تمام، التحويل اتراجع' : 'الخدمة اتفعّلت') : 'طلب الخدمة اترفض'); } catch (e) { show(errText(e)); }
+    setBusy(false);
+  };
+  const hello = `أهلًا${x.payer ? ' ' + x.payer : ''}، معاك طلّة. ${addNames(x.ids)} اتفعّلت على ${title(o)}، وهنبدأ معاك على طول.`;
+  return (
+    <div className={'ak-extra' + (waiting ? ' ak-extra--pending' : '')}>
+      <h4><span>خدمة زيادة بعد الدفع: {addNames(x.ids)}</span><em className={'ak-st ak-st--' + (x.st === 'ok' ? 'live' : x.st === 'no' ? 'rejected' : x.auto ? 'auto' : 'pending')}>{x.st === 'ok' ? 'اتفعّلت' : x.st === 'no' ? 'مرفوضة' : x.auto ? 'اتفعّلت تلقائي' : 'مستنية مراجعة'}</em></h4>
+      <ul className="ak-kv">
+        <li><span>المبلغ</span><b>{money(x.amount, x.cur)}</b></li>
+        <li><span>الطريقة</span><b>{METHOD[x.method] || '—'}</b></li>
+        <li><span>اسم المحوّل</span><b>{x.payer || '—'}</b></li>
+        <li><span>رقمه</span><b dir="ltr">{x.phone ? <a href={wa(x.phone)} target="_blank" rel="noopener">{x.phone}</a> : '—'}</b></li>
+        <li className="ak-kv__wide"><span>اتطلبت</span><b>{when(x.at)}</b></li>
+        {x.st === 'no' && x.note && <li className="ak-kv__wide"><span>سبب الرفض</span><b>{x.note}</b></li>}
+      </ul>
+      {waiting && <input className="input ak-reason" placeholder="سبب الرفض (بيظهر للعميل)" value={note} onChange={(e) => setNote(e.target.value)} />}
+      <div className="chips ak-actions">
+        {waiting && <button type="button" className="btn btn--gold btn--sm" disabled={busy} onClick={() => act('approve')}><Icon n="check" size={16} />{x.auto ? 'التحويل تمام' : 'التحويل وصل، فعّل الخدمة'}</button>}
+        {waiting && <button type="button" className="btn btn--ghost btn--sm" disabled={busy} onClick={() => act('reject')}>{x.auto ? 'وقّف الخدمة' : 'ارفض'}</button>}
+        <button type="button" className="btn btn--ghost btn--sm" onClick={() => setProof(!proof)}><Icon n="photo" size={16} />{proof ? 'اخفي التحويل' : 'صورة التحويل'}</button>
+        {extraOn(x) && x.phone && <a className="btn btn--ghost btn--sm" href={wa(x.phone) + '?text=' + encodeURIComponent(hello)} target="_blank" rel="noopener"><Icon n="chat" size={16} />كلّمه نبدأ</a>}
+      </div>
+      {proof && <div className="ak-order__proof"><Proof id={o.id} n={x.n} /></div>}
+    </div>
   );
 }
 
 function Orders({ orders, setOrders, filter, setFilter, show, owner, reload }) {
   const [q, setQ] = useState('');
   const t = q.trim().toLowerCase();
-  const match = (o, s) => s === 'all' || (s === 'auto' ? o.auto && o.status === 'live' : o.status === s);
-  const shown = orders.filter((o) => match(o, filter) && (!t || [o.id, o.n1, o.n2, o.pay && o.pay.payer, o.pay && o.pay.phone, o.pay && o.pay.ref].some((v) => String(v || '').toLowerCase().includes(t))));
+  const match = (o, s) => s === 'all' || (s === 'auto' ? o.auto && o.status === 'live' : s === 'extras' ? extrasWaiting(o).length > 0 : o.status === s);
+  const shown = orders.filter((o) => match(o, filter) && (!t || [o.id, o.n1, o.n2, o.pay && o.pay.payer, o.pay && o.pay.phone, o.pay && o.pay.ref, ...(o.extras || []).flatMap((x) => [x.payer, x.phone])].some((v) => String(v || '').toLowerCase().includes(t))));
   const change = (r, delId) => { setOrders(delId ? orders.filter((x) => x.id !== delId) : orders.map((x) => (x.id === r.id ? { ...x, ...r } : x))); };
-  const tabs = [['pending', 'مستني مراجعة'], ['auto', 'اتفعّلت تلقائي'], ['live', 'شغالة'], ['rejected', 'مرفوضة'], ['all', 'الكل']];
+  const tabs = [['pending', 'مستني مراجعة'], ['auto', 'اتفعّلت تلقائي'], ['extras', 'خدمات زيادة مستنية'], ['live', 'شغالة'], ['rejected', 'مرفوضة'], ['all', 'الكل']];
   return (
     <>
       <div className="ak-head">
         <h1>الطلبات</h1>
         <div className="ak-head__tools"><input className="input ak-search" type="search" placeholder="دوّر بالاسم أو الموبايل أو الكود" value={q} onChange={(e) => setQ(e.target.value)} aria-label="دوّر في الطلبات" /><button type="button" className="btn btn--ghost btn--sm" onClick={reload}><Icon n="repeat" size={16} />حدّث</button></div>
       </div>
-      <div className="chips" role="group" aria-label="نوع الطلبات">{tabs.filter(([s]) => s !== 'auto' || orders.some((o) => match(o, 'auto'))).map(([s, l]) => <button key={s} type="button" className="chip" aria-pressed={filter === s} onClick={() => setFilter(s)}>{l} ({orders.filter((o) => match(o, s)).length})</button>)}</div>
+      <div className="chips" role="group" aria-label="نوع الطلبات">{tabs.filter(([s]) => !['auto', 'extras'].includes(s) || s === filter || orders.some((o) => match(o, s))).map(([s, l]) => <button key={s} type="button" className="chip" aria-pressed={filter === s} onClick={() => setFilter(s)}>{l} ({orders.filter((o) => match(o, s)).length})</button>)}</div>
       <div className="ak-list">
         {!shown.length && <p className="dim">{t ? 'مفيش طلب بالكلام ده.' : filter === 'pending' ? 'مفيش طلبات مستنية. كله متراجع.' : 'مفيش طلبات هنا.'}</p>}
         {shown.slice(0, 120).map((o) => <OrderCard key={o.id} o={o} onChange={change} show={show} owner={owner} />)}
@@ -332,6 +391,7 @@ function Customers({ orders }) {
       const r = m[k] || (m[k] = { name: p.payer || '—', phone: p.phone || '', country: p.country || '', orders: 0, live: 0, paid: {}, last: 0, codes: new Set(), occ: new Set() });
       r.orders++; r.occ.add(occById(o.occ).ar);
       if (o.status === 'live') { r.live++; r.paid[p.cur || 'EGP'] = (r.paid[p.cur || 'EGP'] || 0) + (p.amount || 0); }
+      (o.extras || []).filter(extraOn).forEach((x) => { r.paid[x.cur || 'EGP'] = (r.paid[x.cur || 'EGP'] || 0) + (x.amount || 0); });
       r.last = Math.max(r.last, o.created); if (p.ref) r.codes.add(p.ref);
     });
     return Object.values(m).sort((a, b) => b.last - a.last);

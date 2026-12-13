@@ -377,7 +377,7 @@ export async function drawPic(cv, inv, o) {
 }
 
 /* ---------- the window ---------- */
-export function StoryKit({ inv, title, show }) {
+export function StoryKit({ inv, title, show, video, onVideo }) {
   const d = designById(inv.design);
   const langs = inv.lang === 'both' ? [['ar', 'عربي'], ['en', 'English']] : null;
   const [kind, setKind] = useState('story');
@@ -422,7 +422,8 @@ export function StoryKit({ inv, title, show }) {
     <div className="pk-row"><span className="pk-lbl">{label}</span><div className="chips" role="group" aria-label={label}>{opts.map(([k, l]) => <button key={k} type="button" className="chip" aria-pressed={val === k} onClick={() => set_(k)}>{l}</button>)}</div></div>
   );
   const F = PIC_FORMATS.find((x) => x.id === kind);
-  const hasVideo = (inv.addons || []).includes('video');
+  // the story video add-on: already bought, being checked, or on offer (bought right here when the invitation is live)
+  const hasVideo = video ? video === 'own' : (inv.addons || []).includes('video');
   return (
     <div className="pic">
       <h3 style={{ margin: '0 0 4px', fontSize: 22 }}>دعوتكم صورة للستوري والبوست</h3>
@@ -440,7 +441,8 @@ export function StoryKit({ inv, title, show }) {
             {canShare && <button type="button" className="btn btn--ghost btn--sm" disabled={!img} onClick={share}><Icon n="send" size={16} />شاركها</button>}
             <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { await copyText(link); show('اتنسخ اللينك، الصقه مع الصورة'); }}><Icon n="copy" size={16} />انسخ اللينك</button>
           </div>
-          {!hasVideo && !inv.demo && <p className="pic-up"><Icon n="video" size={16} /><span>عايزها فيديو متحرك بالموسيقى؟ <a href={wa(t(`أهلًا، عايز «فيديو دعوة للستوري» لدعوة ${title}${inv.sid ? ' (' + inv.sid + ')' : ''}`, `Hi, I'd like the story video for my invitation${inv.sid ? ' (' + inv.sid + ')' : ''}`))} target="_blank" rel="noopener">اطلب فيديو الستوري</a></span></p>}
+          {video === 'wait' && !inv.demo && <p className="pic-up"><Icon n="clock" size={16} /><span>بنراجع تحويل فيديو الستوري، وأول ما يتفعّل بيوصلك على الواتساب.</span></p>}
+          {!hasVideo && video !== 'wait' && !inv.demo && <p className="pic-up"><Icon n="video" size={16} /><span>عايزها فيديو متحرك بالموسيقى؟ {onVideo ? <button type="button" className="xs-link" onClick={onVideo}>اطلب فيديو الستوري</button> : <a href={wa(t(`أهلًا، عايز «فيديو دعوة للستوري» لدعوة ${title}${inv.sid ? ' (' + inv.sid + ')' : ''}`, `Hi, I'd like the story video for my invitation${inv.sid ? ' (' + inv.sid + ')' : ''}`))} target="_blank" rel="noopener">اطلب فيديو الستوري</a>}</span></p>}
         </div>
         <div className={'pk-pv pk-pv--' + kind}>{img ? <img src={img} alt={'صورة ' + F.ar} /> : <span className="dim">بنجهّز الصورة…</span>}</div>
       </div>

@@ -1348,3 +1348,33 @@ html[lang=en] .h1,html[lang=en] .h2,html[lang=en] .h3{letter-spacing:-.01em}
   .sp-list{list-style:none;margin:4mm 0 0;padding:0;columns:2;column-gap:8mm;font-size:12.5pt;line-height:1.5}
   .sp-list li{break-inside:avoid}
 }
+/* add-ons bought after payment («دعواتي») */
+.xs{text-align:start}
+.xs .ig-check{display:flex}
+.xs-panel__head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.xs-line{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap;margin:10px 0 0;padding:10px 12px;border-radius:14px;background:rgba(127,178,255,.08);border:1px solid rgba(127,178,255,.25);font-size:14px;line-height:1.7}
+.xs-line>svg{flex:none;margin-top:4px;color:#7FB2FF}
+.xs-line>span{flex:1 1 220px}
+.xs-line--tip{background:rgba(255,197,61,.07);border-color:rgba(255,197,61,.3)}
+.xs-line--tip>svg{color:var(--gold)}
+.xs-line--bad{background:rgba(255,46,94,.09);border-color:rgba(255,46,94,.33)}
+.xs-line--bad>svg{color:#FF8AA8}
+.xs-line--ok{background:rgba(56,224,194,.08);border-color:rgba(56,224,194,.3)}
+.xs-line--ok>svg{color:var(--mint)}
+.xs-link{background:none;border:none;padding:0;font:inherit;font-weight:700;color:var(--gold);cursor:pointer;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.xs-chips{margin-top:12px}
+.cr-addon.xs-off{opacity:.62;cursor:default}
+.cr-addon.xs-off em{color:var(--mint)}
+.xs-hist{margin-top:6px}
+.xs-st{font-style:normal;font-size:12.5px;font-weight:700;padding:4px 10px;border-radius:99px;white-space:nowrap;background:rgba(127,178,255,.14);color:#9EC4FF}
+.xs-st--ok{background:rgba(56,224,194,.14);color:var(--mint)}
+.xs-st--no{background:rgba(255,46,94,.14);color:#FF8AA8}
+/* admin: add-ons bought after payment, on the order card */
+.ak-extra{margin-top:12px;padding:12px 14px;border-radius:14px;border:1px solid var(--line2);background:rgba(255,197,61,.05)}
+.ak-extra--pending{border-color:rgba(255,197,61,.55);background:rgba(255,197,61,.09)}
+.ak-extra h4{margin:0 0 6px;font-size:15px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ak-extra .ak-kv{margin-top:6px}
+.ak-order__extras{grid-column:1/-1;display:grid;gap:10px}
+.ak-extra{margin-top:0}
+.ak-extra .ak-order__proof{margin-top:10px;width:min(240px,100%)}
+.xs-chips .chip{display:inline-flex;align-items:center;gap:6px;font-size:14px}
