@@ -5,6 +5,7 @@ import { designById, occById, fmtDate, fmtTime, arNum, musicUrl, artOf, loadDesi
 import { api, initPixels, track, shrinkImage, blobToB64, errText } from './api.js';
 import { getMyRsvp, saveMyRsvp, getPreview, demoContent, ls, streamOk, platformOf } from './store.js';
 import { qrPath } from './qr.js';
+import { VotePage } from './vote.jsx';
 
 const T = {
   ar: {
@@ -589,4 +590,4 @@ function Social({ ctx, t }) {
   );
 }
 
-Promise.race([loadDesigns(), new Promise((r) => setTimeout(r, 1500))]).then(() => createRoot(document.getElementById('app')).render(<App />));
+Promise.race([loadDesigns(), new Promise((r) => setTimeout(r, 1500))]).then(() => createRoot(document.getElementById('app')).render(new URLSearchParams(location.search).get('vote') ? <VotePage /> : <App />));

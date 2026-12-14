@@ -2,10 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Invitation, PhoneScreen, Icon, Mark, HelpButton, HELP_URL, useToast, copyText, ADDONS, INCLUDED, PRICES, money, useCur, saleOn, FULL } from './components.jsx';
 import { LINES, MESSAGES, TAGS } from './wording.js';
-import { OCCASIONS, DESIGNS, OPENERS, MUSIC, FAQ_IDEAS, designsFor, stylesFor, occById, designById, musicFor, musicForDesign, musicUrl, loadDesigns } from './designs.js';
+import { OCCASIONS, DESIGNS, OPENERS, MUSIC, FAQ_IDEAS, HIDDEN, designsFor, stylesFor, occById, designById, musicFor, musicForDesign, musicUrl, loadDesigns, homeStyle, styleOf, artOf } from './designs.js';
 import { blankInvite, getInvite, saveInvite, submitInvite, pushContent, setPreview, newId, streamOk, fixStream, platformOf } from './store.js';
 import { api, getConfig, initPixels, track, shrinkImage, errText, savedRef, saveRef, clearRef, hit } from './api.js';
-import { t } from './i18n.js';
+import { t, EN } from './i18n.js';
+import { FAV_MAX, voteLink, voteTitle } from './votelink.js';
 
 const STEPS = ['المناسبة', 'الأسامي', 'التصميم', 'التفاصيل', 'الدفع والنشر'];
 const OCC_ICON = { wedding: 'heart', engage: 'spark', katb: 'edit', henna: 'spark', sebou: 'gift', bday: 'gift', grad: 'user', gather: 'users' };
@@ -15,11 +16,15 @@ function initial() {
   const q = new URLSearchParams(location.search);
   const id = q.get('id');
   const ex = id && getInvite(id);
+  const pick = q.get('design') && DESIGNS.some((d) => d.id === q.get('design')) ? designById(q.get('design')) : null;
+  // a pick sent back from the "which design is nicer?" link reopens this draft on that design (never one already paid for)
+  if (ex && pick && (!ex.status || ex.status === 'draft')) return [{ ...ex, design: pick.id, opener: pick.opener, ...(ex.music !== 'custom' ? { music: musicForDesign(pick, ex.occ) } : {}) }, 2];
   if (ex) return [ex, q.get('step') ? Number(q.get('step')) : ex.status === 'live' ? 3 : 4];
   const b = blankInvite(q.get('occ') || 'wedding');
   if (q.get('design')) { b.design = q.get('design'); b.opener = designById(b.design).opener; }
   if (q.get('n1')) b.n1 = q.get('n1');
   if (q.get('n2')) b.n2 = q.get('n2');
+  if (q.get('hb') === '1') b.hideBride = true;
   const PKG = { vip: ['vip'], royal: ['custom', 'vip', 'video', 'domain'] };
   const add = PKG[q.get('pkg')] || (q.get('add') || '').split(',').filter((x) => ADDONS.some((a) => a.id === x));
   if (add.length) b.addons = add;
@@ -251,6 +256,42 @@ function Payment({ inv, upd, total, egp, cur, m, onSubmitted, show, refc }) {
   );
 }
 
+const GULF_ST = ['sa', 'kw', 'ae', 'gulf'];
+/* shortlisted designs: send them with the names on them to someone, who picks one and sends the pick back on WhatsApp */
+function AskPanel({ inv, upd, favs, onRemove, show }) {
+  const en = EN || inv.lang === 'en';
+  const gulf = !en && (GULF_ST.includes(homeStyle()) || favs.every((id) => GULF_ST.includes(styleOf(designById(id)))));
+  const link = voteLink({ origin: location.origin, ids: favs, occ: inv.occ, n1: inv.n1, n2: inv.n2, hideBride: inv.hideBride, lang: en ? 'en' : 'ar', gulf, from: inv.askFrom, draft: inv.id });
+  const ttl = voteTitle(inv, en ? 'en' : 'ar');
+  const msg = en ? `Hi 🤍\nWe'd love your opinion: which design is nicer for ${ttl} invitation?\nThe designs are here, and your pick reaches us in one tap:\n${link}`
+    : gulf ? `هلا 🤍\nنبي رأيك: أي تصميم أحلى لدعوة ${ttl}؟\nالتصاميم هنا، واختيارك يوصلنا بضغطة:\n${link}`
+      : `أهلًا 🤍\nمحتاجين رأيك: أنهي تصميم أحلى لدعوة ${ttl}؟\nالتصاميم هنا، واختيارك هيوصلنا بضغطة:\n${link}`;
+  return (
+    <div className="cr-ask" id="ask">
+      <div className="cr-ask__head"><Icon n="heart" size={18} /><b>خدوا رأي حد قبل ما تختاروا</b></div>
+      <div className="cr-ask__thumbs">
+        {favs.map((id) => { const d = designById(id); return (
+          <button key={id} type="button" className="cr-ask__t" aria-label="شيله من المفضّلة" title={d.ar} onClick={() => onRemove(id)}>
+            <img src={artOf(d, true)} alt="" loading="lazy" />
+            <span className="cr-ask__x"><Icon n="close" size={12} sw={3} /></span>
+          </button>
+        ); })}
+      </div>
+      {favs.length < 2 ? <p className="dim">ضيفوا تصميم كمان على الأقل عشان حد يقارن بينهم.</p> : (
+        <>
+          <p className="dim">التصاميم دي هتوصل بأساميكم، واللي يختار يرجعلكم اختياره على واتساب. التاريخ والمكان مش بيظهروا.</p>
+          <label className="field">اسمك في الرسالة (اختياري)<input className="input" value={inv.askFrom || ''} maxLength={24} placeholder="مثلًا: نور" onChange={(e) => upd({ askFrom: e.target.value })} /></label>
+          <div className="chips">
+            <a className="btn btn--gold btn--sm" href={`https://wa.me/?text=${encodeURIComponent(msg)}`} target="_blank" rel="noopener"><Icon n="send" size={16} />ابعتها على واتساب</a>
+            <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { if (await copyText(link)) show('اتنسخ اللينك'); }}><Icon n="copy" size={16} />انسخ اللينك</button>
+            <a className="btn btn--ghost btn--sm" href={link} target="_blank" rel="noopener"><Icon n="eye" size={16} />شوف اللي هيوصلهم</a>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function App() {
   const [[inv0, s0]] = useState(initial);
   const [inv, setInv] = useState(inv0);
@@ -272,6 +313,15 @@ function App() {
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); if (step === 4 && !live) track('start', { value: PRICES.inv[0], currency: 'EGP' }); }, [step]);
   const [dstyle, setDstyle] = useState('all');
   const designs = useMemo(() => designsFor(inv.occ, dstyle), [inv.occ, dstyle]);
+  // shortlisted designs for this occasion, at most FAV_MAX, kept with the draft on this device only
+  const favs = (inv.fav || []).filter((id) => !HIDDEN.has(id) && DESIGNS.some((d) => d.id === id && d.occ.includes(inv.occ)));
+  const [favOnly, setFavOnly] = useState(false);
+  const toggleFav = (id) => {
+    if (favs.includes(id)) { upd({ fav: favs.filter((x) => x !== id) }); return; }
+    if (favs.length >= FAV_MAX) { show('المفضّلة مليانة. شيلوا تصميم الأول'); return; }
+    upd({ fav: [...favs, id] });
+  };
+  const list = favOnly && favs.length ? favs.map(designById) : designs;
   const chosen = ADDONS.filter((a) => (inv.addons || []).includes(a.id));
   const [refc, setRefc] = useState(null);
   useEffect(() => { const c = savedRef(); if (c) api('ref', { q: { code: c } }).then((r) => r.ok && setRefc(r)).catch(() => {}); }, []);
@@ -351,16 +401,27 @@ function App() {
             <div className="cr-step">
               <h1 className="h3">اختاروا التصميم</h1>
               <p className="lead">كل تصميم عليه أساميكم، وكلهم معمولين لـ{o.ar}.</p>
-              <div className="chips cr-styles" role="group" aria-label="ستايل التصميم">{stylesFor(inv.occ).map(([k, l]) => <button key={k} type="button" className="chip" aria-pressed={dstyle === k} onClick={() => setDstyle(k)}>{l}</button>)}</div>
-              <div className="cr-designs">
-                {designs.map((d) => (
-                  <button type="button" key={d.id} className={'cr-design' + (inv.design === d.id ? ' on' : '')} aria-pressed={inv.design === d.id} onClick={() => upd({ design: d.id, opener: d.opener, ...(inv.music !== 'custom' ? { music: musicForDesign(d, inv.occ) } : {}) })}>
-                    <span className="cr-design__card"><Invitation {...card(inv, { design: d, time: '', small: true, still: true })} /></span>
-                    <span className="cr-design__name">{d.ar}</span>
-                    {inv.design === d.id && <span className="cr-design__tick"><Icon n="check" size={16} sw={3} /></span>}
-                  </button>
-                ))}
+              <div className="chips cr-styles" role="group" aria-label="ستايل التصميم">
+                {stylesFor(inv.occ).map(([k, l]) => <button key={k} type="button" className="chip" aria-pressed={!favOnly && dstyle === k} onClick={() => { setDstyle(k); setFavOnly(false); }}>{l}</button>)}
+                {favs.length > 0 && <button type="button" className="chip cr-favchip" aria-pressed={favOnly} onClick={() => setFavOnly(!favOnly)}><Icon n="heart" size={15} /><span>المفضّلة</span><b>{favs.length}</b></button>}
               </div>
+              {favs.length === 0 && <p className="dim cr-favhint"><Icon n="heart" size={15} /><span>عاجبكم أكتر من تصميم؟ دوسوا على القلب، وابعتوهم لحد بتحبوه يختار.</span></p>}
+              <div className="cr-designs">
+                {list.map((d) => {
+                  const fav = favs.includes(d.id);
+                  return (
+                    <div className="cr-dwrap" key={d.id}>
+                      <button type="button" className={'cr-design' + (inv.design === d.id ? ' on' : '')} aria-pressed={inv.design === d.id} onClick={() => upd({ design: d.id, opener: d.opener, ...(inv.music !== 'custom' ? { music: musicForDesign(d, inv.occ) } : {}) })}>
+                        <span className="cr-design__card"><Invitation {...card(inv, { design: d, time: '', small: true, still: true })} /></span>
+                        <span className="cr-design__name">{d.ar}</span>
+                        {inv.design === d.id && <span className="cr-design__tick"><Icon n="check" size={16} sw={3} /></span>}
+                      </button>
+                      <button type="button" className={'cr-fav' + (fav ? ' on' : '')} aria-pressed={fav} aria-label={fav ? 'شيله من المفضّلة' : 'ضيفه للمفضّلة'} title={fav ? 'شيله من المفضّلة' : 'ضيفه للمفضّلة'} onClick={() => toggleFav(d.id)}><Icon n="heart" size={18} /></button>
+                    </div>
+                  );
+                })}
+              </div>
+              {favs.length > 0 && <AskPanel inv={inv} upd={upd} favs={favs} show={show} onRemove={(id) => upd({ fav: favs.filter((x) => x !== id) })} />}
               <p className="cr-label">الضيف يفتحها إزاي؟</p>
               <div className="chips">{OPENERS.map((x) => <button type="button" key={x.id} className="chip" aria-pressed={inv.opener === x.id} onClick={() => upd({ opener: x.id })}>{x.ar}</button>)}</div>
               <p className="cr-label">التصميم</p>
