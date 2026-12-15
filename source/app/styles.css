@@ -35,6 +35,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .h3{font-family:var(--display);font-weight:700;font-size:clamp(32px,4vw,50px);line-height:1.25;margin:0}
 .lead{font-size:clamp(17px,1.5vw,19px);line-height:1.95;color:var(--muted);max-width:600px;margin:18px 0 0}
 .section{position:relative;padding:120px 0;scroll-margin-top:70px}
+.wrap.section{padding-inline:24px}
 @media (max-width:700px){.section{padding:84px 0}}
 
 /* buttons */
@@ -1425,3 +1426,25 @@ html[lang=en] .h1,html[lang=en] .h2,html[lang=en] .h3{letter-spacing:-.01em}
 .vt-empty p{margin:0 0 18px;color:var(--muted)}
 .vt-foot{padding:22px 16px 34px;border-top:1px solid var(--line);text-align:center}
 .vt-foot p{margin:0 0 10px;color:var(--muted)}
+
+/* ---------- alerts on the hosts' phones ---------- */
+.ha{display:flex;flex-direction:column;align-items:center;gap:12px}
+.ha h3{margin:0;font-size:22px}
+.ha p{margin:0}
+.ha__bell{display:grid;place-items:center;width:60px;height:60px;border-radius:50%;background:rgba(255,197,61,.12);color:var(--gold)}
+.ha__bell.is-on{background:rgba(56,224,194,.14);color:var(--mint)}
+.ha__opt{display:flex;align-items:flex-start;gap:10px;width:100%;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:rgba(255,244,230,.04);text-align:start;font-size:15px;line-height:1.6;cursor:pointer}
+.ha__opt input{flex:none;width:20px;height:20px;margin:2px 0 0;accent-color:var(--gold)}
+.ha__on{display:inline-flex;align-items:center;gap:8px;color:var(--mint);font-weight:700}
+.ha__note{width:100%;padding:12px 14px;border-radius:14px;background:rgba(127,178,255,.1);border:1px solid rgba(127,178,255,.3);font-size:15px;line-height:1.7;text-align:start}
+.ha__steps{width:100%;margin:0;padding-inline-start:24px;display:grid;gap:8px;text-align:start;font-size:15px;line-height:1.7}
+.ha__steps li::marker{color:var(--gold);font-weight:700}
+.ha__small{font-size:13px;line-height:1.7}
+.ha-nudge{margin:0 0 16px;align-items:center}
+.ha-nudge>svg{margin-top:0}
+.ha-nudge__acts{display:flex;align-items:center;gap:12px;flex:none}
+.ha-btn.is-on{border-color:rgba(56,224,194,.5)}
+.ha-dot{width:8px;height:8px;border-radius:50%;background:var(--mint)}
+.ha-after{display:flex;justify-content:center;margin-top:14px}
+.db-paste{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin-top:28px;max-width:560px}
+.db-paste .field{flex:1 1 260px}

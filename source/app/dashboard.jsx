@@ -10,6 +10,8 @@ import { EN, LANG } from './i18n.js';
 import { seatsOf, seatCfg, capOf, tableList, nextLabel, usage, autoSeat, seatBoard, MAX_PER } from './seating.js';
 import { StoryKit } from './storykit.jsx';
 import { ExtrasPanel, ExtrasShop, addonState } from './extras.jsx';
+import { useHostAlerts, AlertsBox, AlertsNudge } from './hostalerts.jsx';
+import { onIOS } from './push.js';
 
 const ST = { pending: ['لسه ماتبعتش', '#8F80BF'], sent: ['اتبعت', '#7FB2FF'], opened: ['فتح الدعوة', '#B79CFF'], yes: ['جاي', '#FFC53D'], maybe: ['يمكن', '#FF9AC4'], no: ['مش جاي', '#8E8AA8'] };
 const SRC = [['wa', 'واتساب'], ['ig', 'إنستجرام'], ['tt', 'تيك توك'], ['fb', 'فيسبوك'], ['sms', 'رسالة SMS'], ['qr', 'QR مطبوع'], ['link', 'لينك مباشر']];
@@ -904,11 +906,32 @@ function Report({ inv, setInv, gs, host, live, show }) {
   );
 }
 
+const TABS = ['ov', 'gs', 'tb', 'rp', 'al', 'door', 'rep'];
+
+// the management link pasted by hand: for an app opened from the home screen, where there's no address bar
+function PasteLink({ show }) {
+  const [v, setV] = useState('');
+  const [busy, setBusy] = useState(false);
+  const go = async (e) => {
+    e.preventDefault();
+    const m = v.match(/k=([a-z0-9]{4,16})\.([A-Za-z0-9]{10,60})/);
+    if (!m) { show('اللينك ده مش كامل. انسخ «لينك الإدارة» تاني من الجهاز اللي عليه الدعوة.'); return; }
+    setBusy(true);
+    try { const x = await importHost(m[1], m[2]); location.href = '/dashboard?id=' + x.id; } catch (x) { show(x.status === 403 || x.status === 404 ? 'اللينك ده مش شغال. انسخ «لينك الإدارة» تاني.' : errText(x)); setBusy(false); }
+  };
+  return (
+    <form className="db-paste" onSubmit={go}>
+      <label className="field">معاك «لينك الإدارة»؟ الصقه هنا<input className="input" dir="ltr" value={v} placeholder="https://…/dashboard#k=…" onChange={(e) => setV(e.target.value)} /></label>
+      <button type="submit" className="btn btn--ghost btn--sm" disabled={busy || !v.trim()}>{busy ? 'بنفتحها…' : 'افتح الدعوة'}</button>
+    </form>
+  );
+}
+
 function App() {
   const [list, setList] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [sel, setSel] = useState(null);
-  const [tab, setTab] = useState('ov');
+  const [tab, setTab] = useState(() => { const t0 = new URLSearchParams(location.search).get('tab'); return TABS.includes(t0) ? t0 : 'ov'; });
   const [host, setHost] = useState(null);
   const [toast, show] = useToast();
   const pushT = useRef();
@@ -924,6 +947,16 @@ function App() {
   const [shop, setShop] = useState(null);
   const invRef = useRef(inv);
   invRef.current = inv;
+  const alerts = useHostAlerts(inv);
+  const [alOpen, setAlOpen] = useState(false);
+  // a home-screen icon added on an iPhone opens on this invitation (the installed app has its own empty storage)
+  useEffect(() => {
+    if (!inv || inv.demo || !inv.sid || !inv.key || !onIOS()) return;
+    const l = document.querySelector('link[rel=manifest]');
+    const m = document.querySelector('meta[name=apple-mobile-web-app-title]');
+    if (l) l.setAttribute('href', `/api/t?a=hman&id=${inv.sid}&key=${inv.key}`);
+    if (m) m.setAttribute('content', 'دعواتي');
+  }, [inv && inv.sid, inv && inv.key]);
   const refresh = async () => {
     const cur = invRef.current;
     if (!cur || !cur.sid || !cur.key) return;
@@ -943,6 +976,22 @@ function App() {
     } catch (e) { /* offline: keep what we have */ }
   };
   useEffect(() => { setHost(null); refresh(); const iv = setInterval(() => { if (!document.hidden) refresh(); }, 20000); return () => clearInterval(iv); }, [sel, inv && inv.sid]);
+  // a tapped alert brings the open page to that invitation and section, with fresh replies
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return undefined;
+    const onMsg = (e) => {
+      const u = e.data && e.data.go;
+      if (!u) return;
+      const q = new URL(u, location.origin).searchParams;
+      const x = listInvites().find((i) => i.sid && i.sid === q.get('id'));
+      if (x) setSel(x.id);
+      setTab(TABS.includes(q.get('tab')) ? q.get('tab') : 'ov');
+      setAlOpen(false);
+      setTimeout(refresh, 60);
+    };
+    navigator.serviceWorker.addEventListener('message', onMsg);
+    return () => navigator.serviceWorker.removeEventListener('message', onMsg);
+  }, []);
   const setInv = (next) => {
     setList((l) => l.map((x) => (x.id === next.id ? next : x)));
     if (next.demo) return;
@@ -956,12 +1005,14 @@ function App() {
           <h1 className="h2">لسه معملتش دعوة<br />من الجهاز ده.</h1>
           <p className="lead">دعواتك بتتحفظ على الجهاز اللي عملتها منه. لو عملتها من جهاز تاني، افتح «لينك الإدارة» اللي نسخته من هناك، وهتلاقيها هنا.</p>
           <div className="hm-ctas"><a className="btn btn--gold" href="/create">ابدأ دعوتك</a><a className="btn btn--ghost" href="/#designs">شوف التصاميم</a></div>
+          <PasteLink show={show} />
           <ul className="db-empty__list">
             <li><Icon n="users" size={20} />ضيوفك كلهم في قايمة واحدة، وكل واحد بلينكه</li>
             <li><Icon n="check" size={20} />الردود بتوصلك لايف بعدد الأفراد</li>
             <li><Icon n="qr" size={20} />وضع الباب يوم المناسبة، وتقرير الحضور بعدها</li>
           </ul>
         </div>
+        {toast}
       </Page>
     );
   }
@@ -991,6 +1042,7 @@ function App() {
           {!inv.demo && inv.status === 'draft' && <div className="db-note"><Icon n="edit" size={18} />الدعوة لسه مسودة. <a href={'/create?id=' + inv.id + '&step=4'}>كمّل وادفع عشان تتفعّل</a></div>}
           {!inv.demo && inv.status === 'pending' && <div className="db-note"><Icon n="clock" size={18} />استلمنا تحويلك وبنراجعه. أول ما نتأكد الدعوة هتشتغل، والصفحة دي هتتحدّث لوحدها.</div>}
           {!inv.demo && inv.status === 'rejected' && <div className="db-note db-note--bad"><Icon n="bell" size={18} />{inv.note || 'التحويل محتاج مراجعة.'} <a href={'/create?id=' + inv.id + '&step=4'}>ابعت صورة تانية</a></div>}
+          {!inv.demo && inv.sid && (inv.status === 'pending' || live) && !eventOver(inv) && <AlertsNudge key={inv.id} inv={inv} al={alerts} show={show} onMore={() => setAlOpen(true)} />}
           <div className="db-head">
             <div><h2 style={{ margin: 0, fontSize: 28 }}>{title(inv)}</h2><p className="dim" style={{ margin: '4px 0 0' }}><span className={'db-status db-status--' + (inv.demo ? 'live' : inv.status)}>{status}</span> {fmtDate(inv.date, LANG)}{inv.venue ? ' · ' + inv.venue : ''}</p></div>
             <div className="chips">
@@ -999,8 +1051,9 @@ function App() {
               {(live || inv.demo) && <button type="button" className="btn btn--ghost btn--sm" onClick={() => setPic(true)}><Icon n="photo" size={16} />صورة للستوري</button>}
               <a className="btn btn--ghost btn--sm" href={live ? inviteUrl(inv, null, 'link') + '&p=1' : '/i?demo=' + inv.design + '&occ=' + inv.occ} target="_blank" rel="noopener"><Icon n="eye" size={16} />افتحها</a>
               {!inv.demo && <a className="btn btn--ghost btn--sm" href={'/create?id=' + inv.id}><Icon n="edit" size={16} />عدّل</a>}
+              {!inv.demo && inv.sid && <button type="button" className={'btn btn--ghost btn--sm ha-btn' + (alerts.s === 'on' ? ' is-on' : '')} onClick={() => setAlOpen(true)}><Icon n="bell" size={16} />التنبيهات{alerts.s === 'on' && <i className="ha-dot" role="img" aria-label="شغالة" />}</button>}
               {live && <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { await copyText(`${location.origin}/dashboard#k=${inv.sid}.${inv.key}`); show('اتنسخ لينك الإدارة. افتحه على أي جهاز تاني.'); }}><Icon n="lock" size={16} />لينك الإدارة</button>}
-              {!inv.demo && <button type="button" className="btn btn--ghost btn--sm" aria-label="امسح الدعوة من الجهاز" onClick={() => { if (confirm('تمسح الدعوة دي من الجهاز ده؟')) { deleteInvite(inv.id); location.href = '/dashboard'; } }}><Icon n="trash" size={16} /></button>}
+              {!inv.demo && <button type="button" className="btn btn--ghost btn--sm" aria-label="امسح الدعوة من الجهاز" onClick={async () => { if (confirm('تمسح الدعوة دي من الجهاز ده؟')) { if (alerts.s === 'on') await alerts.disable().catch(() => {}); deleteInvite(inv.id); location.href = '/dashboard'; } }}><Icon n="trash" size={16} /></button>}
             </div>
           </div>
           <div className="chips db-tabs" role="tablist">
@@ -1015,6 +1068,7 @@ function App() {
           {tab === 'rep' && <Report inv={inv} setInv={setInv} gs={gs} host={host} live={live || !!inv.demo} show={show} />}
         </section>
       </div>
+      {alOpen && <Modal label="التنبيهات" onClose={() => setAlOpen(false)} size={460}><AlertsBox inv={inv} al={alerts} show={show} /></Modal>}
       {pic && <Modal label="صورة للستوري" onClose={() => setPic(false)} size={880}><StoryKit inv={inv} title={title(inv)} show={show} video={vstate} onVideo={live ? () => { setPic(false); setShop(['video']); } : null} /></Modal>}
       {shop && <Modal label="زوّد دعوتك" onClose={() => setShop(null)} size={640}><ExtrasShop key={shop.join()} inv={inv} host={inv.demo ? null : host} title={title(inv)} pre={shop} show={show} onDone={(r) => { setHost((h) => (h ? { ...h, extras: r.extras } : h)); refresh(); }} /></Modal>}
       {toast}
@@ -1022,15 +1076,19 @@ function App() {
   );
 }
 
+// bring an invitation onto this device with its id and host key
+async function importHost(sid, key) {
+  const h = await api('host', { q: { id: sid, key } });
+  const exists = listInvites().find((x) => x.sid === sid);
+  return saveInvite({ ...(exists || { id: newId(), createdAt: Date.now(), addons: [] }), ...h.data, sid, key, status: h.status, note: h.note, guests: h.guests || (exists && exists.guests) || [], ...(h.seating ? { seating: h.seating } : null) });
+}
+
 // "management link" from another device: /dashboard#k=<sid>.<key>
 (async function importLink() {
   const m = location.hash.match(/^#k=([a-z0-9]+)\.([A-Za-z0-9]+)/);
   if (!m) return;
   try {
-    const h = await api('host', { q: { id: m[1], key: m[2] } });
-    const exists = listInvites().find((x) => x.sid === m[1]);
-    const local = { ...(exists || { id: newId(), createdAt: Date.now(), addons: [] }), ...h.data, sid: m[1], key: m[2], status: h.status, note: h.note, guests: h.guests || (exists && exists.guests) || [], ...(h.seating ? { seating: h.seating } : null) };
-    saveInvite(local);
+    const local = await importHost(m[1], m[2]);
     history.replaceState(null, '', '/dashboard?id=' + local.id);
   } catch (e) { /* bad link */ }
   render();

@@ -7,6 +7,7 @@ import { blankInvite, getInvite, saveInvite, submitInvite, pushContent, setPrevi
 import { api, getConfig, initPixels, track, shrinkImage, errText, savedRef, saveRef, clearRef, hit } from './api.js';
 import { t, EN } from './i18n.js';
 import { FAV_MAX, voteLink, voteTitle } from './votelink.js';
+import { AlertsAfterPay } from './hostalerts.jsx';
 
 const STEPS = ['المناسبة', 'الأسامي', 'التصميم', 'التفاصيل', 'الدفع والنشر'];
 const OCC_ICON = { wedding: 'heart', engage: 'spark', katb: 'edit', henna: 'spark', sebou: 'gift', bday: 'gift', grad: 'user', gather: 'users' };
@@ -568,6 +569,7 @@ function App() {
               <a className="btn btn--gold" href={'/dashboard?id=' + done.id}><Icon n="users" size={18} />جهّز ضيوفك</a>
               <button type="button" className="btn btn--ghost" onClick={() => setDone(null)}>كمّل تعديل</button>
             </div>
+            <div className="ha-after"><AlertsAfterPay inv={done} show={show} /></div>
           </div>
         </div>
       )}

@@ -6,6 +6,7 @@ import { errText, shrinkImage } from './api.js';
 import { ls } from './store.js';
 import { call, getToken, setToken, SignIn, useMe, Kpi, Bars, TopList, sorted, Modal, money, moneyMap, num, day, when, flag, country, source } from './adminkit.jsx';
 import { PromoKit } from './promokit.jsx';
+import { pushCan, onIOS, installed, keyBytes, keyText, within } from './push.js';
 
 // keep someone who used the old admin key on this device signed in, until they make an email and password
 if (!getToken() && ls.read('talla.admin', '')) setToken(ls.read('talla.admin', ''));
@@ -849,12 +850,6 @@ function Settings({ cfg, setCfg, show, owner, me }) {
 }
 
 /* ================================================================== order alerts on this device (Web Push) */
-const pushCan = () => typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-const onIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const installed = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
-const keyBytes = (k) => Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((k.length + 3) % 4)), (c) => c.charCodeAt(0));
-const keyText = (buf) => (buf ? btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') : '');
-const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 const pushReg = () => (pushCan() ? navigator.serviceWorker.getRegistration('/admin').catch(() => null) : Promise.resolve(null));
 
 // s: load | on | off | denied | ios (needs the home-screen app) | no (browser can't) | key (signed in with the old admin key)

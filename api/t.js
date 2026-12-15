@@ -5,7 +5,8 @@
 //   /api/t?a=<action>
 //
 // Public:  health, inv, rsvp, gift, media, album, m, gate
-// Host:    submit, host, save, mdel, checkin (host key or door key), door
+// Host:    submit, host, save, mdel, checkin (host key or door key), door,
+//          hpushq, hpush, hpushdel, hpushtest (alerts on the hosts' own devices), hman (their home-screen app)
 // Admin:   orders, proof, decide, stats, analytics, ainv, aedit, adel, users, useradd, userdel,
 //          partnerput, partnerdel, payout, dzput, dzdel, setconfig, adminconfig,
 //          pushkey, pushsub, pushdel, pushtest (order alerts on the team's own devices)
@@ -84,6 +85,7 @@ const K = {
   checkin: (id) => 't:ci:' + id,
   album: (id) => 't:al:' + id,
   gallery: (id) => 't:gal:' + id,
+  hpush: (id) => 't:hp:' + id, // the hosts' own devices that get this invitation's alerts
   albumMeta: (id) => 't:mm:' + id,
   media: (mid) => 't:m:' + mid,
   gifts: (id) => 't:gf:' + id,
@@ -307,7 +309,11 @@ A.rsvp = async (req, q, b) => {
   if (!gid && !name) fail(400, 'name');
   const field = gid || 'x:' + sha(name.toLowerCase()).slice(0, 12);
   const r = { n: name, s, c: s === 'yes' ? Math.min(20, Math.max(1, parseInt(b.c, 10) || 1)) : 0, note: str(b.note, 400), at: Date.now(), gid: gid || null };
-  await db(['HSET', K.rsvp(inv.id), field, JSON.stringify(r)]);
+  const [oldRaw, , devs, gRaw] = await dbp([['HGET', K.rsvp(inv.id), field], ['HSET', K.rsvp(inv.id), field, JSON.stringify(r)], ['HGETALL', K.hpush(inv.id)], gid ? ['HGET', K.guests(inv.id), gid] : ['PING']]);
+  // the hosts' phones hear about a new reply or a real change, not about the same answer sent twice
+  const old = jparse(oldRaw);
+  const same = old && old.s === r.s && old.c === r.c && (old.note || '') === r.note;
+  if (!same && Object.keys(asObj(devs)).length) await hostsHear(inv, { kind: 'rsvp', r, old, who: (gid && (jparse(gRaw) || {}).n) || name }, devs);
   return { ok: true };
 };
 
@@ -333,7 +339,8 @@ A.media = async (req, q, b) => {
     const n0 = await db(['LLEN', K.album(inv.id)]);
     if (n0 >= MAX_ALBUM) fail(409, 'album full');
     const mid = inv.id + rid(8);
-    await dbp([['HSET', K.albumMeta(inv.id), mid, JSON.stringify({ k: 'w', by, at: Date.now(), text })], ['LPUSH', K.album(inv.id), mid]]);
+    const [, , devs] = await dbp([['HSET', K.albumMeta(inv.id), mid, JSON.stringify({ k: 'w', by, at: Date.now(), text })], ['LPUSH', K.album(inv.id), mid], ['HGETALL', K.hpush(inv.id)]]);
+    if (Object.keys(asObj(devs)).length) await hostsHear(inv, { kind: 'wish', who: by, text }, devs);
     return { mid };
   }
   const kind = b.kind === 'v' ? 'v' : 'p';
@@ -346,11 +353,14 @@ A.media = async (req, q, b) => {
   if (n >= MAX_ALBUM) fail(409, 'album full');
   const mid = inv.id + rid(8);
   const meta = { k: kind, by: str(b.by, 60), at: Date.now(), dur: Math.min(120, Math.max(0, Number(b.dur) || 0)) };
-  await dbp([
+  const [, , , devs] = await dbp([
     ['SET', K.media(mid), JSON.stringify({ mime, d: data }), 'EX', 400 * DAY],
     ['HSET', K.albumMeta(inv.id), mid, JSON.stringify(meta)],
-    ['LPUSH', K.album(inv.id), mid]
+    ['LPUSH', K.album(inv.id), mid],
+    ['HGETALL', K.hpush(inv.id)]
   ]);
+  // a guest uploading a dozen photos is one alert, not twelve
+  if (Object.keys(asObj(devs)).length && (await db(['SET', 't:hpq:' + inv.id + ':' + kind + sha(meta.by).slice(0, 10), '1', 'EX', 600, 'NX']))) await hostsHear(inv, { kind: kind === 'v' ? 'voice' : 'photo', who: meta.by }, devs);
   return { mid };
 };
 
@@ -657,21 +667,25 @@ A.mdecide = async (req, q, b) => {
   const inv = await loadInv(b.id);
   const x = (inv.extras || []).find((e) => e.n === parseInt(b.n, 10));
   if (!x) fail(404, 'extra');
+  const wasOn = extraOn(x);
   if (b.action === 'approve') { x.st = 'ok'; x.auto = false; x.note = ''; }
   else if (b.action === 'reject') { x.st = 'no'; x.auto = false; x.note = str(b.note, 300) || 'التحويل مش واضح، ابعت صورة تانية.'; }
   else fail(400, 'action');
   x.done = Date.now();
   await saveInv(inv);
+  if (!(b.action === 'approve' && wasOn)) await hostsHear(inv, { kind: 'extra', ok: b.action === 'approve', ids: x.ids || [], note: x.note });
   return summary(inv);
 };
 
 A.decide = async (req, q, b) => {
   await adminOk(req);
   const inv = await loadInv(b.id);
+  const was = inv.st;
   if (b.action === 'approve') { inv.st = 'live'; inv.paidAt = inv.paidAt || Date.now(); inv.note = ''; inv.auto = false; }
   else if (b.action === 'reject') { inv.st = 'rejected'; inv.note = str(b.note, 300) || 'التحويل مش واضح، ابعت صورة تانية.'; }
   else fail(400, 'action');
   await saveInv(inv);
+  if (inv.st !== was) await hostsHear(inv, { kind: 'status', was });
   return summary(inv);
 };
 
@@ -910,18 +924,20 @@ A.ainv = async (req, q) => {
 A.aedit = async (req, q, b) => {
   await adminOk(req);
   const inv = await loadInv(b.id);
+  const was = inv.st;
   if (b.data && typeof b.data === 'object') inv.data = cleanData({ ...inv.data, ...b.data });
   if (['live', 'pending', 'rejected'].includes(b.st)) { inv.st = b.st; if (b.st === 'live' && !inv.paidAt) inv.paidAt = Date.now(); if (b.st === 'live') inv.auto = false; }
   if (b.note !== undefined) inv.note = str(b.note, 300);
   inv.updated = Date.now();
   await saveInv(inv);
+  if (inv.st !== was && inv.st !== 'pending') await hostsHear(inv, { kind: 'status', was });
   return summary(inv);
 };
 A.adel = async (req, q, b) => {
   await adminOk(req, true);
   const id = str(b.id, 16);
   const gone = await loadInv(id);
-  await dbp([...(gone.extras || []).map((x) => ['DEL', K.mproof(id, x.n)]), ['DEL', K.inv(id)], ['DEL', K.proof(id)], ['ZREM', K.orders, id], ['DEL', K.guests(id)], ['DEL', K.hostGuests(id)], ['DEL', K.rsvp(id)], ['DEL', K.opens(id)], ['DEL', K.openAt(id)], ['DEL', K.checkin(id)], ['DEL', K.album(id)], ['DEL', K.albumMeta(id)], ['DEL', K.gifts(id)], ['DEL', K.gallery(id)]]);
+  await dbp([...(gone.extras || []).map((x) => ['DEL', K.mproof(id, x.n)]), ['DEL', K.inv(id)], ['DEL', K.proof(id)], ['ZREM', K.orders, id], ['DEL', K.guests(id)], ['DEL', K.hostGuests(id)], ['DEL', K.rsvp(id)], ['DEL', K.opens(id)], ['DEL', K.openAt(id)], ['DEL', K.checkin(id)], ['DEL', K.album(id)], ['DEL', K.albumMeta(id)], ['DEL', K.gifts(id)], ['DEL', K.gallery(id)], ['DEL', K.hpush(id)]]);
   return { ok: true };
 };
 
@@ -1265,7 +1281,127 @@ A.pushtest = async (req) => {
   return r;
 };
 
-const WRITE = new Set(['pushsub', 'pushdel', 'pushtest', 'submit', 'more', 'mdecide', 'rsvp', 'gift', 'media', 'save', 'mdel', 'checkin', 'decide', 'setconfig', 'songput', 'wasend', 'setup', 'login', 'logout', 'passwd', 'useradd', 'userdel', 'partnerput', 'partnerdel', 'payout', 'hit', 'aedit', 'adel', 'dzput', 'dzdel', 'gput', 'gdel', 'signup', 'ssave', 'sphoto', 'sphdel', 'spay', 'smsg', 'sdecide']);
+// ------------------------------------------------------------------ alerts for the hosts: guest replies, the album, and where their order stands
+// Each invitation keeps its own short list of devices (t:hp:<id>): device id -> { sub, al, en, at }.
+// al = also tell this device about wishes, photos and voice notes; en = its messages are in English.
+const arN = (n) => String(n).replace(/\d/g, (c) => '٠١٢٣٤٥٦٧٨٩'[+c]);
+const peopleAr = (n) => (n === 1 ? 'فرد واحد' : n === 2 ? 'فردين' : arN(n) + (n % 100 >= 3 && n % 100 <= 10 ? ' أفراد' : ' فرد'));
+const ADDON_EN = { vip: 'VIP team', custom: 'Custom design', video: 'Story video', domain: 'Your own link' };
+function hostText(inv, e, en, total) {
+  const at = (tab) => `/dashboard?id=${inv.id}${tab ? '&tab=' + tab : ''}`;
+  const who = str(e.who, 60) || (en ? 'A guest' : 'ضيف');
+  const m = { lang: en ? 'en' : 'ar' };
+  if (e.kind === 'rsvp') {
+    const { r, old } = e;
+    const note = r.note ? (en ? `“${r.note.slice(0, 140)}”` : `«${r.note.slice(0, 140)}»`) : '';
+    m.title = en
+      ? (old ? `${who} changed their reply: ${{ yes: 'coming', maybe: 'not sure yet', no: 'can\'t make it' }[r.s]}` : { yes: `${who} is coming`, maybe: `${who} isn't sure yet`, no: `${who} can't make it` }[r.s])
+      : (old ? `تعديل في رد ${who}: ${{ yes: 'تأكيد حضور', maybe: 'لسه مش متأكد', no: 'اعتذار' }[r.s]}` : { yes: `تأكيد حضور من ${who}`, maybe: `رد من ${who}: لسه مش متأكد`, no: `اعتذار من ${who}` }[r.s]);
+    m.body = [r.s === 'yes' ? (en ? (r.c === 1 ? '1 person' : r.c + ' people') : peopleAr(r.c)) : '', total ? (en ? `${total} confirmed so far` : `أكدوا لحد دلوقتي ${arN(total)}`) : '', note].filter(Boolean).join(' · ');
+    m.url = at('rp'); m.tag = 'r-' + inv.id + '-' + sha(r.gid || who).slice(0, 8);
+  } else if (e.kind === 'wish') {
+    m.title = en ? `${who} wrote in your guestbook` : `تهنئة من ${who}`; m.body = str(e.text, 200); m.url = at('al');
+  } else if (e.kind === 'photo' || e.kind === 'voice') {
+    m.title = en ? (e.kind === 'voice' ? 'A voice message in your album' : 'New photos in your album') : e.kind === 'voice' ? 'رسالة صوتية جديدة في الألبوم' : 'صور جديدة في الألبوم';
+    m.body = en ? 'From ' + who : 'من ' + who; m.url = at('al'); m.tag = 'a-' + inv.id;
+  } else if (e.kind === 'extra') {
+    const names = e.ids.map((i) => (en ? ADDON_EN[i] : ADDON_AR[i]) || i).join(en ? ', ' : ' و');
+    m.title = e.ok ? (en ? `Switched on: ${names}` : `الخدمة اتفعّلت: ${names}`) : en ? 'Your add-on transfer needs another look' : 'تحويل الخدمة محتاج مراجعة';
+    m.body = e.ok ? (en ? 'Open your invitation to see what happens next.' : 'افتح دعوتك تشوف الخطوة الجاية.') : `${names}: ${e.note || ''}`; m.url = at('ov'); m.tag = 's-' + inv.id;
+  } else {
+    const d = inv.data || {};
+    const live = inv.st === 'live';
+    m.title = live ? (en ? 'Your invitation is live 🤍' : 'دعوتكم اتفعّلت 🤍') : e.was === 'live' ? (en ? 'Your invitation is paused' : 'الدعوة وقفت مؤقتًا') : en ? 'Your transfer needs another look' : 'التحويل محتاج مراجعة';
+    m.body = live ? (en ? `${[d.n1, d.n2].filter(Boolean).join(' & ')}: send it to your guests now.` : `${whoOf(inv)} شغالة دلوقتي. ابعتوها لضيوفكم من «دعواتي».`) : str(inv.note, 200);
+    m.url = at(live ? 'gs' : ''); m.tag = 's-' + inv.id;
+  }
+  return m;
+}
+async function hostsHear(inv, e, raw) {
+  try {
+    const list = Object.entries(asObj(raw || (await db(['HGETALL', K.hpush(inv.id)])))).map(([id, v]) => [id, jparse(v)]);
+    const want = list.filter(([, d]) => d && d.sub && (d.al || !['wish', 'photo', 'voice'].includes(e.kind)));
+    if (!want.length) return;
+    let total = 0;
+    let quiet = false;
+    if (e.kind === 'rsvp') {
+      for (const v of Object.values(asObj(await db(['HGETALL', K.rsvp(inv.id)])))) { const x = jparse(v, {}) || {}; if (x.s === 'yes') total += Number(x.c) || 1; }
+      // right after the invitations go out replies pour in: the first one rings, the ones on its heels arrive silently
+      quiet = !(await db(['SET', 't:hpq:' + inv.id + ':r', '1', 'EX', 45, 'NX']));
+    }
+    const v = await vapidKeys();
+    const dead = [];
+    const sent = Promise.all(want.map(async ([id, d]) => {
+      if (!pushEndpointOk(d.sub.endpoint)) { dead.push(id); return; }
+      const st = await pushSend(v, d.sub, { ...hostText(inv, e, !!d.en, total), ...(quiet ? { quiet: 1 } : null) });
+      if (st === 404 || st === 410) dead.push(id);
+    }));
+    // a slow push service never keeps the guest (or the admin) waiting
+    let t;
+    await Promise.race([sent, new Promise((ok) => { t = setTimeout(ok, 2500); })]);
+    clearTimeout(t);
+    if (dead.length) await db(['HDEL', K.hpush(inv.id), ...dead]);
+  } catch (x) { console.error('host push', x); }
+}
+const devId = (endpoint) => sha(String(endpoint || '')).slice(0, 24);
+const hostInv = async (b) => { const inv = await loadInv(b.id); hostOk(inv, b.key); return inv; };
+// is this device on for this invitation? also hands the browser the public key it subscribes with
+A.hpushq = async (req, q, b) => {
+  await limit(req, 'hpush', 60);
+  const inv = await hostInv(b);
+  const v = await vapidKeys();
+  const d = b.endpoint ? jparse(await db(['HGET', K.hpush(inv.id), devId(b.endpoint)])) : null;
+  return { key: v.pub, on: !!d, album: !!(d && d.al) };
+};
+A.hpush = async (req, q, b) => {
+  await limit(req, 'hpush', 60);
+  const inv = await hostInv(b);
+  const sub = b.sub || {};
+  const keys = sub.keys || {};
+  if (!pushEndpointOk(sub.endpoint) || String(sub.endpoint).length > 800) fail(400, 'endpoint');
+  if (WP.unb64u(keys.p256dh).length !== 65 || WP.unb64u(keys.auth).length !== 16) fail(400, 'push keys');
+  const id = devId(sub.endpoint);
+  const others = Object.entries(asObj(await db(['HGETALL', K.hpush(inv.id)]))).filter(([k]) => k !== id).map(([k, v]) => [k, jparse(v, {}) || {}]).sort((x, y) => (x[1].at || 0) - (y[1].at || 0));
+  const drop = others.slice(0, Math.max(0, others.length - 7)).map(([k]) => k); // up to 8 devices: the couple, the parents, the planner
+  await dbp([
+    ...(drop.length ? [['HDEL', K.hpush(inv.id), ...drop]] : []),
+    ['HSET', K.hpush(inv.id), id, JSON.stringify({ sub: { endpoint: String(sub.endpoint), keys: { p256dh: String(keys.p256dh), auth: String(keys.auth) } }, al: b.album ? 1 : 0, en: b.en ? 1 : 0, at: Date.now() })],
+    ['EXPIRE', K.hpush(inv.id), 500 * DAY]
+  ]);
+  return { on: true, album: !!b.album };
+};
+A.hpushdel = async (req, q, b) => {
+  const inv = await hostInv(b);
+  await db(['HDEL', K.hpush(inv.id), devId(b.endpoint)]);
+  return { on: false };
+};
+A.hpushtest = async (req, q, b) => {
+  await limit(req, 'hpusht', 10);
+  const inv = await hostInv(b);
+  const id = devId(b.endpoint);
+  const d = jparse(await db(['HGET', K.hpush(inv.id), id]));
+  if (!d || !d.sub) fail(404, 'device');
+  const st = await pushSend(await vapidKeys(), d.sub, d.en
+    ? { title: 'Alerts are on 🤍', body: 'Every reply from your guests will reach you like this.', url: `/dashboard?id=${inv.id}`, tag: 't-' + inv.id, lang: 'en' }
+    : { title: 'التنبيهات شغالة 🤍', body: 'كل رد من ضيوفكم هيوصلك كده على طول.', url: `/dashboard?id=${inv.id}`, tag: 't-' + inv.id, lang: 'ar' });
+  if (st === 404 || st === 410) await db(['HDEL', K.hpush(inv.id), id]);
+  return { ok: st >= 200 && st < 300 };
+};
+// On iPhone alerts only reach a home-screen app, and that app doesn't share Safari's storage, so the one added from
+// «دعواتي» opens on this invitation's own management link.
+A.hman = async (req, q, b, res) => {
+  const inv = await loadInv(q.id);
+  hostOk(inv, q.key);
+  res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(200).send(JSON.stringify({
+    name: 'دعواتي | طلّة', short_name: 'دعواتي', lang: 'ar', dir: 'rtl', id: '/dashboard', start_url: `/dashboard#k=${inv.id}.${q.key}`, scope: '/', display: 'standalone',
+    background_color: '#140A33', theme_color: '#140A33', icons: [{ src: '/assets/icon-180.png', sizes: '180x180', type: 'image/png' }, { src: '/assets/icon-512.png', sizes: '512x512', type: 'image/png' }]
+  }));
+  return undefined;
+};
+
+const WRITE = new Set(['hpushq', 'hpush', 'hpushdel', 'hpushtest', 'pushsub', 'pushdel', 'pushtest','submit', 'more', 'mdecide', 'rsvp', 'gift', 'media', 'save', 'mdel', 'checkin', 'decide', 'setconfig', 'songput', 'wasend', 'setup', 'login', 'logout', 'passwd', 'useradd', 'userdel', 'partnerput', 'partnerdel', 'payout', 'hit', 'aedit', 'adel', 'dzput', 'dzdel', 'gput', 'gdel', 'signup', 'ssave', 'sphoto', 'sphdel', 'spay', 'smsg', 'sdecide']);
 
 module.exports = async function handler(req, res) {
   const q = req.query || {};
