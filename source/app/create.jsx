@@ -8,9 +8,11 @@ import { api, getConfig, initPixels, track, shrinkImage, errText, savedRef, save
 import { t, EN } from './i18n.js';
 import { FAV_MAX, voteLink, voteTitle } from './votelink.js';
 import { AlertsAfterPay } from './hostalerts.jsx';
+import { ASK_IDEAS, ASK_MAX, OPT_MAX, YES_NO } from './asks.js';
 
 const STEPS = ['المناسبة', 'الأسامي', 'التصميم', 'التفاصيل', 'الدفع والنشر'];
 const OCC_ICON = { wedding: 'heart', engage: 'spark', katb: 'edit', henna: 'spark', sebou: 'gift', bday: 'gift', grad: 'user', gather: 'users' };
+const GULF_ST = ['sa', 'kw', 'ae', 'gulf'];
 const FONTS = [['', 'خط التصميم'], ['ruqaa', 'رقعة'], ['naskh', 'نسخ'], ['modern', 'حديث']];
 
 function initial() {
@@ -110,6 +112,47 @@ function Rows({ items, setItems, a, b, pa, pb, typeA = 'text', add, wideA }) {
         </div>
       ))}
       <button type="button" className="btn btn--ghost btn--sm" onClick={() => setItems([...items, typeof add === 'function' ? add() : add])}><Icon n="plus" size={16} />ضيف سطر</button>
+    </div>
+  );
+}
+
+/* questions the hosts ask their guests in the RSVP: pick a ready one or write your own, with choices or a written answer */
+function AskRows({ inv, upd }) {
+  const list = inv.asks || [];
+  const set = (asks) => upd({ asks });
+  const edit = (i, p) => set(list.map((a, j) => (j === i ? { ...a, ...p } : a)));
+  const kind = inv.lang === 'en' ? 'en' : GULF_ST.includes(homeStyle()) || GULF_ST.includes(styleOf(designById(inv.design))) ? 'gulf' : 'eg';
+  const ideas = ASK_IDEAS[kind].filter(([q]) => !list.some((a) => a.q === q));
+  const add = (q, o) => set([...list, { id: newId(5), q, o }]);
+  return (
+    <div className="cr-asks" id="asks">
+      <p className="cr-label">اسألوا ضيوفكم وهما بيأكدوا (اختياري)</p>
+      <p className="dim cr-hint">السؤال بيظهر للضيف مع تأكيد الحضور، والإجابات بتتعدّلكم في «دعواتي» ← «الردود»: كام فرد محتاج أوتوبيس، وكام واحد عايز فراخ.</p>
+      {list.length < ASK_MAX && <div className="chips cr-asks__ideas">{ideas.map(([q, o]) => <button type="button" key={q} className="chip notr" onClick={() => add(q, o)}><Icon n="plus" size={14} />{q}</button>)}</div>}
+      {list.map((a, i) => (
+        <div className="cr-askq" key={a.id}>
+          <div className="cr-row">
+            <input className="input" value={a.q} maxLength={120} placeholder="اكتبوا السؤال" aria-label="السؤال" onChange={(e) => edit(i, { q: e.target.value })} />
+            <button type="button" className="cr-x" aria-label="شيل السؤال" onClick={() => set(list.filter((_, j) => j !== i))}><Icon n="trash" size={18} /></button>
+          </div>
+          <div className="chips" role="group" aria-label="نوع الإجابة">
+            <button type="button" className="chip chip--sm" aria-pressed={a.o.length > 0} onClick={() => !a.o.length && edit(i, { o: [...YES_NO[kind]] })}>يختار من إجابات</button>
+            <button type="button" className="chip chip--sm" aria-pressed={!a.o.length} onClick={() => edit(i, { o: [] })}>يكتب إجابته</button>
+          </div>
+          {a.o.length > 0 && (
+            <div className="cr-askq__o">
+              {a.o.map((o, j) => (
+                <span key={j}>
+                  <input className="input" value={o} maxLength={60} placeholder={t(`إجابة ${j + 1}`, `Choice ${j + 1}`)} aria-label={t(`إجابة ${j + 1}`, `Choice ${j + 1}`)} onChange={(e) => edit(i, { o: a.o.map((x, k) => (k === j ? e.target.value : x)) })} />
+                  {a.o.length > 1 && <button type="button" aria-label="شيل الإجابة" onClick={() => edit(i, { o: a.o.filter((_, k) => k !== j) })}><Icon n="close" size={14} sw={2.6} /></button>}
+                </span>
+              ))}
+              {a.o.length < OPT_MAX && <button type="button" className="btn btn--ghost btn--sm" onClick={() => edit(i, { o: [...a.o, ''] })}><Icon n="plus" size={14} />إجابة</button>}
+            </div>
+          )}
+        </div>
+      ))}
+      {list.length < ASK_MAX ? <button type="button" className="btn btn--ghost btn--sm" onClick={() => add('', ['', ''])}><Icon n="plus" size={16} />اكتبوا سؤال تاني</button> : <p className="dim cr-hint" style={{ margin: '10px 0 0' }}>أربع أسئلة كفاية عشان الضيف يرد بسرعة.</p>}
     </div>
   );
 }
@@ -257,7 +300,6 @@ function Payment({ inv, upd, total, egp, cur, m, onSubmitted, show, refc }) {
   );
 }
 
-const GULF_ST = ['sa', 'kw', 'ae', 'gulf'];
 /* shortlisted designs: send them with the names on them to someone, who picks one and sends the pick back on WhatsApp */
 function AskPanel({ inv, upd, favs, onRemove, show }) {
   const en = EN || inv.lang === 'en';
@@ -312,6 +354,12 @@ function App() {
   useEffect(() => { const e = step >= 1 && step < 4 ? 'start' : step === 4 ? 'pay' : ''; if (e && !sent.current[e]) { sent.current[e] = 1; hit(e); } }, [step]);
   useEffect(() => { if (step > 0 || inv.n1) saveInvite(inv); }, [inv, step]);
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); if (step === 4 && !live) track('start', { value: PRICES.inv[0], currency: 'EGP' }); }, [step]);
+  // «ضيف سؤال» in «دعواتي» opens the details step right on the guests' questions
+  useEffect(() => {
+    if (location.hash !== '#asks') return undefined;
+    const tm = setTimeout(() => { const el = document.getElementById('asks'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); history.replaceState(null, '', location.pathname + location.search); }, 600);
+    return () => clearTimeout(tm);
+  }, []);
   const [dstyle, setDstyle] = useState('all');
   const designs = useMemo(() => designsFor(inv.occ, dstyle), [inv.occ, dstyle]);
   // shortlisted designs for this occasion, at most FAV_MAX, kept with the draft on this device only
@@ -491,6 +539,8 @@ function App() {
                 {FAQ_IDEAS.filter(([q]) => !(inv.faq || []).some((f) => f.q === q)).map(([q, a]) => <button type="button" key={q} className="chip" onClick={() => upd({ faq: [...(inv.faq || []), { q, a }] })}><Icon n="plus" size={14} />{q}</button>)}
               </div>
               <Rows items={inv.faq || []} setItems={(v) => upd({ faq: v })} a="q" b="a" pa="السؤال" pb="الرد" wideA add={{ q: '', a: '' }} />
+
+              <AskRows inv={inv} upd={upd} />
 
               <p className="cr-label">قايمة الهدايا (اختياري)</p>
               <Rows items={inv.gifts || []} setItems={(v) => upd({ gifts: v })} a="name" b="link" pa="الهدية" pb="لينك (اختياري)" wideA add={() => ({ id: newId(5), name: '', link: '' })} />

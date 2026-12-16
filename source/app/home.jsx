@@ -318,7 +318,7 @@ export const PACKAGES = [
 // what each package has, row by row: true = included, an add-on id = can be added for its price
 const CMP = [
   ['الدعوة', [[INCLUDED[0][1], true, true, true], [INCLUDED[1][1], true, true, true], [INCLUDED[13][1], true, true, true], [INCLUDED[12][1], true, true, true], [INCLUDED[11][1], true, true, true]]],
-  ['الضيوف والردود', [[INCLUDED[2][1], true, true, true], [INCLUDED[4][1], true, true, true], [INCLUDED[3][1], true, true, true], [INCLUDED[15][1], true, true, true], [INCLUDED[9][1], true, true, true], [INCLUDED[8][1], true, true, true]]],
+  ['الضيوف والردود', [[INCLUDED[2][1], true, true, true], [INCLUDED[4][1], true, true, true], [INCLUDED[3][1], true, true, true], [INCLUDED[16][1], true, true, true], [INCLUDED[15][1], true, true, true], [INCLUDED[9][1], true, true, true], [INCLUDED[8][1], true, true, true]]],
   ['يوم المناسبة', [[INCLUDED[5][1], true, true, true], [INCLUDED[6][1], true, true, true], [INCLUDED[7][1], true, true, true]]],
   ['المتابعة', [[INCLUDED[10][1], true, true, true], [INCLUDED[14][1], true, true, true], ['فريق بيتصل باللي مردّوش ويأكد حضورهم', 'vip', true, true]]],
   ['معمول مخصوص ليكم', [['تصميم مخصوص من مصمم، على ذوقكم', 'custom', 'custom', true], ['فيديو دعوة للستوري بالموسيقى', 'video', 'video', true], ['لينك باسمكم لمدة سنة', 'domain', 'domain', true]]]
@@ -387,7 +387,7 @@ function Pricing() {
                 {feats[k.id].base && <li className="hm-plan__base"><Icon n="check" size={18} sw={2.4} color={k.hl ? 'var(--gold)' : 'var(--mint)'} />{feats[k.id].base}</li>}
                 {feats[k.id].base && <li className="hm-plan__plus">وزيادة عليها:</li>}
                 {feats[k.id].plus.map((x) => <li key={x}><Icon n={feats[k.id].base ? 'plus' : 'check'} size={18} sw={2.4} color={k.hl ? 'var(--gold)' : 'var(--mint)'} />{x}</li>)}
-                {k.id === 'full' && <li className="hm-plan__more"><a href="#compare">و11 ميزة تانية جوه الباقة</a></li>}
+                {k.id === 'full' && <li className="hm-plan__more"><a href="#compare">و12 ميزة تانية جوه الباقة</a></li>}
               </ul>
               <a className={'btn btn--block ' + (k.hl ? 'btn--gold' : 'btn--ghost')} href={'/create' + (k.id === 'full' ? '' : '?pkg=' + k.id)}>ابدأ بالباقة دي</a>
             </div>

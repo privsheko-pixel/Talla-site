@@ -6,14 +6,17 @@ import { api, initPixels, track, shrinkImage, blobToB64, errText } from './api.j
 import { getMyRsvp, saveMyRsvp, getPreview, demoContent, ls, streamOk, platformOf } from './store.js';
 import { qrPath } from './qr.js';
 import { VotePage } from './vote.jsx';
+import { asksOf, unanswered } from './asks.js';
 
+// 2 فردين، 3 to 10 أفراد، and فرد after that
+const folks = (n) => (n === 2 ? 'فردين' : `${arNum(n)} ${n % 100 >= 3 && n % 100 <= 10 ? 'أفراد' : 'فرد'}`);
 const T = {
   ar: {
     days: 'يوم', hours: 'ساعة', mins: 'دقيقة', secs: 'ثانية', until: 'فاضل على اليوم الكبير', story: 'حكايتنا', program: 'برنامج اليوم', place: 'المكان',
     map: 'الاتجاهات', cal: 'ضيفها للتقويم', gcal: 'تقويم جوجل', rsvp: 'هتشرّفنا؟', name: 'اسمك', yes: 'جاي إن شاء الله', maybe: 'لسه مش متأكد', no: 'مش هقدر، ألف مبروك',
     with: 'هتكونوا كام فرد؟', note: 'كلمة لأصحاب الفرح (اختياري)', send: 'ابعت ردّي', sending: 'بيتبعت…', thanks: 'اتسجّل ردّك، شكرًا!', change: 'غيّر ردّك', made: 'اتعملت بحب على طلّة',
     demo: 'دي دعوة تجريبية. اعمل دعوتك', preview: 'دي معاينة دعوتك قبل النشر', hosts: 'بدعوة من', rsvpNote: 'ردّك بيوصل لأصحاب الدعوة على طول.', rsvpBy: 'ياريت تردّ قبل',
-    dress: 'الدريس كود', welcome: 'أهلًا', table: 'ترابيزتك رقم', seats: 'معمول حسابك', seatsN: (n) => `${arNum(n)} أفراد`, pass: 'كود دخولك',
+    dress: 'الدريس كود', welcome: 'أهلًا', table: 'ترابيزتك رقم', seats: 'معمول حسابك', seatsN: folks, pass: 'كود دخولك',
     passNote: 'وريه على الباب يوم الفرح. خد سكرين شوت عشان يبقى معاك.', gifts: 'قايمة الهدايا', giftsNote: 'لو حابب تجيب هدية، اختار حاجة واحجزها عشان محدش يكررها.', reserve: 'هحجزها',
     reserved: 'محجوزة', yours: 'حجزتها انت', cash: 'هدية نقدي', copy: 'انسخ', copied: 'اتنسخ', ask: 'عندك سؤال؟', askPh: 'اكتب سؤالك…', askBtn: 'اسأل',
     noAns: 'السؤال ده مالوش رد جاهز.', askHost: 'اسأل أصحاب الفرح على واتساب', wishes: 'دفتر التهاني', wishPh: 'اكتب تهنئتك…', wishBtn: 'ابعت التهنئة',
@@ -23,7 +26,8 @@ const T = {
     missingT: 'اللينك ده مش شغال', missingS: 'اتأكد إن اللينك كامل، أو اطلب لينك جديد من صاحب الدعوة.', hijri: 'هجري',
     afterK: 'شكرًا إنكم نوّرتونا 🤍', afterH: 'الفرحة كملت بيكم', afterP: 'صور اليوم ورسايلكم كلها في الألبوم تحت، ولو معاكم صور شاركونا بيها.', afterP2: 'كان يوم حلو، وكان أحلى بوجودكم.', afterBtn: 'شوف الصور',
     liveK: 'مش هتقدر تيجي؟', liveH: 'تابعونا بث مباشر', liveSoon: 'البث هيبدأ', liveNow: 'مباشر دلوقتي', liveNowH: 'البث شغال دلوقتي', liveWatch: 'اتفرّج على البث', liveOn: (p) => `اتفرّج على ${p}`,
-    liveAfterK: 'فاتك اليوم؟', liveAfterH: 'تسجيل البث', liveAfterBtn: 'اتفرّج على التسجيل', liveDemo: 'لينك البث بيشتغل في الدعوة الحقيقية.', liveNo: 'تقدر تتابعنا بث مباشر'
+    liveAfterK: 'فاتك اليوم؟', liveAfterH: 'تسجيل البث', liveAfterBtn: 'اتفرّج على التسجيل', liveDemo: 'لينك البث بيشتغل في الدعوة الحقيقية.', liveNo: 'تقدر تتابعنا بث مباشر',
+    askLeft: (n) => (n === 1 ? 'فاضل سؤال من أصحاب الدعوة' : 'فاضل أسئلة من أصحاب الدعوة'), askGo: 'جاوب دلوقتي', askPh2: 'اكتب إجابتك…'
   },
   en: {
     days: 'Days', hours: 'Hours', mins: 'Minutes', secs: 'Seconds', until: 'Until the big day', story: 'Our story', program: 'Schedule', place: 'Venue',
@@ -40,7 +44,8 @@ const T = {
     missingT: 'This link is not working', missingS: 'Make sure the link is complete, or ask the host for a new one.', hijri: 'Hijri',
     afterK: 'Thank you for coming 🤍', afterH: 'You made our day complete', afterP: 'All the photos and messages from the day are in the album below. If you took photos, please add them too.', afterP2: 'It was a beautiful day, and it was better with you there.', afterBtn: 'See the photos',
     liveK: 'Can\'t make it?', liveH: 'Watch us live', liveSoon: 'The stream starts', liveNow: 'Live now', liveNowH: 'We\'re live now', liveWatch: 'Watch the stream', liveOn: (p) => `Watch on ${p}`,
-    liveAfterK: 'Missed the day?', liveAfterH: 'The stream recording', liveAfterBtn: 'Watch the recording', liveDemo: 'The stream link works on the real invitation.', liveNo: 'You can still watch us live'
+    liveAfterK: 'Missed the day?', liveAfterH: 'The stream recording', liveAfterBtn: 'Watch the recording', liveDemo: 'The stream link works on the real invitation.', liveNo: 'You can still watch us live',
+    askLeft: (n) => (n === 1 ? 'One question left from the hosts' : 'A few questions left from the hosts'), askGo: 'Answer now', askPh2: 'Write your answer…'
   }
 };
 
@@ -148,12 +153,27 @@ function EntryPass({ url, guest, t, lang, count }) {
   );
 }
 
+/* the hosts' own questions, answered along with the reply: tap a choice (again to undo it) or write a line */
+function HostAsks({ asks, ans, setAns, t }) {
+  return asks.map((a) => (a.o.length ? (
+    <fieldset className="ig-hask" key={a.id}>
+      <legend>{a.q}</legend>
+      <div className="ig-hask__o">{a.o.map((o) => { const on = ans[a.id] === o; return <button key={o} type="button" className={'ig-chip' + (on ? ' on' : '')} aria-pressed={on} onClick={() => setAns({ ...ans, [a.id]: on ? '' : o })}>{o}</button>; })}</div>
+    </fieldset>
+  ) : (
+    <label className="ig-field ig-hask__w" key={a.id}>{a.q}<input value={ans[a.id] || ''} maxLength={160} placeholder={t.askPh2} onChange={(e) => setAns({ ...ans, [a.id]: e.target.value })} /></label>
+  )));
+}
+
 function Rsvp({ ctx, t, lang }) {
   const { d, sid, guest, mine, mode } = ctx;
   const key = sid || 'demo';
   const local = getMyRsvp(key);
-  const first = mine ? { name: mine.n || (guest && guest.n) || '', status: mine.s, count: mine.c || 1, note: mine.note || '' } : local;
-  const [saved, setSaved] = useState(first || null);
+  const first = mine ? { name: mine.n || (guest && guest.n) || '', status: mine.s, count: mine.c || 1, note: mine.note || '', ans: mine.a || {} } : local;
+  const asks = asksOf(d);
+  // «جاوب على الأسئلة» from WhatsApp (#rsvp) opens the form straight on the questions
+  const [saved, setSaved] = useState(first && !(location.hash === '#rsvp' && unanswered(asks, first.status, first.ans, true).length) ? first : null);
+  const [ans, setAns] = useState((first && first.ans) || {});
   const [name, setName] = useState((first && first.name) || (guest && guest.n) || '');
   const [st, setSt] = useState((first && first.status) || 'yes');
   const max = guest && guest.m ? guest.m : 12;
@@ -163,22 +183,27 @@ function Rsvp({ ctx, t, lang }) {
   const [err, setErr] = useState('');
   const submit = async (e) => {
     e.preventDefault();
-    const r = { name: name.trim(), status: st, count: st === 'yes' ? count : 0, note };
+    const said = {};
+    if (st !== 'no') for (const a of asks) { const v = String(ans[a.id] || '').trim(); if (v && (!a.o.length || a.o.includes(v))) said[a.id] = v; }
+    const r = { name: name.trim(), status: st, count: st === 'yes' ? count : 0, note, ans: said };
     if (!r.name) return;
     setBusy(true); setErr('');
     try {
-      if (mode === 'live') await api('rsvp', { body: { id: sid, gid: guest ? guest.gid : '', name: r.name, s: st, c: r.count, note } });
+      if (mode === 'live') await api('rsvp', { body: { id: sid, gid: guest ? guest.gid : '', name: r.name, s: st, c: r.count, note, a: said } });
       saveMyRsvp(key, r); setSaved(r);
     } catch (e2) { setErr(errText(e2)); }
     setBusy(false);
   };
+  const left = saved ? unanswered(asks, saved.status, saved.ans, true) : [];
   if (saved) {
     return (
       <>
-        <section className="ig-card ig-thanks" role="status">
+        <section className="ig-card ig-thanks" role="status" id="rsvp-done">
           <span className="ig-check"><Icon n="check" size={30} sw={2.6} /></span>
           <h3>{t.thanks}</h3>
-          <p>{saved.status === 'yes' ? (lang === 'en' ? `See you there${saved.count > 1 ? `, party of ${saved.count}` : ''}!` : saved.count > 1 ? `مستنيينكم، ${arNum(saved.count)} أفراد!` : 'مستنيينك!') : saved.status === 'maybe' ? (lang === 'en' ? 'Let them know when you decide.' : 'عرّفهم أول ما تتأكد.') : (lang === 'en' ? 'Thank you for letting them know.' : 'شكرًا إنك عرّفتهم.')}</p>
+          <p>{saved.status === 'yes' ? (lang === 'en' ? `See you there${saved.count > 1 ? `, party of ${saved.count}` : ''}!` : saved.count > 1 ? `مستنيينكم، ${folks(saved.count)}!` : 'مستنيينك!') : saved.status === 'maybe' ? (lang === 'en' ? 'Let them know when you decide.' : 'عرّفهم أول ما تتأكد.') : (lang === 'en' ? 'Thank you for letting them know.' : 'شكرًا إنك عرّفتهم.')}</p>
+          {asks.some((a) => (saved.ans || {})[a.id]) && <ul className="ig-hask__said">{asks.filter((a) => (saved.ans || {})[a.id]).map((a) => <li key={a.id}><span>{a.q}</span> <b>{saved.ans[a.id]}</b></li>)}</ul>}
+          {left.length > 0 && <div className="ig-hask__left"><p>{t.askLeft(left.length)}</p><button type="button" className="ig-btn ig-btn--sm" onClick={() => setSaved(null)}>{t.askGo}</button></div>}
           {saved.status === 'no' && streamOk(d.stream) && <a className="ig-btn ig-btn--ghost ig-live__go" href="#live" onClick={(e) => { const el = document.getElementById('live'); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }}><Icon n="video" size={18} />{t.liveNo}</a>}
           <button type="button" className="ig-link" onClick={() => setSaved(null)}>{t.change}</button>
         </section>
@@ -203,6 +228,7 @@ function Rsvp({ ctx, t, lang }) {
           <div><button type="button" aria-label="أقل" onClick={() => setCount(Math.max(1, count - 1))}>−</button><b>{num(count, lang)}</b><button type="button" aria-label="أكتر" onClick={() => setCount(Math.min(max, count + 1))}>+</button></div>
         </div>
       )}
+      {st !== 'no' && asks.length > 0 && <HostAsks asks={asks} ans={ans} setAns={setAns} t={t} />}
       <label className="ig-field">{t.note}<textarea rows="3" value={note} onChange={(e) => setNote(e.target.value)} maxLength={400} /></label>
       {err && <p className="ig-err" role="alert">{err}</p>}
       <button className="ig-btn" type="submit" disabled={busy}>{busy ? t.sending : t.send}</button>
@@ -439,7 +465,7 @@ function App() {
       setLang(q.get('lang') === 'en' && c.d.lang === 'both' ? 'en' : L);
       document.title = `${titleOf(c.d)} | طلّة`;
       if (c.mode === 'live' && ls.read('talla.opened.' + c.sid, false)) setOpened(true);
-      if (location.hash === '#album' || location.hash === '#pass') setOpened(true);
+      if (['#album', '#pass', '#rsvp'].includes(location.hash)) setOpened(true);
       const sp = c.d.split;
       if (sp && c.guest && c.guest.p === 2) c.d = { ...c.d, date: sp.date || c.d.date, time: sp.time || c.d.time, venue: sp.venue, address: sp.address, map: sp.map, party: sp.l2 };
       else if (sp && c.guest && c.guest.p === 1) c.d = { ...c.d, party: sp.l1 };
@@ -463,9 +489,11 @@ function App() {
   };
   const toggleMusic = () => { const a = audio.current; if (!a) return; if (playing) { a.pause(); setPlaying(false); } else startMusic(); };
   useEffect(() => {
-    if (!opened || (location.hash !== '#album' && location.hash !== '#pass')) return undefined;
-    // #pass (the reminder before the event) lands on the entry pass, or on the RSVP form if the guest hasn't replied
-    const tm = setTimeout(() => { const el = location.hash === '#pass' ? document.getElementById('pass') || document.getElementById('rsvp') : document.getElementById('album'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 450);
+    if (!opened || !['#album', '#pass', '#rsvp'].includes(location.hash)) return undefined;
+    // #pass (the reminder before the event) lands on the entry pass, or on the RSVP form if the guest hasn't replied;
+    // #rsvp (the hosts' questions) lands on the form, or on the saved reply if there's nothing left to answer
+    const by = (id) => document.getElementById(id);
+    const tm = setTimeout(() => { const el = location.hash === '#pass' ? by('pass') || by('rsvp') : location.hash === '#rsvp' ? by('rsvp') || by('rsvp-done') : by('album'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 450);
     return () => clearTimeout(tm);
   }, [opened, !!ctx]);
 

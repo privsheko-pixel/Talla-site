@@ -135,11 +135,35 @@ async function limit(req, action, max) {
   if (n > max) fail(429, 'slow down');
 }
 
+// questions the hosts ask their guests in the RSVP: up to 4, each with up to 6 choices (no choices = a written answer)
+const line1 = (v, max) => (typeof v === 'string' || typeof v === 'number' ? String(v).replace(/\s+/g, ' ').trim().slice(0, max) : '');
+function cleanAsks(list) {
+  const out = [];
+  for (const a of Array.isArray(list) ? list.slice(0, 20) : []) {
+    const id = a && /^[a-z0-9]{1,12}$/.test(a.id) ? a.id : '';
+    const q = line1(a && a.q, 120);
+    if (!id || !q || out.length >= 4 || out.some((x) => x.id === id)) continue;
+    out.push({ id, q, o: [...new Set((Array.isArray(a.o) ? a.o : []).slice(0, 20).map((x) => line1(x, 60)).filter(Boolean))].slice(0, 6) });
+  }
+  return out;
+}
+// a guest's answers: only to questions this invitation asks, and for a choice only one of its options
+function cleanAnswers(inv, a, s) {
+  const out = {};
+  if (s === 'no' || !a || typeof a !== 'object') return out;
+  for (const q of cleanAsks((inv.data || {}).asks)) {
+    const v = Object.prototype.hasOwnProperty.call(a, q.id) ? line1(a[q.id], 160) : '';
+    if (v && (!q.o.length || q.o.includes(v))) out[q.id] = v;
+  }
+  return out;
+}
+
 function cleanData(d) {
   if (!d || typeof d !== 'object') fail(400, 'no data');
-  const keep = ['occ', 'n1', 'n2', 'design', 'opener', 'still', 'music', 'songV', 'font', 'hijri', 'hideBride', 'date', 'time', 'venue', 'address', 'map', 'stream', 'message', 'hosts', 'program', 'story', 'lang', 'faq', 'gifts', 'cash', 'contact', 'dress', 'album', 'rsvpBy', 'line', 'lineEn', 'split'];
+  const keep = ['occ', 'n1', 'n2', 'design', 'opener', 'still', 'music', 'songV', 'font', 'hijri', 'hideBride', 'date', 'time', 'venue', 'address', 'map', 'stream', 'message', 'hosts', 'program', 'story', 'lang', 'faq', 'asks', 'gifts', 'cash', 'contact', 'dress', 'album', 'rsvpBy', 'line', 'lineEn', 'split'];
   const out = {};
   for (const k of keep) if (d[k] !== undefined) out[k] = d[k];
+  if (out.asks !== undefined) out.asks = cleanAsks(out.asks);
   // guests open the live stream link, so only a plain web link is kept
   if (out.stream !== undefined) { const v = String(out.stream || '').trim(); out.stream = v.length <= 400 && /^https?:\/\/[^\s<>"'`]+\.[^\s<>"'`]+$/i.test(v) ? v : ''; }
   const s = JSON.stringify(out);
@@ -309,10 +333,12 @@ A.rsvp = async (req, q, b) => {
   if (!gid && !name) fail(400, 'name');
   const field = gid || 'x:' + sha(name.toLowerCase()).slice(0, 12);
   const r = { n: name, s, c: s === 'yes' ? Math.min(20, Math.max(1, parseInt(b.c, 10) || 1)) : 0, note: str(b.note, 400), at: Date.now(), gid: gid || null };
+  const ans = cleanAnswers(inv, b.a, s);
+  if (Object.keys(ans).length) r.a = ans;
   const [oldRaw, , devs, gRaw] = await dbp([['HGET', K.rsvp(inv.id), field], ['HSET', K.rsvp(inv.id), field, JSON.stringify(r)], ['HGETALL', K.hpush(inv.id)], gid ? ['HGET', K.guests(inv.id), gid] : ['PING']]);
   // the hosts' phones hear about a new reply or a real change, not about the same answer sent twice
   const old = jparse(oldRaw);
-  const same = old && old.s === r.s && old.c === r.c && (old.note || '') === r.note;
+  const same = old && old.s === r.s && old.c === r.c && (old.note || '') === r.note && JSON.stringify(old.a || {}) === JSON.stringify(ans);
   if (!same && Object.keys(asObj(devs)).length) await hostsHear(inv, { kind: 'rsvp', r, old, who: (gid && (jparse(gRaw) || {}).n) || name }, devs);
   return { ok: true };
 };
@@ -595,7 +621,7 @@ A.save = async (req, q, b) => {
   if (dirty) ops.push(['SET', K.inv(inv.id), JSON.stringify(inv)]);
   if (Array.isArray(b.guests)) {
     const guests = b.guests.slice(0, 3000).map((g) => ({
-      id: str(g.id, 24), name: str(g.name, 60), phone: str(g.phone, 30), group: str(g.group, 40), table: str(g.table, 12), max: Math.min(20, Math.max(0, parseInt(g.max, 10) || 0)), status: str(g.status, 10), count: Math.min(20, Math.max(0, parseInt(g.count, 10) || 0)), sentAt: Number(g.sentAt) || 0, party: [1, 2].includes(Number(g.party)) ? Number(g.party) : 0, thankedAt: Number(g.thankedAt) || 0, eveAt: Number(g.eveAt) || 0, liveAt: Number(g.liveAt) || 0
+      id: str(g.id, 24), name: str(g.name, 60), phone: str(g.phone, 30), group: str(g.group, 40), table: str(g.table, 12), max: Math.min(20, Math.max(0, parseInt(g.max, 10) || 0)), status: str(g.status, 10), count: Math.min(20, Math.max(0, parseInt(g.count, 10) || 0)), sentAt: Number(g.sentAt) || 0, party: [1, 2].includes(Number(g.party)) ? Number(g.party) : 0, thankedAt: Number(g.thankedAt) || 0, eveAt: Number(g.eveAt) || 0, liveAt: Number(g.liveAt) || 0, askAt: Number(g.askAt) || 0
     })).filter((g) => g.id && g.name);
     const s = JSON.stringify(guests);
     if (s.length > 900000) fail(413, 'too many');
@@ -1297,7 +1323,8 @@ function hostText(inv, e, en, total) {
     m.title = en
       ? (old ? `${who} changed their reply: ${{ yes: 'coming', maybe: 'not sure yet', no: 'can\'t make it' }[r.s]}` : { yes: `${who} is coming`, maybe: `${who} isn't sure yet`, no: `${who} can't make it` }[r.s])
       : (old ? `تعديل في رد ${who}: ${{ yes: 'تأكيد حضور', maybe: 'لسه مش متأكد', no: 'اعتذار' }[r.s]}` : { yes: `تأكيد حضور من ${who}`, maybe: `رد من ${who}: لسه مش متأكد`, no: `اعتذار من ${who}` }[r.s]);
-    m.body = [r.s === 'yes' ? (en ? (r.c === 1 ? '1 person' : r.c + ' people') : peopleAr(r.c)) : '', total ? (en ? `${total} confirmed so far` : `أكدوا لحد دلوقتي ${arN(total)}`) : '', note].filter(Boolean).join(' · ');
+    const said = cleanAsks((inv.data || {}).asks).filter((q) => r.a && r.a[q.id]).map((q) => `${q.q} ${r.a[q.id]}`).join(' · ').slice(0, 220);
+    m.body = [r.s === 'yes' ? (en ? (r.c === 1 ? '1 person' : r.c + ' people') : peopleAr(r.c)) : '', total ? (en ? `${total} confirmed so far` : `أكدوا لحد دلوقتي ${arN(total)}`) : '', said, note].filter(Boolean).join(' · ');
     m.url = at('rp'); m.tag = 'r-' + inv.id + '-' + sha(r.gid || who).slice(0, 8);
   } else if (e.kind === 'wish') {
     m.title = en ? `${who} wrote in your guestbook` : `تهنئة من ${who}`; m.body = str(e.text, 200); m.url = at('al');

@@ -2,7 +2,7 @@
 service on 127.0.0.1:8798.
 Server: a device joins with the host key only, a reply / a changed reply / a wish / photos / activation / a refused
 transfer / an add-on each reach it decrypted with the right words and link, the same answer sent twice doesn't, a burst
-arrives silently after the first, two devices can differ (language, wishes on or off), gone devices are dropped,
+arrives silently after the first, answers to the hosts' questions come along, two devices can differ (language, wishes on or off), gone devices are dropped,
 turning it off stops it, deleting the invitation clears the list, and the team's own order alerts still work.
 Page: the suggestion, the control, the test alert, wishes on/off, off again, the "tell me when it's live" button after
 paying, the iPhone steps and its home-screen manifest, pasting a management link, English, and no sideways scrolling.
@@ -153,6 +153,18 @@ m = phone.inbox()
 check(m and m[0]['title'] == 'تأكيد حضور من Laila' and m[0]['body'] == 'فردين · أكدوا لحد دلوقتي ٢', 'two people, and the running total', m)
 redis('DEL', f't:hpq:{sid}:r')
 mum.inbox()
+
+# answers to the hosts' own questions come with the reply, and changing one is news
+sid3, key3 = make(asks=[{'id': 'a1', 'q': 'محتاجين أوتوبيس؟', 'o': ['أيوه', 'لأ']}])
+api('hpush', {'id': sid3, 'key': key3, 'sub': phone.sub})
+api('rsvp', {'id': sid3, 'gid': 'g2', 'name': '', 's': 'yes', 'c': 1, 'a': {'a1': 'أيوه'}})
+m = phone.inbox()
+check(len(m) == 1 and m[0]['body'] == 'فرد واحد · أكدوا لحد دلوقتي ١ · محتاجين أوتوبيس؟ أيوه', 'the alert says what the guest answered', m)
+api('rsvp', {'id': sid3, 'gid': 'g2', 'name': '', 's': 'yes', 'c': 1, 'a': {'a1': 'أيوه'}})
+check(not phone.inbox(), 'the same answers again are not news')
+api('rsvp', {'id': sid3, 'gid': 'g2', 'name': '', 's': 'yes', 'c': 1, 'a': {'a1': 'لأ'}})
+m = phone.inbox()
+check(len(m) == 1 and m[0]['title'] == 'تعديل في رد عمرو: تأكيد حضور' and 'محتاجين أوتوبيس؟ لأ' in m[0]['body'], 'a changed answer is', m)
 
 api('media', {'id': sid, 'kind': 'w', 'text': 'ربنا يتمم بخير', 'by': 'تيتا'})
 m, e = phone.inbox(), mum.inbox()

@@ -3,6 +3,7 @@
 import { api } from './api.js';
 import { musicFor, musicForDesign, DESIGNS } from './designs.js';
 import { EN } from './i18n.js';
+import { cleanAsks } from './asks.js';
 
 const KEY = 'talla.invites.v1';
 const ABC = 'abcdefghijkmnpqrstuvwxyz23456789';
@@ -33,18 +34,19 @@ export function blankInvite(occ = 'wedding') {
   return {
     id: newId(), occ, n1: '', n2: '', design: 'velvet', opener: 'curtain', still: false, music: musicFor(occ), font: '', hijri: !EN, hideBride: false,
     date: defaultDate(), time: '20:00', venue: '', address: '', map: '', stream: '', message: '', hosts: '', dress: '', contact: '',
-    program: [], story: [], faq: [], gifts: [], cash: '', album: true, rsvpBy: '', lang: EN ? 'en' : 'ar', addons: [],
+    program: [], story: [], faq: [], asks: [], gifts: [], cash: '', album: true, rsvpBy: '', lang: EN ? 'en' : 'ar', addons: [],
     status: 'draft', guests: [], createdAt: Date.now()
   };
 }
 
-export const CONTENT = ['occ', 'n1', 'n2', 'design', 'opener', 'still', 'music', 'songV', 'font', 'hijri', 'hideBride', 'date', 'time', 'venue', 'address', 'map', 'stream', 'message', 'hosts', 'program', 'story', 'lang', 'faq', 'gifts', 'cash', 'contact', 'dress', 'album', 'rsvpBy', 'line', 'lineEn', 'split'];
+export const CONTENT = ['occ', 'n1', 'n2', 'design', 'opener', 'still', 'music', 'songV', 'font', 'hijri', 'hideBride', 'date', 'time', 'venue', 'address', 'map', 'stream', 'message', 'hosts', 'program', 'story', 'lang', 'faq', 'asks', 'gifts', 'cash', 'contact', 'dress', 'album', 'rsvpBy', 'line', 'lineEn', 'split'];
 export const content = (inv) => {
   const o = {};
   for (const k of CONTENT) if (inv[k] !== undefined) o[k] = inv[k];
   o.program = (o.program || []).filter((p) => p && (p.title || p.time));
   o.story = (o.story || []).filter((p) => p && (p.text || p.year));
   o.faq = (o.faq || []).filter((p) => p && p.q && p.a);
+  o.asks = cleanAsks(o.asks);
   o.gifts = (o.gifts || []).filter((g) => g && g.name);
   return o;
 };
@@ -206,7 +208,7 @@ export async function submitInvite(inv, pay, proof) {
 }
 export const pullHost = (inv) => api('host', { q: { id: inv.sid, key: inv.key } });
 export const pushContent = (inv) => api('save', { body: { id: inv.sid, key: inv.key, inv: content(inv) } });
-export const pushGuests = (inv) => api('save', { body: { id: inv.sid, key: inv.key, guests: (inv.guests || []).map(({ id, name, phone, group, table, max, status, count, sentAt, party, thankedAt, eveAt, liveAt }) => ({ id, name, phone, group, table, max, status, count, sentAt, party, thankedAt, eveAt, liveAt })), ...(inv.seating ? { seating: inv.seating } : null) } });
+export const pushGuests = (inv) => api('save', { body: { id: inv.sid, key: inv.key, guests: (inv.guests || []).map(({ id, name, phone, group, table, max, status, count, sentAt, party, thankedAt, eveAt, liveAt, askAt }) => ({ id, name, phone, group, table, max, status, count, sentAt, party, thankedAt, eveAt, liveAt, askAt })), ...(inv.seating ? { seating: inv.seating } : null) } });
 
 /* ---------- preview of a draft on the real guest page ---------- */
 export const setPreview = (inv) => write('talla.preview', content(inv));
@@ -227,6 +229,7 @@ const DEMO_EN = (design, occ, music, two) => {
     program: [{ time: '18:00', title: 'Ceremony' }, { time: '20:00', title: 'Zaffa' }, { time: '21:30', title: 'Dinner' }],
     story: two ? [{ year: '2019', text: 'We first met at university' }, { year: '2024', text: 'Adam proposed by the sea in Alexandria' }, { year: '2027', text: 'And the big night is coming' }] : [],
     faq: [{ q: 'What is the dress code?', a: 'Evening wear, and light colors are welcome.' }, { q: 'Is there parking?', a: 'Yes, there is a free garage in front of the venue.' }, { q: 'Can I bring the kids?', a: 'Kids are welcome, and there is a corner for them.' }],
+    asks: [two ? { id: 'a1', q: 'Do you need a seat on the bus?', o: ['Yes', 'No, we\'ll drive'] } : { id: 'a1', q: 'Are you bringing children?', o: ['Yes', 'No'] }],
     gifts: [{ id: 'g1', name: 'Coffee cup set', link: '' }, { id: 'g2', name: 'Electric blender', link: '' }, { id: 'g3', name: 'Living room rug', link: '' }],
     stream: 'https://www.youtube.com/live', cash: '', album: true, demo: true
   };
@@ -242,6 +245,7 @@ export function demoContent(design = 'velvet', occ = 'wedding', music, lang) {
     program: [{ time: '18:00', title: 'كتب الكتاب' }, { time: '20:00', title: 'الزفّة' }, { time: '21:30', title: 'العشا' }],
     story: two ? [{ year: '2019', text: 'اتقابلنا أول مرة في الجامعة' }, { year: '2024', text: 'آدم طلبها على البحر في إسكندرية' }, { year: '2027', text: 'والليلة الكبيرة جاية' }] : [],
     faq: [{ q: 'الدريس كود إيه؟', a: 'سواريه، والألوان الفاتحة منورة.' }, { q: 'فيه مكان للعربيات؟', a: 'أيوه، فيه جراج قدام القاعة ببلاش.' }, { q: 'ينفع أجيب الأطفال؟', a: 'الأطفال منورين، وفيه ركن ليهم.' }],
+    asks: [two ? { id: 'a1', q: 'محتاجين أوتوبيس للقاعة؟', o: ['أيوه', 'لأ، هنيجي لوحدنا'] } : { id: 'a1', q: 'معاكم أطفال؟', o: ['أيوه', 'لأ'] }],
     gifts: [{ id: 'g1', name: 'طقم فناجين قهوة', link: '' }, { id: 'g2', name: 'خلاط كهربائي', link: '' }, { id: 'g3', name: 'سجادة للصالة', link: '' }],
     stream: 'https://www.youtube.com/live', cash: '', album: true, demo: true
   };

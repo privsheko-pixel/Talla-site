@@ -12,6 +12,8 @@ import { StoryKit } from './storykit.jsx';
 import { ExtrasPanel, ExtrasShop, addonState } from './extras.jsx';
 import { useHostAlerts, AlertsBox, AlertsNudge } from './hostalerts.jsx';
 import { onIOS } from './push.js';
+import { unanswered } from './asks.js';
+import { AnswersBoard, AnswersReport, AnswerLines, asksFor, stillToAnswer } from './answers.jsx';
 
 const ST = { pending: ['لسه ماتبعتش', '#8F80BF'], sent: ['اتبعت', '#7FB2FF'], opened: ['فتح الدعوة', '#B79CFF'], yes: ['جاي', '#FFC53D'], maybe: ['يمكن', '#FF9AC4'], no: ['مش جاي', '#8E8AA8'] };
 const SRC = [['wa', 'واتساب'], ['ig', 'إنستجرام'], ['tt', 'تيك توك'], ['fb', 'فيسبوك'], ['sms', 'رسالة SMS'], ['qr', 'QR مطبوع'], ['link', 'لينك مباشر']];
@@ -53,6 +55,13 @@ const LIVE = {
   en: 'Hello {name} 🤍\nIf you can\'t make it to {title}, you can still be with us and watch the live stream {when}:\n{stream}'
 };
 const defLive = (inv) => LIVE[msgLang(inv) === 'en' ? 'en' : isGulf(inv) ? 'gulf' : 'eg'];
+// the hosts' questions for guests who said they're coming before the questions were there, or skipped them
+const ASK = {
+  eg: 'أهلًا {name} 🤍\nمحتاجين منك حاجة صغيرة عشان نجهّز {title}:\n{questions}\nجاوب من هنا في ثواني:\n{link}',
+  gulf: 'هلا {name} 🤍\nنحتاج منك شي بسيط عشان نجهّز {title}:\n{questions}\nجاوب من رابطك في ثواني:\n{link}',
+  en: 'Hello {name} 🤍\nA quick question so we can plan {title}:\n{questions}\nAnswer here in a few seconds:\n{link}'
+};
+const defAsk = (inv) => ASK[msgLang(inv) === 'en' ? 'en' : isGulf(inv) ? 'gulf' : 'eg'];
 const EVE_DAYS = 3;
 const DAYS_GULF = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const DAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -104,21 +113,21 @@ function eveVals(inv, g, now = Date.now()) {
 }
 // fill {placeholders}; a line that needs a value this guest doesn't have (no table, no place) is left out
 const fillMsg = (tpl, vals) => tpl.split('\n').filter((ln) => !Object.keys(vals).some((k) => !vals[k] && ln.includes('{' + k + '}'))).join('\n').replace(/\{(\w+)\}/g, (m, k) => (k in vals ? vals[k] : m));
-const TPL = { invite: (inv) => inv.waMsg || defMsg(inv), remind: (inv) => inv.waRemind || defRemind(inv), thanks: (inv) => inv.waThanks || defThanks(inv), eve: (inv) => inv.waEve || defEve(inv), live: (inv) => inv.waLive || defLive(inv) };
+const TPL = { invite: (inv) => inv.waMsg || defMsg(inv), remind: (inv) => inv.waRemind || defRemind(inv), thanks: (inv) => inv.waThanks || defThanks(inv), eve: (inv) => inv.waEve || defEve(inv), live: (inv) => inv.waLive || defLive(inv), ask: (inv) => inv.waAsk || defAsk(inv) };
 const thankable = (g) => g.status === 'yes' || g.checkedIn;
 
 /* WhatsApp sending shared by the guest list, the reminder and the thank-you panels: opens the chat with the message ready, then marks the guest */
-function waTools(inv, setInv, live, show) {
+function waTools(inv, setInv, live, show, asks = []) {
   const msgFor = (g, kind) => {
-    const vals = { name: g.name, title: msgLang(inv) === 'en' ? titleEn(inv) : title(inv), link: inviteUrl(inv, g, 'wa') + (kind === 'thanks' && hasAlbum(inv) ? '#album' : kind === 'eve' ? '#pass' : '') };
-    const extra = kind === 'eve' ? eveVals(inv, g) : kind === 'live' ? { when: eveVals(inv, g).when, stream: (inv.stream || '').trim() } : null;
+    const vals = { name: g.name, title: msgLang(inv) === 'en' ? titleEn(inv) : title(inv), link: inviteUrl(inv, g, 'wa') + (kind === 'thanks' && hasAlbum(inv) ? '#album' : kind === 'eve' ? '#pass' : kind === 'ask' ? '#rsvp' : '') };
+    const extra = kind === 'eve' ? eveVals(inv, g) : kind === 'live' ? { when: eveVals(inv, g).when, stream: (inv.stream || '').trim() } : kind === 'ask' ? { questions: (unanswered(asks, g.status, g.ans).length ? unanswered(asks, g.status, g.ans) : asks).map((a) => '• ' + a.q).join('\n') } : null;
     return fillMsg((TPL[kind] || TPL.invite)(inv), extra ? { ...vals, ...extra } : vals);
   };
   const send = (g, kind = 'invite') => {
-    if (!live) { show(kind === 'thanks' ? 'الشكر بيشتغل أول ما الدعوة تتفعّل.' : kind === 'eve' ? 'التفكير بالميعاد بيشتغل أول ما الدعوة تتفعّل.' : kind === 'live' ? 'لينك البث بيتبعت أول ما الدعوة تتفعّل.' : 'الإرسال بيشتغل أول ما الدعوة تتفعّل.'); return; }
+    if (!live) { show(kind === 'thanks' ? 'الشكر بيشتغل أول ما الدعوة تتفعّل.' : kind === 'eve' ? 'التفكير بالميعاد بيشتغل أول ما الدعوة تتفعّل.' : kind === 'live' ? 'لينك البث بيتبعت أول ما الدعوة تتفعّل.' : kind === 'ask' ? 'الأسئلة بتتبعت أول ما الدعوة تتفعّل.' : 'الإرسال بيشتغل أول ما الدعوة تتفعّل.'); return; }
     const ph = normPhone(g.phone);
     window.open(ph ? `https://wa.me/${ph}?text=${encodeURIComponent(msgFor(g, kind))}` : `https://wa.me/?text=${encodeURIComponent(msgFor(g, kind))}`, '_blank');
-    const mark = kind === 'thanks' ? (x) => ({ ...x, thankedAt: Date.now() }) : kind === 'eve' ? (x) => ({ ...x, eveAt: Date.now() }) : kind === 'live' ? (x) => ({ ...x, liveAt: Date.now() }) : (x) => ({ ...x, sentAt: x.sentAt || Date.now() });
+    const mark = kind === 'thanks' ? (x) => ({ ...x, thankedAt: Date.now() }) : kind === 'eve' ? (x) => ({ ...x, eveAt: Date.now() }) : kind === 'live' ? (x) => ({ ...x, liveAt: Date.now() }) : kind === 'ask' ? (x) => ({ ...x, askAt: Date.now() }) : (x) => ({ ...x, sentAt: x.sentAt || Date.now() });
     setInv({ ...inv, guests: inv.guests.map((x) => (x.id === g.id ? mark(x) : x)) });
   };
   return { msgFor, send };
@@ -126,12 +135,12 @@ function waTools(inv, setInv, live, show) {
 
 function derive(inv, host) {
   const gs = inv.guests || [];
-  if (!host) return gs.map((g) => ({ ...g, opens: 0 }));
+  if (!host) return gs.map((g) => ({ ...g, opens: 0, ans: g.ans || {} }));
   return gs.map((g) => {
     const r = host.rsvps && host.rsvps[g.id];
     const opens = (host.opens && host.opens['g:' + g.id]) || 0;
     const status = r ? r.s : host.openAt && host.openAt[g.id] ? 'opened' : g.sentAt ? 'sent' : ['yes', 'no', 'maybe'].includes(g.status) ? g.status : 'pending';
-    return { ...g, status, count: r ? r.c : g.status === 'yes' ? g.count || 1 : 0, note: r ? r.note : '', replied: r ? r.at : 0, opens, checkedIn: !!(host.checkins && host.checkins[g.id]) };
+    return { ...g, status, count: r ? r.c : g.status === 'yes' ? g.count || 1 : 0, note: r ? r.note : '', ans: (r && r.a) || {}, replied: r ? r.at : 0, opens, checkedIn: !!(host.checkins && host.checkins[g.id]) };
   });
 }
 
@@ -164,7 +173,7 @@ function Queue({ inv, list, kind, onSent, onClose }) {
       <h3 style={{ margin: '6px 0 4px', fontSize: 26 }}>{g.name}</h3>
       <p className="dim" style={{ margin: '0 0 16px', direction: 'ltr' }}>{g.phone || 'من غير رقم: هتختار الشات بنفسك'}</p>
       <div className="chips" style={{ justifyContent: 'center' }}>
-        <button type="button" className="btn btn--gold" onClick={() => { onSent(g, kind); setI(i + 1); }}><Icon n={kind === 'thanks' ? 'heart' : kind === 'eve' ? 'bell' : kind === 'live' ? 'video' : 'send'} size={18} />{kind === 'remind' ? 'ابعت التذكير' : kind === 'thanks' ? 'ابعت الشكر' : kind === 'eve' ? 'ابعت التفكير' : kind === 'live' ? 'ابعت لينك البث' : 'ابعت الدعوة'}</button>
+        <button type="button" className="btn btn--gold" onClick={() => { onSent(g, kind); setI(i + 1); }}><Icon n={kind === 'thanks' ? 'heart' : kind === 'eve' ? 'bell' : kind === 'live' ? 'video' : kind === 'ask' ? 'ask' : 'send'} size={18} />{kind === 'remind' ? 'ابعت التذكير' : kind === 'thanks' ? 'ابعت الشكر' : kind === 'eve' ? 'ابعت التفكير' : kind === 'live' ? 'ابعت لينك البث' : kind === 'ask' ? 'ابعت السؤال' : 'ابعت الدعوة'}</button>
         <button type="button" className="btn btn--ghost" onClick={() => setI(i + 1)}>تخطّي</button>
       </div>
       <p className="dim" style={{ fontSize: 13, marginTop: 14 }}>بعد ما تبعت ارجع هنا، والضيف اللي بعده هيكون جاهز.</p>
@@ -172,7 +181,7 @@ function Queue({ inv, list, kind, onSent, onClose }) {
   );
 }
 
-function Guests({ inv, setInv, gs, live, show }) {
+function Guests({ inv, setInv, gs, live, show, asks }) {
   const [waOn, setWaOn] = useState(false);
   const [auto, setAuto] = useState('');
   useEffect(() => { getConfig().then((c) => setWaOn(!!c.wa)); }, []);
@@ -214,7 +223,9 @@ function Guests({ inv, setInv, gs, live, show }) {
   const unsent = gs.filter((g) => g.status === 'pending');
   const shown = gs.filter((g) => (filter === 'all' || (filter === 'waiting' ? ['pending', 'sent', 'opened'].includes(g.status) : g.status === filter)) && (!q || g.name.includes(q) || (g.group || '').includes(q)));
   const exportCsv = () => {
-    const rows = [['الاسم', 'الموبايل', 'المجموعة', 'الترابيزة', 'الحالة', 'العدد', 'وصل', 'كلمة', 'اللينك']].concat(gs.map((g) => [g.name, g.phone, g.group, g.table, ST[g.status][0], g.status === 'yes' ? g.count || 1 : '', g.checkedIn ? 'أيوه' : '', g.note || '', live ? inviteUrl(inv, g) : '']));
+    // what guests typed is text: a cell that starts like a formula gets a quote so Excel doesn't run it
+    const txt0 = (v) => (/^[=+\-@]/.test(v || '') ? "'" + v : v || '');
+    const rows = [['الاسم', 'الموبايل', 'المجموعة', 'الترابيزة', 'الحالة', 'العدد', 'وصل', 'كلمة', 'اللينك', ...asks.map((a) => a.q)]].concat(gs.map((g) => [txt0(g.name), g.phone, txt0(g.group), txt0(g.table), ST[g.status][0], g.status === 'yes' ? g.count || 1 : '', g.checkedIn ? 'أيوه' : '', txt0(g.note), live ? inviteUrl(inv, g) : '', ...asks.map((a) => txt0(g.ans[a.id]))]));
     const csv = '﻿' + rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = `ضيوف-${title(inv)}.csv`; a.click();
   };
@@ -282,7 +293,7 @@ function Guests({ inv, setInv, gs, live, show }) {
           <tbody>
             {shown.map((g) => (
               <tr key={g.id}>
-                <td><b>{g.name}</b><small className="dim" style={{ display: 'block' }}>{[g.group, g.phone].filter(Boolean).join(' · ')}{g.opens ? ` · فتحها ${arNum(g.opens)}×` : ''}{g.eveAt && !g.thankedAt ? ' · اتفكّر ✓' : ''}{g.thankedAt ? ' · اتشكر ✓' : ''}{g.liveAt && !g.thankedAt ? ' · اتبعتله البث ✓' : ''}</small>{g.note && <small style={{ display: 'block', color: 'var(--gold)' }}>«{g.note}»</small>}</td>
+                <td><b>{g.name}</b><small className="dim" style={{ display: 'block' }}>{[g.group, g.phone].filter(Boolean).join(' · ')}{g.opens ? ` · فتحها ${arNum(g.opens)}×` : ''}{g.eveAt && !g.thankedAt ? ' · اتفكّر ✓' : ''}{g.thankedAt ? ' · اتشكر ✓' : ''}{g.liveAt && !g.thankedAt ? ' · اتبعتله البث ✓' : ''}</small>{g.note && <small style={{ display: 'block', color: 'var(--gold)' }}>«{g.note}»</small>}<AnswerLines asks={asks} ans={g.ans} /></td>
                 <td><span className="db-pill" style={{ color: ST[g.status][1], borderColor: ST[g.status][1] }}>{ST[g.status][0]}{g.status === 'yes' && g.count > 1 ? ` · ${arNum(g.count)}` : ''}</span>
                   {!g.replied && <select className="db-st" value={['yes', 'no', 'maybe'].includes(g.status) ? g.status : ''} onChange={(e) => setG(g, { status: e.target.value || 'pending' })} aria-label={'سجّل رد ' + g.name + ' بنفسك'}><option value="">سجّل الرد بنفسك</option><option value="yes">جاي</option><option value="maybe">يمكن</option><option value="no">مش جاي</option></select>}
                 </td>
@@ -567,7 +578,7 @@ function Thanks({ inv, setInv, gs, live, show }) {
   );
 }
 
-function Overview({ inv, setInv, gs, host, live, show, onPic, onShop }) {
+function Overview({ inv, setInv, gs, host, live, show, onPic, onShop, onAnswers }) {
   const now = useNow(60000);
   const yes = gs.filter((g) => g.status === 'yes');
   const extra = host ? Object.entries(host.rsvps || {}).filter(([k]) => k.startsWith('x:')).map(([, r]) => r) : [];
@@ -618,7 +629,7 @@ function Overview({ inv, setInv, gs, host, live, show, onPic, onShop }) {
       )}
 
       <div className="panel" style={{ marginTop: 20 }}>
-        <h3 style={{ margin: '0 0 10px', fontSize: 18 }}>آخر الردود</h3>
+        <div className="db-feedh"><h3 style={{ margin: 0, fontSize: 18 }}>آخر الردود</h3>{onAnswers && <button type="button" className="btn btn--ghost btn--sm" onClick={onAnswers}><Icon n="ask" size={16} />إجابات ضيوفكم</button>}</div>
         <ul className="db-list">{feed.map((r, i) => <li key={i}><span><b>{r.n}</b><small>{ST[r.s][0]}{r.s === 'yes' && r.c > 1 ? ` · ${arNum(r.c)} أفراد` : ''}{r.note ? ` · «${r.note}»` : ''}</small></span><span className="db-dot" style={{ background: ST[r.s][1] }} /></li>)}{!feed.length && <li className="dim">{live ? 'ابعت لضيوفك، والردود هتظهر هنا لحظة بلحظة.' : 'الردود هتظهر هنا بعد التفعيل.'}</li>}</ul>
       </div>
       {inv.sid && !inv.demo && <PhotoUpload inv={inv} host={host} show={show} />}
@@ -638,12 +649,35 @@ function Overview({ inv, setInv, gs, host, live, show, onPic, onShop }) {
   );
 }
 
-function Replies({ gs, host }) {
-  const list = host ? Object.entries(host.rsvps || {}).map(([k, r]) => ({ ...r, name: r.n || (gs.find((g) => g.id === k) || {}).name || '' })).sort((a, b) => b.at - a.at) : gs.filter((g) => ['yes', 'no', 'maybe'].includes(g.status)).map((g) => ({ name: g.name, s: g.status, c: g.count, note: '', at: 0 }));
+function Replies({ inv, setInv, gs, host, live, show, asks }) {
+  const list = host ? Object.entries(host.rsvps || {}).map(([k, r]) => ({ ...r, name: r.n || (gs.find((g) => g.id === k) || {}).name || '' })).sort((a, b) => b.at - a.at) : gs.filter((g) => ['yes', 'no', 'maybe'].includes(g.status)).map((g) => ({ name: g.name, s: g.status, c: g.count, note: '', at: 0, a: g.ans }));
+  const over = eventOver(inv);
+  const left = stillToAnswer(asks, gs);
+  const [queue, setQueue] = useState(null);
+  const [edit, setEdit] = useState(false);
+  const { send, msgFor } = waTools(inv, setInv, live, show, asks);
   return (
-    <div className="panel">
-      <ul className="db-list">{list.map((r, i) => <li key={i}><span><b>{r.name}</b><small>{ST[r.s][0]}{r.s === 'yes' && r.c > 1 ? ` · ${arNum(r.c)} أفراد` : ''}{r.at ? ' · ' + new Date(r.at).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' }) : ''}</small>{r.note && <small style={{ color: 'var(--gold)' }}>«{r.note}»</small>}</span><span className="db-dot" style={{ background: ST[r.s][1] }} /></li>)}{!list.length && <li className="dim">لسه مفيش ردود.</li>}</ul>
-    </div>
+    <>
+      <AnswersBoard inv={inv} gs={gs} host={host} over={over} show={show} left={left} onAsk={(l) => (live ? setQueue(l) : show('الأسئلة بتتبعت أول ما الدعوة تتفعّل.'))}>
+        {!over && left.length > 0 && (
+          <>
+            <button type="button" className="xs-link db-asks__edit" onClick={() => setEdit(!edit)} aria-expanded={edit}>نص الرسالة</button>
+            {edit && (
+              <div style={{ marginTop: 12 }}>
+                <label className="field">رسالة السؤال<textarea className="textarea" rows="6" value={inv.waAsk || defAsk(inv)} onChange={(e) => setInv({ ...inv, waAsk: e.target.value })} /></label>
+                <p className="dim" style={{ fontSize: 13, margin: '8px 0 0' }}>{'{questions}'} الأسئلة اللي الضيف لسه مجاوبش عليها، {'{title}'} اسم المناسبة، {'{name}'} اسم الضيف، {'{link}'} لينكه الشخصي، وبيفتح على الأسئلة على طول.</p>
+                <p className="dim" style={{ fontSize: 13, margin: '12px 0 6px' }}>كده هتوصل لـ{left[0].name}:</p>
+                <pre className="db-eve__pv notr" dir={msgLang(inv) === 'en' ? 'ltr' : 'rtl'}>{msgFor(left[0], 'ask')}</pre>
+              </div>
+            )}
+          </>
+        )}
+      </AnswersBoard>
+      <div className="panel">
+        <ul className="db-list">{list.map((r, i) => <li key={i}><span><b>{r.name}</b><small>{ST[r.s][0]}{r.s === 'yes' && r.c > 1 ? ` · ${arNum(r.c)} أفراد` : ''}{r.at ? ' · ' + new Date(r.at).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' }) : ''}</small>{r.note && <small style={{ color: 'var(--gold)' }}>«{r.note}»</small>}<AnswerLines asks={asks} ans={r.a} /></span><span className="db-dot" style={{ background: ST[r.s][1] }} /></li>)}{!list.length && <li className="dim">لسه مفيش ردود.</li>}</ul>
+      </div>
+      {queue && <Queue inv={inv} list={queue} kind="ask" onSent={send} onClose={() => setQueue(null)} />}
+    </>
   );
 }
 
@@ -902,6 +936,7 @@ function Report({ inv, setInv, gs, host, live, show }) {
         <div className="panel"><h3 style={{ marginTop: 0, fontSize: 18 }}>حضروا ({arNum(came.length)})</h3><ul className="db-list">{came.map((g) => <li key={g.id}><span><b>{g.name}</b><small>{g.count > 1 ? arNum(g.count) + ' أفراد' : 'فرد'}{g.table ? ' · ترابيزة ' + arNum(g.table) : ''}</small></span></li>)}{!came.length && <li className="dim">لسه محدش اتسجّل وصوله.</li>}</ul></div>
         <div className="panel"><h3 style={{ marginTop: 0, fontSize: 18 }}>أكدوا ومجوش ({arNum(noShow.length)})</h3><ul className="db-list">{noShow.map((g) => <li key={g.id}><span><b>{g.name}</b><small>{g.phone || ''}</small></span></li>)}{!noShow.length && <li className="dim">ولا حد.</li>}</ul></div>
       </div>
+      <AnswersReport inv={inv} gs={gs} host={host} />
     </div>
   );
 }
@@ -1019,6 +1054,7 @@ function App() {
   if (!inv) return <Page><div className="wrap section"><p className="dim">بنحمّل…</p></div></Page>;
   const live = inv.status === 'live' && !!inv.sid;
   const gs = derive(inv, inv.demo ? null : host);
+  const asks = asksFor(inv, inv.demo ? null : host);
   const ads = addonState(inv, inv.demo ? null : host);
   const vstate = ads.owned.includes('video') ? 'own' : ads.waiting.includes('video') ? 'wait' : '';
   const status = inv.demo ? 'مثال تجريبي' : { draft: 'مسودة', pending: 'بنراجع التحويل', live: 'شغالة', rejected: 'محتاجة مراجعة' }[inv.status] || 'مسودة';
@@ -1059,10 +1095,10 @@ function App() {
           <div className="chips db-tabs" role="tablist">
             {[['ov', 'نظرة عامة'], ['gs', `الضيوف (${arNum(inv.guests.length)})`], ['tb', 'الترابيزات'], ['rp', 'الردود'], ['al', 'الألبوم'], ['door', 'وضع الباب'], ['rep', 'التقرير']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className="chip" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
           </div>
-          {tab === 'ov' && <Overview inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live} show={show} onPic={() => setPic(true)} onShop={(ids) => setShop(ids)} />}
-          {tab === 'gs' && <Guests inv={inv} setInv={setInv} gs={gs} live={live || inv.demo} show={show} />}
+          {tab === 'ov' && <Overview inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live} show={show} onPic={() => setPic(true)} onShop={(ids) => setShop(ids)} onAnswers={asks.length ? () => setTab('rp') : null} />}
+          {tab === 'gs' && <Guests inv={inv} setInv={setInv} gs={gs} live={live || inv.demo} show={show} asks={asks} />}
           {tab === 'tb' && <Seating key={inv.id} inv={inv} setInv={setInv} gs={gs} show={show} />}
-          {tab === 'rp' && <Replies gs={gs} host={inv.demo ? null : host} />}
+          {tab === 'rp' && <Replies key={inv.id} inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live || !!inv.demo} show={show} asks={asks} />}
           {tab === 'al' && <AlbumTab inv={inv} live={live} show={show} />}
           {tab === 'door' && <Door inv={inv} gs={gs} host={host} refresh={refresh} live={live} show={show} />}
           {tab === 'rep' && <Report inv={inv} setInv={setInv} gs={gs} host={host} live={live || !!inv.demo} show={show} />}
