@@ -40,6 +40,14 @@ function wrap(g, text, maxW) {
   if (cur) lines.push(cur);
   return lines;
 }
+// the same lines at the narrowest width that still fits them, as CSS text-wrap: balance does
+function balanced(g, text, maxW) {
+  const lines = wrap(g, text, maxW);
+  let lo = maxW / 3; let hi = maxW;
+  if (lines.length < 2) return lines;
+  for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (wrap(g, text, mid).length > lines.length) lo = mid; else hi = mid; }
+  return wrap(g, text, hi);
+}
 const spacing = (g, v) => { if ('letterSpacing' in g) g.letterSpacing = v; };
 async function fontsReady() {
   const specs = ['700 40px "Aref Ruqaa"', '400 40px Amiri', '700 40px Amiri', '400 40px Alexandria', '500 40px Alexandria', '600 40px Alexandria', '700 40px Alexandria', 'italic 500 40px Cormorant', '600 40px Cormorant'];
@@ -100,7 +108,8 @@ async function cardText(g, d, o, x, y, w, h) {
   const b = (o.n2 || '').trim() || d2 || '';
   const two = occ.two && !hide && !!b;
   const line = o.line || (hide ? (en ? 'invite you to celebrate the wedding of' : 'يتشرّفون بدعوتكم لحفل زفاف') : en ? occ.lineEn : occ.line);
-  const cq = w / 100;
+  const k0 = d.ts || 1;                  // some designs set all their text a little smaller, about its own middle
+  const cq = (w / 100) * k0;
   const look = d.look || 'classic';
   const f = o.font || d.font || '';
   const dir = en ? 'ltr' : 'rtl';
@@ -115,8 +124,8 @@ async function cardText(g, d, o, x, y, w, h) {
   const ed = look === 'editorial';
   const modern = look === 'modern';
   const side = ed ? 11 : d.pad || 8;
-  const bx = x + (w * side) / 100 + w * 0.03;
-  const bw = w - (2 * w * side) / 100 - w * 0.06;
+  const bw = (w - (2 * w * side) / 100 - w * 0.06) * k0;
+  const bx = x + (w - bw) / 2;
   const ax = ed ? (en ? bx : bx + bw) : bx + bw / 2;
   const align = ed ? (en ? 'left' : 'right') : 'center';
   const gap = 0.4 * cq;
@@ -124,7 +133,7 @@ async function cardText(g, d, o, x, y, w, h) {
   // the line above the names
   const lf = modern ? `500 ${3.5 * cq}px Alexandria` : `400 ${4.4 * cq}px ${serif}`;
   g.font = lf; spacing(g, modern ? '0.04em' : '0px');
-  wrap(g, line, ed ? bw * 0.8 : bw).forEach((t, i) => rows.push({ t, font: lf, ls: modern ? '0.04em' : '0px', color: d.soft, sz: (modern ? 3.5 : 4.4) * cq, lh: 1.5, kind: 'line', cont: i > 0 }));
+  (d.bal ? balanced : wrap)(g, line, ed ? bw * 0.8 : bw).forEach((t, i) => rows.push({ t, font: lf, ls: modern ? '0.04em' : '0px', color: d.soft, sz: (modern ? 3.5 : 4.4) * cq, lh: 1.5, kind: 'line', cont: i > 0 }));
   const nameRow = (t) => {
     let sz = nameSize(t) * cq * nf.k;
     g.font = `${nf.wt} ${sz}px ${nf.fam}`; spacing(g, nf.ls);

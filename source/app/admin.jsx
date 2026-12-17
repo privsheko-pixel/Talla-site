@@ -20,6 +20,8 @@ const wa = (p) => 'https://wa.me/' + String(p || '').replace(/\D/g, '').replace(
 // add-ons: chosen at checkout (pay.addons) or bought later from «دعواتي» (o.extras)
 const ADD_AR = { vip: 'فريق VIP', custom: 'تصميم مخصوص', video: 'فيديو الستوري', domain: 'لينك باسمكم' };
 const addNames = (ids) => (ids || []).map((x) => ADD_AR[x] || x).join('، ');
+// a change of plans the hosts announced: worth knowing before calling their guests or finishing a design or a video
+const PLAN_AR = { moved: 'الميعاد أو المكان اتغيّر', wait: 'متأجلة', off: 'ملغية' };
 const extraOn = (x) => x.st === 'ok' || (x.st === 'pending' && x.auto);
 const extrasWaiting = (o) => (o.extras || []).filter((x) => x.st === 'pending');
 // money from add-ons bought later, by the day they were bought
@@ -210,8 +212,9 @@ function OrderCard({ o, onChange, show, owner }) {
           <h3>{title(o)}</h3>
           <em className={'ak-st ak-st--' + o.status}>{ST[o.status]}</em>
           {o.auto && o.status === 'live' && <em className="ak-st ak-st--auto">اتفعّلت تلقائي</em>}
+          {o.news && <em className={'ak-st ak-st--' + (o.news.k === 'moved' ? 'pending' : 'rejected')}>{PLAN_AR[o.news.k]}</em>}
         </div>
-        <p className="dim ak-order__meta">اتطلبت {when(o.created)}{o.date ? ' · المناسبة ' + fmtDate(o.date) : ''}{p.country ? ' · ' + flag(p.country) + ' ' + country(p.country) : ''}</p>
+        <p className="dim ak-order__meta">اتطلبت {when(o.created)}{o.news && o.news.k === 'wait' ? ' · كانت ' + fmtDate(o.date) + ' واتأجلت' : o.news && o.news.k === 'off' ? ' · كانت ' + fmtDate(o.date) + ' واتلغت' : o.date ? ' · المناسبة ' + fmtDate(o.date) : ''}{o.news && o.news.k === 'moved' && o.news.was && o.news.was.date && o.news.was.date !== o.date ? ' (كانت ' + fmtDate(o.news.was.date) + ')' : ''}{p.country ? ' · ' + flag(p.country) + ' ' + country(p.country) : ''}</p>
         <ul className="ak-kv">
           <li><span>المبلغ</span><b>{money(p.amount, p.cur)}</b></li>
           <li><span>الطريقة</span><b>{METHOD[p.method] || '—'}</b></li>

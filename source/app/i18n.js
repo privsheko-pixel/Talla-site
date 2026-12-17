@@ -98,7 +98,9 @@ const PATTERNS = [
   [/^فاضل (\d+) (يوم|أيام)$/, (m) => `${m[1]} days left`],
   [/^اتشكر (\d+) من (\d+)$/, (m) => `Thanked ${m[1]} of ${m[2]}`],
   [/^اتفكّر (\d+) من (\d+)$/, (m) => `Reminded ${m[1]} of ${m[2]}`],
-  [/^اتبعت البث لـ ?(\d+) من (\d+)$/, (m) => `Stream link sent to ${m[1]} of ${m[2]}`]
+  [/^اتبعت البث لـ ?(\d+) من (\d+)$/, (m) => `Stream link sent to ${m[1]} of ${m[2]}`],
+  [/^اتبلّغ (\d+) من (\d+)$/, (m) => `Told ${m[1]} of ${m[2]}`],
+  [/^أكدوا بعد التغيير (\d+) من (\d+)$/, (m) => `${m[1]} of ${m[2]} confirmed after the change`]
 ];
 
 export function trText(raw) {

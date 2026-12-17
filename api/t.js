@@ -5,7 +5,7 @@
 //   /api/t?a=<action>
 //
 // Public:  health, inv, rsvp, gift, media, album, m, gate
-// Host:    submit, host, save, mdel, checkin (host key or door key), door,
+// Host:    submit, host, save, news (a new date, a postponement or a cancellation), mdel, checkin (host key or door key), door,
 //          hpushq, hpush, hpushdel, hpushtest (alerts on the hosts' own devices), hman (their home-screen app)
 // Admin:   orders, proof, decide, stats, analytics, ainv, aedit, adel, users, useradd, userdel,
 //          partnerput, partnerdel, payout, dzput, dzdel, setconfig, adminconfig,
@@ -170,9 +170,38 @@ function cleanData(d) {
   if (s.length > MAX_DATA) fail(413, 'too big');
   return out;
 }
+// Change of plans: a new date or place, a postponement or a cancellation the hosts tell their guests about.
+// inv.news = { k, at, n, note, was, from }: k is moved, wait (postponed, no date yet) or off (cancelled); was is the plan
+// guests knew; from is the notice a new date replaces (wait or off). inv.prev = { at, was } is a date or place edited without
+// telling anyone yet, so «دعواتي» can ask about it.
+function planOf(d) {
+  const p = (x) => ({ date: str(x.date, 10), time: str(x.time, 5), venue: str(x.venue, 120).trim(), address: str(x.address, 160).trim() });
+  return { ...p(d || {}), ...(d && d.split ? { split: p(d.split) } : null) };
+}
+const samePlan = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function setNews(inv, x) {
+  inv.nn = (inv.nn || 0) + 1;
+  inv.news = { k: x.k, at: Date.now(), n: inv.nn, note: str(x.note, 240).trim(), was: x.was, ...(x.from ? { from: x.from } : null) };
+  inv.prev = null;
+}
+// an edit to a live invitation. A moved date or place waits for the hosts to announce it; a new date for a postponed or
+// cancelled event is news by itself.
+function trackMove(inv, next) {
+  const was = planOf(inv.data);
+  const now = planOf(next);
+  if (samePlan(was, now)) return;
+  const cur = inv.news;
+  if (cur && cur.k !== 'moved') {
+    const when = (p) => [p.date, p.time, p.split && p.split.date, p.split && p.split.time].join();
+    if (when(was) !== when(now)) setNews(inv, { k: 'moved', was: cur.was, from: cur.k });
+    return;
+  }
+  const first = inv.prev ? inv.prev.was : was;
+  inv.prev = samePlan(first, now) ? null : { at: Date.now(), was: first };
+}
 function summary(inv) {
   const d = inv.data || {};
-  return { id: inv.id, status: inv.st, note: inv.note || '', created: inv.created, paidAt: inv.paidAt || null, auto: !!inv.auto, occ: d.occ, n1: d.n1, n2: d.n2, date: d.date, time: d.time, venue: d.venue, lang: d.lang, design: d.design, pay: inv.pay || null, extras: inv.extras || [] };
+  return { id: inv.id, status: inv.st, note: inv.note || '', created: inv.created, paidAt: inv.paidAt || null, auto: !!inv.auto, occ: d.occ, n1: d.n1, n2: d.n2, date: d.date, time: d.time, venue: d.venue, lang: d.lang, design: d.design, pay: inv.pay || null, extras: inv.extras || [], news: inv.news || null };
 }
 // add-ons: chosen at checkout (pay.addons) or bought later from «دعواتي» (extras). A later purchase counts once it's
 // approved, or right away when automatic activation is on (the admin can still refuse it after checking the transfer).
@@ -319,13 +348,18 @@ A.inv = async (req, q) => {
     dbp(ops).catch(() => {});
   }
   const gallery = (await db(['LRANGE', K.gallery(inv.id), 0, 11])) || [];
-  return { status: 'live', id: inv.id, data: inv.data, guest, gifts, mine: rRaw ? jparse(rRaw) : null, gallery };
+  // a postponed or cancelled event has no date until the hosts set one
+  const news = inv.news || null;
+  const data = news && news.k !== 'moved' ? { ...inv.data, date: '', time: '', ...(inv.data.split ? { split: { ...inv.data.split, date: '', time: '' } } : null) } : inv.data;
+  return { status: 'live', id: inv.id, data, news, guest, gifts, mine: rRaw ? jparse(rRaw) : null, gallery };
 };
 
 A.rsvp = async (req, q, b) => {
   await limit(req, 'rsvp', 30);
   const inv = await loadInv(b.id);
   if (inv.st !== 'live') fail(409, 'not live');
+  // the plan changed while this guest had the page open (v = the notice their page knows): they answer again, knowing it
+  if ((inv.news && inv.news.k === 'off') || (b.v !== undefined && (Number(b.v) || 0) !== ((inv.news && inv.news.at) || 0))) fail(409, 'news');
   const s = ['yes', 'no', 'maybe'].includes(b.s) ? b.s : fail(400, 'status');
   const name = str(b.name, 60).trim();
   let gid = str(b.gid, 24);
@@ -339,8 +373,10 @@ A.rsvp = async (req, q, b) => {
   // the hosts' phones hear about a new reply or a real change, not about the same answer sent twice
   const old = jparse(oldRaw);
   const same = old && old.s === r.s && old.c === r.c && (old.note || '') === r.note && JSON.stringify(old.a || {}) === JSON.stringify(ans);
-  if (!same && Object.keys(asObj(devs)).length) await hostsHear(inv, { kind: 'rsvp', r, old, who: (gid && (jparse(gRaw) || {}).n) || name }, devs);
-  return { ok: true };
+  // except after a change of plans, when "still coming" is what they're waiting for
+  const again = !!(old && inv.news && inv.news.k === 'moved' && (old.at || 0) < inv.news.at);
+  if ((!same || again) && Object.keys(asObj(devs)).length) await hostsHear(inv, { kind: 'rsvp', r, old, again, who: (gid && (jparse(gRaw) || {}).n) || name }, devs);
+  return { ok: true, at: r.at };
 };
 
 A.gift = async (req, q, b) => {
@@ -467,7 +503,9 @@ A.page = async (req, q, b, res) => {
       const title = `${OCC_AR[d.occ] || 'دعوة'} ${d.hideBride && d.n2 ? d.n2 : d.n1 || ''}${two ? ' و' + d.n2 : ''}`.trim();
       let guestName = '';
       if (q.g) { const g = jparse(await db(['HGET', K.guests(inv.id), str(q.g, 24)])); if (g) guestName = g.n; }
-      const desc = (guestName ? `دعوة خاصة لـ ${guestName}. ` : '') + [d.date, d.venue].filter(Boolean).join(' · ') + ' — افتح الدعوة وأكّد حضورك.';
+      const nk = inv.news ? inv.news.k : '';
+      const plan = [d.date, d.venue].filter(Boolean).join(' · ');
+      const desc = (guestName ? `دعوة خاصة لـ ${guestName}. ` : '') + (nk === 'off' ? 'المناسبة اتلغت.' : nk === 'wait' ? 'الميعاد اتأجل، والميعاد الجديد هيتبلّغ قريب.' : nk === 'moved' ? `تحديث: ${plan} — افتح الدعوة وأكّد حضورك من جديد.` : plan + ' — افتح الدعوة وأكّد حضورك.');
       const img = `${origin}/assets/art/${/^[a-z_]+$/.test(d.design || '') ? d.design : 'velvet'}-sm.jpg`;
       html = html
         .replace(/<title>[^<]*<\/title>/, `<title>${esc(title)} | طلّة</title>`)
@@ -517,6 +555,7 @@ A.wasend = async (req, q, b) => {
   const inv = await loadInv(b.id);
   hostOk(inv, b.key);
   if (inv.st !== 'live') fail(409, 'not live');
+  if (inv.news && inv.news.k !== 'moved') fail(409, 'on hold');     // postponed or cancelled: no invitations go out
   const guests = jparse(await db(['GET', K.hostGuests(inv.id)]), []) || [];
   const want = new Set((Array.isArray(b.gids) ? b.gids : []).slice(0, 20));
   const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
@@ -587,7 +626,57 @@ A.host = async (req, q) => {
   for (const [k, v] of Object.entries(asObj(ci))) checkins[k] = Number(v) || 0;
   const openAt = {};
   for (const [k, v] of Object.entries(asObj(oa))) openAt[k] = Number(v) || 0;
-  return { ...summary(inv), data: inv.data, guests: jparse(hd, null), seating: inv.seating || null, rsvps, opens, openAt, checkins, gifts, albumCount: Number(al) || 0, gallery: gal || [] };
+  return { ...summary(inv), data: inv.data, prev: inv.prev || null, guests: jparse(hd, null), seating: inv.seating || null, rsvps, opens, openAt, checkins, gifts, albumCount: Number(al) || 0, gallery: gal || [] };
+};
+
+// the hosts tell their guests about a change of plans. k: moved (with the new date or place in `to`, or the edit already saved),
+// wait, off, clear (take the notice down; a postponed or cancelled event is back on) or skip (an edit nobody needs to hear about)
+const NEWS_AR = { moved: 'ميعاد أو مكان مناسبة اتغيّر', wait: 'مناسبة اتأجلت', off: 'مناسبة اتلغت' };
+A.news = async (req, q, b) => {
+  await limit(req, 'news', 30);
+  const inv = await loadInv(b.id);
+  hostOk(inv, b.key);
+  if (inv.st !== 'live') fail(409, 'not live');
+  const d = inv.data || {};
+  const cur = inv.news || null;
+  const back = !!(cur && cur.k !== 'moved');
+  const was = back ? cur.was : inv.prev ? inv.prev.was : planOf(d);
+  const was0 = cur ? cur.at : 0;
+  if (b.k === 'skip') inv.prev = null;
+  else if (b.k === 'clear') { inv.news = null; inv.prev = null; }
+  else if (b.k === 'wait' || b.k === 'off') {
+    if (cur && cur.k === b.k) cur.note = str(b.note, 240).trim(); // the same notice again: only the hosts' words change
+    else setNews(inv, { k: b.k, note: b.note, was });
+  } else if (b.k === 'moved') {
+    const put = (x, to) => {
+      const o = { ...x };
+      if (/^\d{4}-\d{2}-\d{2}$/.test(to.date || '')) o.date = to.date;
+      if (/^(\d{2}:\d{2})?$/.test(to.time === undefined ? '-' : to.time)) o.time = to.time;
+      for (const [f, max] of [['venue', 120], ['address', 160], ['map', 400]]) if (typeof to[f] === 'string') o[f] = to[f].trim().slice(0, max);
+      return o;
+    };
+    const to = b.to && typeof b.to === 'object' ? b.to : {};
+    const next = put(d, to);
+    if (d.split && to.split && typeof to.split === 'object') next.split = put(d.split, to.split);
+    if (!next.date) fail(400, 'date');
+    if (!back && samePlan(was, planOf(next))) {
+      if (!cur) fail(400, 'same');
+      cur.note = str(b.note, 240).trim();
+      inv.data = cleanData(next); // the map link may still be new
+    } else {
+      inv.data = cleanData(next);
+      setNews(inv, { k: 'moved', note: b.note, was, from: back ? cur.k : '' });
+    }
+  } else fail(400, 'kind');
+  inv.updated = Date.now();
+  await saveInv(inv);
+  // our own team has work with this date on it: guests to call, a design or a video to redo
+  const svc = ownedAddons(inv).filter((x) => ['vip', 'custom', 'video'].includes(x));
+  if (svc.length && inv.news && inv.news.at !== was0) {
+    const n = inv.data || {};
+    await notifyStaff({ title: NEWS_AR[inv.news.k], body: `${whoOf(inv)}${inv.news.k === 'moved' ? ' · ' + [n.date, n.time, n.venue].filter(Boolean).join(' ') : ''} · عندهم ${svc.map((i) => ADDON_AR[i]).join(' و')}`, url: '/admin#orders', tag: 'n-' + inv.id });
+  }
+  return { news: inv.news || null, prev: inv.prev || null, data: inv.data };
 };
 
 A.save = async (req, q, b) => {
@@ -598,7 +687,7 @@ A.save = async (req, q, b) => {
   if (b.inv) {
     const next = cleanData(b.inv);
     // after activation the names and occasion stay as paid for; date, place and everything else can change
-    if (inv.st === 'live' && inv.data) { next.n1 = inv.data.n1; next.n2 = inv.data.n2; next.occ = inv.data.occ; }
+    if (inv.st === 'live' && inv.data) { next.n1 = inv.data.n1; next.n2 = inv.data.n2; next.occ = inv.data.occ; trackMove(inv, next); }
     inv.data = next; inv.updated = Date.now(); dirty = true;
   }
   // the host's seating plan settings (chairs per table, empty tables); only the host ever sees these.
@@ -621,7 +710,7 @@ A.save = async (req, q, b) => {
   if (dirty) ops.push(['SET', K.inv(inv.id), JSON.stringify(inv)]);
   if (Array.isArray(b.guests)) {
     const guests = b.guests.slice(0, 3000).map((g) => ({
-      id: str(g.id, 24), name: str(g.name, 60), phone: str(g.phone, 30), group: str(g.group, 40), table: str(g.table, 12), max: Math.min(20, Math.max(0, parseInt(g.max, 10) || 0)), status: str(g.status, 10), count: Math.min(20, Math.max(0, parseInt(g.count, 10) || 0)), sentAt: Number(g.sentAt) || 0, party: [1, 2].includes(Number(g.party)) ? Number(g.party) : 0, thankedAt: Number(g.thankedAt) || 0, eveAt: Number(g.eveAt) || 0, liveAt: Number(g.liveAt) || 0, askAt: Number(g.askAt) || 0
+      id: str(g.id, 24), name: str(g.name, 60), phone: str(g.phone, 30), group: str(g.group, 40), table: str(g.table, 12), max: Math.min(20, Math.max(0, parseInt(g.max, 10) || 0)), status: str(g.status, 10), count: Math.min(20, Math.max(0, parseInt(g.count, 10) || 0)), sentAt: Number(g.sentAt) || 0, party: [1, 2].includes(Number(g.party)) ? Number(g.party) : 0, thankedAt: Number(g.thankedAt) || 0, eveAt: Number(g.eveAt) || 0, liveAt: Number(g.liveAt) || 0, askAt: Number(g.askAt) || 0, newsAt: Number(g.newsAt) || 0
     })).filter((g) => g.id && g.name);
     const s = JSON.stringify(guests);
     if (s.length > 900000) fail(413, 'too many');
@@ -633,7 +722,7 @@ A.save = async (req, q, b) => {
     }
   }
   await dbp(ops);
-  return { ok: true };
+  return { ok: true, news: inv.news || null, prev: inv.prev || null };
 };
 
 A.mdel = async (req, q, b) => {
@@ -951,7 +1040,7 @@ A.aedit = async (req, q, b) => {
   await adminOk(req);
   const inv = await loadInv(b.id);
   const was = inv.st;
-  if (b.data && typeof b.data === 'object') inv.data = cleanData({ ...inv.data, ...b.data });
+  if (b.data && typeof b.data === 'object') { const next = cleanData({ ...inv.data, ...b.data }); if (was === 'live') trackMove(inv, next); inv.data = next; }
   if (['live', 'pending', 'rejected'].includes(b.st)) { inv.st = b.st; if (b.st === 'live' && !inv.paidAt) inv.paidAt = Date.now(); if (b.st === 'live') inv.auto = false; }
   if (b.note !== undefined) inv.note = str(b.note, 300);
   inv.updated = Date.now();
@@ -1320,7 +1409,10 @@ function hostText(inv, e, en, total) {
   if (e.kind === 'rsvp') {
     const { r, old } = e;
     const note = r.note ? (en ? `“${r.note.slice(0, 140)}”` : `«${r.note.slice(0, 140)}»`) : '';
-    m.title = en
+    m.title = e.again ? (en
+      ? { yes: `${who} is still coming after the change`, maybe: `${who} isn't sure yet after the change`, no: `${who} can't make it after the change` }[r.s]
+      : { yes: `تأكيد بعد التغيير من ${who}`, maybe: `رد بعد التغيير من ${who}: لسه مش متأكد`, no: `اعتذار بعد التغيير من ${who}` }[r.s])
+      : en
       ? (old ? `${who} changed their reply: ${{ yes: 'coming', maybe: 'not sure yet', no: 'can\'t make it' }[r.s]}` : { yes: `${who} is coming`, maybe: `${who} isn't sure yet`, no: `${who} can't make it` }[r.s])
       : (old ? `تعديل في رد ${who}: ${{ yes: 'تأكيد حضور', maybe: 'لسه مش متأكد', no: 'اعتذار' }[r.s]}` : { yes: `تأكيد حضور من ${who}`, maybe: `رد من ${who}: لسه مش متأكد`, no: `اعتذار من ${who}` }[r.s]);
     const said = cleanAsks((inv.data || {}).asks).filter((q) => r.a && r.a[q.id]).map((q) => `${q.q} ${r.a[q.id]}`).join(' · ').slice(0, 220);
@@ -1428,7 +1520,7 @@ A.hman = async (req, q, b, res) => {
   return undefined;
 };
 
-const WRITE = new Set(['hpushq', 'hpush', 'hpushdel', 'hpushtest', 'pushsub', 'pushdel', 'pushtest','submit', 'more', 'mdecide', 'rsvp', 'gift', 'media', 'save', 'mdel', 'checkin', 'decide', 'setconfig', 'songput', 'wasend', 'setup', 'login', 'logout', 'passwd', 'useradd', 'userdel', 'partnerput', 'partnerdel', 'payout', 'hit', 'aedit', 'adel', 'dzput', 'dzdel', 'gput', 'gdel', 'signup', 'ssave', 'sphoto', 'sphdel', 'spay', 'smsg', 'sdecide']);
+const WRITE = new Set(['news', 'hpushq', 'hpush', 'hpushdel', 'hpushtest', 'pushsub', 'pushdel', 'pushtest','submit', 'more', 'mdecide', 'rsvp', 'gift', 'media', 'save', 'mdel', 'checkin', 'decide', 'setconfig', 'songput', 'wasend', 'setup', 'login', 'logout', 'passwd', 'useradd', 'userdel', 'partnerput', 'partnerdel', 'payout', 'hit', 'aedit', 'adel', 'dzput', 'dzdel', 'gput', 'gdel', 'signup', 'ssave', 'sphoto', 'sphdel', 'spay', 'smsg', 'sdecide']);
 
 module.exports = async function handler(req, res) {
   const q = req.query || {};

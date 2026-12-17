@@ -208,7 +208,7 @@ export async function submitInvite(inv, pay, proof) {
 }
 export const pullHost = (inv) => api('host', { q: { id: inv.sid, key: inv.key } });
 export const pushContent = (inv) => api('save', { body: { id: inv.sid, key: inv.key, inv: content(inv) } });
-export const pushGuests = (inv) => api('save', { body: { id: inv.sid, key: inv.key, guests: (inv.guests || []).map(({ id, name, phone, group, table, max, status, count, sentAt, party, thankedAt, eveAt, liveAt, askAt }) => ({ id, name, phone, group, table, max, status, count, sentAt, party, thankedAt, eveAt, liveAt, askAt })), ...(inv.seating ? { seating: inv.seating } : null) } });
+export const pushGuests = (inv) => api('save', { body: { id: inv.sid, key: inv.key, guests: (inv.guests || []).map(({ id, name, phone, group, table, max, status, count, sentAt, party, thankedAt, eveAt, liveAt, askAt, newsAt }) => ({ id, name, phone, group, table, max, status, count, sentAt, party, thankedAt, eveAt, liveAt, askAt, newsAt })), ...(inv.seating ? { seating: inv.seating } : null) } });
 
 /* ---------- preview of a draft on the real guest page ---------- */
 export const setPreview = (inv) => write('talla.preview', content(inv));
@@ -217,7 +217,7 @@ export const getPreview = () => read('talla.preview', null);
 /* ---------- this guest's own reply (kept on their phone too) ---------- */
 export const rsvpKey = (id) => 'talla.rsvp.' + id;
 export const getMyRsvp = (id) => read(rsvpKey(id), null);
-export const saveMyRsvp = (id, r) => write(rsvpKey(id), { ...r, at: Date.now() });
+export const saveMyRsvp = (id, r) => write(rsvpKey(id), { ...r, at: r.at || Date.now() });
 
 /* ---------- sample content ---------- */
 const DEMO_EN = (design, occ, music, two) => {

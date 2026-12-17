@@ -81,7 +81,10 @@ export const LINES = {
     ['gulf', 'ندعوكم لسحور رمضاني', 'We invite you to a Ramadan suhoor'],
     ['gulf', 'يسعدنا حضوركم في', 'We would be happy to have you at'],
     ['fus', 'يسرّنا دعوتكم إلى', 'We are delighted to invite you to'],
-    ['eg', 'عيد سعيد! تعالوا نتجمع في', 'Happy Eid! Let us get together at']
+    ['eg', 'عيد سعيد! تعالوا نتجمع في', 'Happy Eid! Let us get together at'],
+    ['eg', 'نبدأ السنة الجديدة سوا في', 'Let us start the new year together at'],
+    ['eg', 'كريسماس سعيد! مستنيينكم في', 'Merry Christmas! Join us at'],
+    ['gulf', 'نستقبل العام الجديد سوا في', 'Let us welcome the new year together at']
   ]
 };
 
@@ -133,6 +136,8 @@ export const MESSAGES = {
   ],
   gather: [
     ['eg', 'اللمّة الحلوة ناقصاكم. مستنيينكم.', 'The gathering is missing you. We are waiting.'],
+    ['eg', 'سنة جديدة، وأحلى بداية ليها إننا نكون مع بعض. مستنيينكم قبل الساعة ١٢.', 'A new year, and the best way to start it is together. See you before midnight.'],
+    ['eg', 'كريسماس سعيد عليكم وعلى بيتكم. تعالوا نفرح ونولّع الشجرة سوا.', 'Merry Christmas to you and your home. Come celebrate and light the tree with us.'],
     ['gulf', 'حيّاكم الله، البيت بيتكم والمجلس عامر بكم.', 'You are most welcome. Our home is yours, and our majlis is brighter with you.'],
     ['gulf', 'رمضان كريم! يسعدنا تجمعكم على مائدة الإفطار.', 'Ramadan Kareem! We would love to gather with you at our iftar table.'],
     ['fus', 'كل عام وأنتم بخير، تعالوا نجتمع ونفرح سوا.', 'Happy holidays. Let us gather and celebrate together.']

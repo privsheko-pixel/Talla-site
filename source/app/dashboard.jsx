@@ -14,6 +14,9 @@ import { useHostAlerts, AlertsBox, AlertsNudge } from './hostalerts.jsx';
 import { onIOS } from './push.js';
 import { unanswered } from './asks.js';
 import { AnswersBoard, AnswersReport, AnswerLines, asksFor, stillToAnswer } from './answers.jsx';
+import { partsFor, startOf, whenOf } from './when.js';
+import { newsOf, onHold, newsMsg, newsVals } from './news.js';
+import { NewsForm, NewsPanel, NewsNudge, toldOf, knowsOf } from './newskit.jsx';
 
 const ST = { pending: ['لسه ماتبعتش', '#8F80BF'], sent: ['اتبعت', '#7FB2FF'], opened: ['فتح الدعوة', '#B79CFF'], yes: ['جاي', '#FFC53D'], maybe: ['يمكن', '#FF9AC4'], no: ['مش جاي', '#8E8AA8'] };
 const SRC = [['wa', 'واتساب'], ['ig', 'إنستجرام'], ['tt', 'تيك توك'], ['fb', 'فيسبوك'], ['sms', 'رسالة SMS'], ['qr', 'QR مطبوع'], ['link', 'لينك مباشر']];
@@ -63,37 +66,11 @@ const ASK = {
 };
 const defAsk = (inv) => ASK[msgLang(inv) === 'en' ? 'en' : isGulf(inv) ? 'gulf' : 'eg'];
 const EVE_DAYS = 3;
-const DAYS_GULF = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
-const DAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-// the parties a guest is invited to: both when the event is split and the guest isn't assigned to one
-function partsFor(inv, g) {
-  const a = { date: inv.date, time: inv.time, venue: inv.venue, address: inv.address, map: inv.map, label: inv.split ? inv.split.l1 : '' };
-  if (!inv.split) return [a];
-  const b = { date: inv.split.date || inv.date, time: inv.split.time || inv.time, venue: inv.split.venue, address: inv.split.address, map: inv.split.map, label: inv.split.l2 };
-  return g && g.party === 1 ? [a] : g && g.party === 2 ? [b] : [a, b];
-}
-const startOf = (p) => new Date(`${p.date}T${p.time || '20:00'}:00`).getTime();
 // the reminder is offered from 3 days before the first party until the event is over
 function eveWindow(inv, now = Date.now()) {
-  if (!inv || !inv.date || eventOver(inv, now)) return false;
+  if (!inv || !inv.date || onHold(inv) || eventOver(inv, now)) return false;
   const s = partsFor(inv, null).map(startOf).filter((n) => !Number.isNaN(n));
   return s.length > 0 && Math.min(...s) - now <= EVE_DAYS * 864e5;
-}
-function gulfTime(t) {
-  if (!t) return '';
-  const [h, mi] = t.split(':').map(Number);
-  const h12 = ((h + 11) % 12) + 1;
-  return `الساعة ${arNum(h12)}${mi ? ':' + arNum(String(mi).padStart(2, '0')) : ''} ${h < 12 ? 'صباحًا' : h < 15 ? 'ظهرًا' : h < 18 ? 'عصرًا' : 'مساءً'}`;
-}
-function whenOf(p, lang, gulf, now) {
-  if (!p.date) return '';
-  const [y, m, d] = p.date.split('-').map(Number);
-  const t = new Date(now);
-  const diff = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())) / 864e5);
-  const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-  if (lang === 'en') return `${diff === 0 ? 'today' : diff === 1 ? `tomorrow, ${DAYS_EN[wd]},` : `on ${fmtDate(p.date, 'en')}`}${p.time ? ' at ' + fmtTime(p.time, 'en') : ''}`;
-  if (gulf) return `${diff === 0 ? 'اليوم' : diff === 1 ? `غدًا ${DAYS_GULF[wd]}` : diff === 2 ? `بعد غد ${DAYS_GULF[wd]}` : `يوم ${fmtDate(p.date, 'ar').replace(/^\S+/, DAYS_GULF[wd])}`}${p.time ? ' ' + gulfTime(p.time) : ''}`;
-  return `${diff === 0 ? 'النهارده' : diff === 1 ? `بكرة ${fmtDate(p.date, 'ar').split(' ')[0]}` : diff === 2 ? `بعد بكرة ${fmtDate(p.date, 'ar').split(' ')[0]}` : `يوم ${fmtDate(p.date, 'ar')}`}${p.time ? ' ' + fmtTime(p.time, 'ar') : ''}`;
 }
 // only a map link the host pasted goes in the message (a short maps link); the guest's own page always has directions
 const mapOf = (p) => (p.map || '').trim();
@@ -113,21 +90,24 @@ function eveVals(inv, g, now = Date.now()) {
 }
 // fill {placeholders}; a line that needs a value this guest doesn't have (no table, no place) is left out
 const fillMsg = (tpl, vals) => tpl.split('\n').filter((ln) => !Object.keys(vals).some((k) => !vals[k] && ln.includes('{' + k + '}'))).join('\n').replace(/\{(\w+)\}/g, (m, k) => (k in vals ? vals[k] : m));
-const TPL = { invite: (inv) => inv.waMsg || defMsg(inv), remind: (inv) => inv.waRemind || defRemind(inv), thanks: (inv) => inv.waThanks || defThanks(inv), eve: (inv) => inv.waEve || defEve(inv), live: (inv) => inv.waLive || defLive(inv), ask: (inv) => inv.waAsk || defAsk(inv) };
+const TPL = { invite: (inv) => inv.waMsg || defMsg(inv), remind: (inv) => inv.waRemind || defRemind(inv), thanks: (inv) => inv.waThanks || defThanks(inv), eve: (inv) => inv.waEve || defEve(inv), live: (inv) => inv.waLive || defLive(inv), ask: (inv) => inv.waAsk || defAsk(inv),
+  // the hosts' own wording belongs to one notice: the next change of plans starts from the ready text again
+  news: (inv) => (inv.waNews && inv.news && inv.waNews.at === inv.news.at ? inv.waNews.t : newsMsg(inv.news, voice(inv))) };
+const voice = (inv) => (msgLang(inv) === 'en' ? 'en' : isGulf(inv) ? 'gulf' : 'eg');
 const thankable = (g) => g.status === 'yes' || g.checkedIn;
 
 /* WhatsApp sending shared by the guest list, the reminder and the thank-you panels: opens the chat with the message ready, then marks the guest */
 function waTools(inv, setInv, live, show, asks = []) {
   const msgFor = (g, kind) => {
-    const vals = { name: g.name, title: msgLang(inv) === 'en' ? titleEn(inv) : title(inv), link: inviteUrl(inv, g, 'wa') + (kind === 'thanks' && hasAlbum(inv) ? '#album' : kind === 'eve' ? '#pass' : kind === 'ask' ? '#rsvp' : '') };
-    const extra = kind === 'eve' ? eveVals(inv, g) : kind === 'live' ? { when: eveVals(inv, g).when, stream: (inv.stream || '').trim() } : kind === 'ask' ? { questions: (unanswered(asks, g.status, g.ans).length ? unanswered(asks, g.status, g.ans) : asks).map((a) => '• ' + a.q).join('\n') } : null;
+    const vals = { name: g.name, title: msgLang(inv) === 'en' ? titleEn(inv) : title(inv), link: inviteUrl(inv, g, 'wa') + (kind === 'thanks' && hasAlbum(inv) ? '#album' : kind === 'eve' ? '#pass' : kind === 'ask' ? '#rsvp' : kind === 'news' ? '#news' : '') };
+    const extra = kind === 'eve' ? eveVals(inv, g) : kind === 'live' ? { when: eveVals(inv, g).when, stream: (inv.stream || '').trim() } : kind === 'ask' ? { questions: (unanswered(asks, g.status, g.ans).length ? unanswered(asks, g.status, g.ans) : asks).map((a) => '• ' + a.q).join('\n') } : kind === 'news' ? newsVals(inv, g, voice(inv)) : null;
     return fillMsg((TPL[kind] || TPL.invite)(inv), extra ? { ...vals, ...extra } : vals);
   };
   const send = (g, kind = 'invite') => {
-    if (!live) { show(kind === 'thanks' ? 'الشكر بيشتغل أول ما الدعوة تتفعّل.' : kind === 'eve' ? 'التفكير بالميعاد بيشتغل أول ما الدعوة تتفعّل.' : kind === 'live' ? 'لينك البث بيتبعت أول ما الدعوة تتفعّل.' : kind === 'ask' ? 'الأسئلة بتتبعت أول ما الدعوة تتفعّل.' : 'الإرسال بيشتغل أول ما الدعوة تتفعّل.'); return; }
+    if (!live) { show(kind === 'thanks' ? 'الشكر بيشتغل أول ما الدعوة تتفعّل.' : kind === 'eve' ? 'التفكير بالميعاد بيشتغل أول ما الدعوة تتفعّل.' : kind === 'live' ? 'لينك البث بيتبعت أول ما الدعوة تتفعّل.' : kind === 'ask' ? 'الأسئلة بتتبعت أول ما الدعوة تتفعّل.' : kind === 'news' ? 'الخبر بيتبعت أول ما الدعوة تتفعّل.' : 'الإرسال بيشتغل أول ما الدعوة تتفعّل.'); return; }
     const ph = normPhone(g.phone);
     window.open(ph ? `https://wa.me/${ph}?text=${encodeURIComponent(msgFor(g, kind))}` : `https://wa.me/?text=${encodeURIComponent(msgFor(g, kind))}`, '_blank');
-    const mark = kind === 'thanks' ? (x) => ({ ...x, thankedAt: Date.now() }) : kind === 'eve' ? (x) => ({ ...x, eveAt: Date.now() }) : kind === 'live' ? (x) => ({ ...x, liveAt: Date.now() }) : kind === 'ask' ? (x) => ({ ...x, askAt: Date.now() }) : (x) => ({ ...x, sentAt: x.sentAt || Date.now() });
+    const mark = kind === 'thanks' ? (x) => ({ ...x, thankedAt: Date.now() }) : kind === 'eve' ? (x) => ({ ...x, eveAt: Date.now() }) : kind === 'live' ? (x) => ({ ...x, liveAt: Date.now() }) : kind === 'ask' ? (x) => ({ ...x, askAt: Date.now() }) : kind === 'news' ? (x) => ({ ...x, newsAt: Date.now() }) : (x) => ({ ...x, sentAt: x.sentAt || Date.now() });
     setInv({ ...inv, guests: inv.guests.map((x) => (x.id === g.id ? mark(x) : x)) });
   };
   return { msgFor, send };
@@ -135,12 +115,14 @@ function waTools(inv, setInv, live, show, asks = []) {
 
 function derive(inv, host) {
   const gs = inv.guests || [];
-  if (!host) return gs.map((g) => ({ ...g, opens: 0, ans: g.ans || {} }));
+  const news = newsOf(inv);
+  const moved = news && news.k === 'moved' ? news.at : 0;          // a reply from before this was to the old plan
+  if (!host) return gs.map((g) => ({ ...g, opens: 0, ans: g.ans || {}, stale: !!moved && ['yes', 'maybe'].includes(g.status) }));
   return gs.map((g) => {
     const r = host.rsvps && host.rsvps[g.id];
     const opens = (host.opens && host.opens['g:' + g.id]) || 0;
     const status = r ? r.s : host.openAt && host.openAt[g.id] ? 'opened' : g.sentAt ? 'sent' : ['yes', 'no', 'maybe'].includes(g.status) ? g.status : 'pending';
-    return { ...g, status, count: r ? r.c : g.status === 'yes' ? g.count || 1 : 0, note: r ? r.note : '', ans: (r && r.a) || {}, replied: r ? r.at : 0, opens, checkedIn: !!(host.checkins && host.checkins[g.id]) };
+    return { ...g, status, count: r ? r.c : g.status === 'yes' ? g.count || 1 : 0, note: r ? r.note : '', ans: (r && r.a) || {}, replied: r ? r.at : 0, stale: !!(moved && r && r.s !== 'no' && r.at < moved), opens, checkedIn: !!(host.checkins && host.checkins[g.id]) };
   });
 }
 
@@ -163,6 +145,7 @@ function Modal({ label, onClose, children, wide, size }) {
   );
 }
 
+const QUEUE = { invite: ['send', 'ابعت الدعوة'], remind: ['send', 'ابعت التذكير'], thanks: ['heart', 'ابعت الشكر'], eve: ['bell', 'ابعت التفكير'], live: ['video', 'ابعت لينك البث'], ask: ['ask', 'ابعت السؤال'], news: ['send', 'ابعتله الخبر'] };
 function Queue({ inv, list, kind, onSent, onClose }) {
   const [i, setI] = useState(0);
   const g = list[i];
@@ -173,7 +156,7 @@ function Queue({ inv, list, kind, onSent, onClose }) {
       <h3 style={{ margin: '6px 0 4px', fontSize: 26 }}>{g.name}</h3>
       <p className="dim" style={{ margin: '0 0 16px', direction: 'ltr' }}>{g.phone || 'من غير رقم: هتختار الشات بنفسك'}</p>
       <div className="chips" style={{ justifyContent: 'center' }}>
-        <button type="button" className="btn btn--gold" onClick={() => { onSent(g, kind); setI(i + 1); }}><Icon n={kind === 'thanks' ? 'heart' : kind === 'eve' ? 'bell' : kind === 'live' ? 'video' : kind === 'ask' ? 'ask' : 'send'} size={18} />{kind === 'remind' ? 'ابعت التذكير' : kind === 'thanks' ? 'ابعت الشكر' : kind === 'eve' ? 'ابعت التفكير' : kind === 'live' ? 'ابعت لينك البث' : kind === 'ask' ? 'ابعت السؤال' : 'ابعت الدعوة'}</button>
+        <button type="button" className="btn btn--gold" onClick={() => { onSent(g, kind); setI(i + 1); }}><Icon n={QUEUE[kind][0]} size={18} />{QUEUE[kind][1]}</button>
         <button type="button" className="btn btn--ghost" onClick={() => setI(i + 1)}>تخطّي</button>
       </div>
       <p className="dim" style={{ fontSize: 13, marginTop: 14 }}>بعد ما تبعت ارجع هنا، والضيف اللي بعده هيكون جاهز.</p>
@@ -216,7 +199,10 @@ function Guests({ inv, setInv, gs, live, show, asks }) {
   const { send } = waTools(inv, setInv, live, show);
   const over = eventOver(inv);
   const eve = eveWindow(inv);
-  const streamOn = !over && streamOk(inv.stream);
+  const news = newsOf(inv);
+  const hold = onHold(inv);                                        // postponed or cancelled: no invitations or reminders to send
+  const streamOn = !over && !hold && streamOk(inv.stream);
+  const untold = (g) => !!news && knowsOf(g) && !toldOf(g, news);
   const setG = (g, p) => setInv({ ...inv, guests: inv.guests.map((x) => (x.id === g.id ? { ...x, ...p } : x)) });
   const remove = (g) => setInv({ ...inv, guests: inv.guests.filter((x) => x.id !== g.id) });
   const waiting = gs.filter((g) => ['pending', 'sent', 'opened'].includes(g.status));
@@ -255,7 +241,8 @@ function Guests({ inv, setInv, gs, live, show, asks }) {
         </Modal>
       )}
 
-      <div className="db-bulk">
+      {hold && <div className="db-note" style={{ marginTop: 18 }}><Icon n="cal" size={18} /><span>{news.k === 'wait' ? 'المناسبة متأجلة، فإرسال الدعوة والتذكير واقف لحد ما تحدد الميعاد الجديد.' : 'المناسبة ملغية، فإرسال الدعوة والتذكير واقف.'}</span></div>}
+      {!hold && <div className="db-bulk">
         <button type="button" className="btn btn--gold btn--sm" disabled={!unsent.length} onClick={() => (live ? setQueue({ list: unsent, kind: 'invite' }) : show('الإرسال بيشتغل أول ما الدعوة تتفعّل.'))}><Icon n="send" size={16} />ابعت للي لسه ماتبعتلهمش ({arNum(unsent.length)})</button>
         <button type="button" className="btn btn--ghost btn--sm" disabled={!waiting.length} onClick={() => (live ? setQueue({ list: waiting, kind: 'remind' }) : show('التذكير بيشتغل أول ما الدعوة تتفعّل.'))}><Icon n="bell" size={16} />ذكّر اللي مردّوش ({arNum(waiting.length)})</button>
         <button type="button" className="btn btn--ghost btn--sm" onClick={() => setTplOpen(!tplOpen)} aria-expanded={tplOpen}><Icon n="edit" size={16} />نص الرسالة</button>
@@ -272,8 +259,8 @@ function Guests({ inv, setInv, gs, live, show, asks }) {
           if (ok.size) setInv({ ...inv, guests: inv.guests.map((g) => (ok.has(g.id) ? { ...g, sentAt: g.sentAt || Date.now() } : g)) });
           setAuto('');
         }}><Icon n="spark" size={16} />{auto || 'ابعت للكل أوتوماتيك'}</button>}
-      </div>
-      {tplOpen && (
+      </div>}
+      {tplOpen && !hold && (
         <div className="panel" style={{ marginBottom: 14 }}>
           <label className="field">رسالة الدعوة<textarea className="textarea" rows="4" value={inv.waMsg || defMsg(inv)} onChange={(e) => setInv({ ...inv, waMsg: e.target.value })} /></label>
           <label className="field" style={{ marginTop: 10 }}>رسالة التذكير<textarea className="textarea" rows="3" value={inv.waRemind || defRemind(inv)} onChange={(e) => setInv({ ...inv, waRemind: e.target.value })} /></label>
@@ -293,8 +280,8 @@ function Guests({ inv, setInv, gs, live, show, asks }) {
           <tbody>
             {shown.map((g) => (
               <tr key={g.id}>
-                <td><b>{g.name}</b><small className="dim" style={{ display: 'block' }}>{[g.group, g.phone].filter(Boolean).join(' · ')}{g.opens ? ` · فتحها ${arNum(g.opens)}×` : ''}{g.eveAt && !g.thankedAt ? ' · اتفكّر ✓' : ''}{g.thankedAt ? ' · اتشكر ✓' : ''}{g.liveAt && !g.thankedAt ? ' · اتبعتله البث ✓' : ''}</small>{g.note && <small style={{ display: 'block', color: 'var(--gold)' }}>«{g.note}»</small>}<AnswerLines asks={asks} ans={g.ans} /></td>
-                <td><span className="db-pill" style={{ color: ST[g.status][1], borderColor: ST[g.status][1] }}>{ST[g.status][0]}{g.status === 'yes' && g.count > 1 ? ` · ${arNum(g.count)}` : ''}</span>
+                <td><b>{g.name}</b><small className="dim" style={{ display: 'block' }}>{[g.group, g.phone].filter(Boolean).join(' · ')}{g.opens ? ` · فتحها ${arNum(g.opens)}×` : ''}{g.eveAt && !g.thankedAt ? ' · اتفكّر ✓' : ''}{g.thankedAt ? ' · اتشكر ✓' : ''}{g.liveAt && !g.thankedAt ? ' · اتبعتله البث ✓' : ''}{news && toldOf(g, news) ? ' · اتبلّغ بالتغيير ✓' : ''}</small>{g.note && <small style={{ display: 'block', color: 'var(--gold)' }}>«{g.note}»</small>}<AnswerLines asks={asks} ans={g.ans} /></td>
+                <td><span className="db-pill" style={{ color: ST[g.status][1], borderColor: ST[g.status][1] }}>{ST[g.status][0]}{g.status === 'yes' && g.count > 1 ? ` · ${arNum(g.count)}` : ''}</span>{g.stale && <small className="db-stale">قبل التغيير</small>}
                   {!g.replied && <select className="db-st" value={['yes', 'no', 'maybe'].includes(g.status) ? g.status : ''} onChange={(e) => setG(g, { status: e.target.value || 'pending' })} aria-label={'سجّل رد ' + g.name + ' بنفسك'}><option value="">سجّل الرد بنفسك</option><option value="yes">جاي</option><option value="maybe">يمكن</option><option value="no">مش جاي</option></select>}
                 </td>
                 <td className="db-cnt"><span className="db-num"><span className="dim db-cnt__l">المقاعد</span><button type="button" aria-label="أقل" onClick={() => setG(g, { max: Math.max(0, (g.max || 0) - 1) })}>−</button>{g.max ? arNum(g.max) : '—'}<button type="button" aria-label="أكتر" onClick={() => setG(g, { max: Math.min(20, (g.max || 0) + 1) })}>+</button></span></td>
@@ -302,6 +289,10 @@ function Guests({ inv, setInv, gs, live, show, asks }) {
                 {inv.split && <td><select className="db-st" value={g.party || 0} aria-label={'حفلة ' + g.name} onChange={(e) => setG(g, { party: Number(e.target.value) })}><option value={0}>الاتنين</option><option value={1}>{inv.split.l1 || 'الأولى'}</option><option value={2}>{inv.split.l2 || 'التانية'}</option></select></td>}
                 <td>{over && thankable(g)
                   ? <button type="button" className="btn btn--ghost btn--sm" onClick={() => send(g, 'thanks')}><Icon n="heart" size={16} />{g.thankedAt ? 'اشكره تاني' : 'اشكره'}</button>
+                  : untold(g)
+                  ? <button type="button" className="btn btn--ghost btn--sm" onClick={() => send(g, 'news')}><Icon n="cal" size={16} />بلّغه بالتغيير</button>
+                  : hold
+                  ? (toldOf(g, news) ? <button type="button" className="btn btn--ghost btn--sm" onClick={() => send(g, 'news')}><Icon n="cal" size={16} />بلّغه تاني</button> : <span className="dim">—</span>)
                   : eve && g.status === 'yes'
                   ? <button type="button" className="btn btn--ghost btn--sm" onClick={() => send(g, 'eve')}><Icon n="bell" size={16} />{g.eveAt ? 'فكّره تاني' : 'فكّره بالميعاد'}</button>
                   : streamOn && g.status === 'no'
@@ -578,7 +569,7 @@ function Thanks({ inv, setInv, gs, live, show }) {
   );
 }
 
-function Overview({ inv, setInv, gs, host, live, show, onPic, onShop, onAnswers }) {
+function Overview({ inv, setInv, gs, host, live, show, onPic, onShop, onAnswers, onPlan, plan }) {
   const now = useNow(60000);
   const yes = gs.filter((g) => g.status === 'yes');
   const extra = host ? Object.entries(host.rsvps || {}).filter(([k]) => k.startsWith('x:')).map(([, r]) => r) : [];
@@ -594,17 +585,28 @@ function Overview({ inv, setInv, gs, host, live, show, onPic, onShop, onAnswers 
   const feed = [...gs.filter((g) => g.replied).map((g) => ({ n: g.name, s: g.status, c: g.count, note: g.note, at: g.replied })), ...extra.map((r) => ({ n: r.n, s: r.s, c: r.c, note: r.note, at: r.at }))].sort((a, b) => b.at - a.at).slice(0, 8);
   const [print, setPrint] = useState(false);
   const over = eventOver(inv);
+  const news = newsOf(inv);
+  const hold = onHold(inv);
+  const real = live || !!inv.demo;
+  const newsTools = waTools(inv, setInv, real, show);
+  const [nq, setNq] = useState(null);
+  const seen = gs.some(knowsOf) || !!opens.all;                     // somebody may know the old plan
   return (
     <div className="db-ov">
+      {news && !over && <NewsPanel key={news.at} inv={inv} gs={gs} msgFor={(g) => newsTools.msgFor(g, 'news')} tpl={TPL.news(inv)} setTpl={(t) => setInv({ ...inv, waNews: { at: news.at, t } })} dir={msgLang(inv) === 'en' ? 'ltr' : 'rtl'}
+        onQueue={(l) => (real ? setNq(l) : show('الخبر بيتبعت أول ما الدعوة تتفعّل.'))} onEdit={onPlan} onClear={() => { if (hold && gs.some((g) => toldOf(g, news))) { onPlan(); show('فيه ضيوف اتبلّغوا. حدد الميعاد، وابعتلهم إنها رجعت.'); return; } if (confirm(news.k === 'moved' ? 'نشيل إعلان التغيير من الدعوة؟ الميعاد والمكان الجداد هيفضلوا زي ما هما.' : 'نرجّع الدعوة زي ما كانت، بنفس الميعاد القديم وتأكيد الحضور؟')) plan('clear'); }} />}
+      {!news && !over && inv.prev && seen && <NewsNudge prev={inv.prev} inv={inv} onTell={() => plan('moved')} onSkip={() => plan('skip')} />}
+      {nq && <Queue inv={inv} list={nq} kind="news" onSent={newsTools.send} onClose={() => setNq(null)} />}
       {over && <Thanks inv={inv} setInv={setInv} gs={gs} live={live || !!inv.demo} show={show} />}
       {!over && eveWindow(inv, now) && <Eve inv={inv} setInv={setInv} gs={gs} live={live || !!inv.demo} show={show} />}
-      {!over && streamOk(inv.stream) && <LivePanel inv={inv} setInv={setInv} gs={gs} live={live || !!inv.demo} show={show} />}
+      {!over && !hold && streamOk(inv.stream) && <LivePanel inv={inv} setInv={setInv} gs={gs} live={live || !!inv.demo} show={show} />}
       <div className="db-stats">
-        <Stat n={people} l="هيحضروا" c="var(--gold)" /><Stat n={c('maybe')} l="يمكن" c="#FF9AC4" /><Stat n={c('no')} l="مش جايين" c="#B4AECD" /><Stat n={waiting} l="لسه مردّوش" c="#7FB2FF" /><Stat n={opens.all || 0} l="فتحة للدعوة" c="#B79CFF" /><Stat n={days} l="يوم فاضل" />
+        <Stat n={people} l="هيحضروا" c="var(--gold)" /><Stat n={c('maybe')} l="يمكن" c="#FF9AC4" /><Stat n={c('no')} l="مش جايين" c="#B4AECD" /><Stat n={waiting} l="لسه مردّوش" c="#7FB2FF" /><Stat n={opens.all || 0} l="فتحة للدعوة" c="#B79CFF" /><Stat n={hold ? '—' : days} l="يوم فاضل" />
       </div>
       <div className="db-seg" aria-hidden="true">
         <span style={{ flex: c('yes') / total, background: 'var(--gold)' }} /><span style={{ flex: c('maybe') / total, background: '#FF9AC4' }} /><span style={{ flex: c('no') / total, background: '#6C6690' }} /><span style={{ flex: waiting / total, background: 'rgba(255,244,230,.15)' }} />
       </div>
+      {!news && !over && real && !(inv.prev && seen) && <p className="nw-start"><Icon n="cal" size={18} /><span>الميعاد أو المكان اتغيّر؟ أو المناسبة اتأجلت؟</span><button type="button" className="xs-link" onClick={onPlan}>عدّلهم وبلّغ ضيوفك</button></p>}
 
       {live && (
         <div className="panel" style={{ marginTop: 20 }}>
@@ -619,7 +621,7 @@ function Overview({ inv, setInv, gs, host, live, show, onPic, onShop, onAnswers 
         </div>
       )}
 
-      {(live || inv.demo) && onShop && <ExtrasPanel inv={inv} host={host} title={title(inv)} onOpen={onShop} waitingGuests={waiting} over={over} />}
+      {(live || inv.demo) && onShop && <ExtrasPanel inv={inv} host={host} title={title(inv)} onOpen={onShop} waitingGuests={waiting} over={over || (hold && news.k === 'off')} />}
 
       {(src.length > 0 || cities.length > 0) && (
         <div className="db-two">
@@ -651,7 +653,7 @@ function Overview({ inv, setInv, gs, host, live, show, onPic, onShop, onAnswers 
 
 function Replies({ inv, setInv, gs, host, live, show, asks }) {
   const list = host ? Object.entries(host.rsvps || {}).map(([k, r]) => ({ ...r, name: r.n || (gs.find((g) => g.id === k) || {}).name || '' })).sort((a, b) => b.at - a.at) : gs.filter((g) => ['yes', 'no', 'maybe'].includes(g.status)).map((g) => ({ name: g.name, s: g.status, c: g.count, note: '', at: 0, a: g.ans }));
-  const over = eventOver(inv);
+  const over = eventOver(inv) || onHold(inv);                       // no form on the guest's page to answer in
   const left = stillToAnswer(asks, gs);
   const [queue, setQueue] = useState(null);
   const [edit, setEdit] = useState(false);
@@ -942,6 +944,9 @@ function Report({ inv, setInv, gs, host, live, show }) {
 }
 
 const TABS = ['ov', 'gs', 'tb', 'rp', 'al', 'door', 'rep'];
+const PLAN_KEYS = ['date', 'time', 'venue', 'address', 'map', 'split'];
+const HOLD = { wait: 'متأجلة', off: 'ملغية' };
+const holdOf = (x) => (onHold(x) ? HOLD[x.news.k] : '');
 
 // the management link pasted by hand: for an app opened from the home screen, where there's no address bar
 function PasteLink({ show }) {
@@ -984,6 +989,26 @@ function App() {
   invRef.current = inv;
   const alerts = useHostAlerts(inv);
   const [alOpen, setAlOpen] = useState(false);
+  // a change of plans: what the server kept goes on the invitation here too
+  const [planOpen, setPlanOpen] = useState(false);
+  const planDone = (r) => {
+    const cur = invRef.current;
+    const x = { ...cur, news: r.news || null, prev: r.prev || null };
+    for (const k of PLAN_KEYS) if (r.data && r.data[k] !== undefined) x[k] = r.data[k];
+    setInv(x);
+    setHost((h) => (h ? { ...h, news: x.news, prev: x.prev, data: { ...h.data, ...r.data } } : h));
+  };
+  const plan = async (k) => {
+    const cur = invRef.current;
+    if (cur.demo) { planDone({ news: null, prev: null }); return; }
+    try { planDone(await api('news', { body: { id: cur.sid, key: cur.key, k } })); if (k === 'clear') show('الدعوة رجعت من غير إعلان.'); } catch (e) { show(errText(e)); }
+  };
+  // «بلّغ ضيوفي» on the create page lands on the news panel
+  useEffect(() => {
+    if (!loaded || location.hash !== '#news') return undefined;
+    const tm = setTimeout(() => { const el = document.getElementById('news'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); history.replaceState(null, '', location.pathname + location.search); }, 700);
+    return () => clearTimeout(tm);
+  }, [loaded]);
   // a home-screen icon added on an iPhone opens on this invitation (the installed app has its own empty storage)
   useEffect(() => {
     if (!inv || inv.demo || !inv.sid || !inv.key || !onIOS()) return;
@@ -1005,6 +1030,11 @@ function App() {
         if ((!x.guests || !x.guests.length) && h.guests && h.guests.length) next = { ...next, guests: h.guests };
         // seating settings changed on another device (the management link) win when they're newer
         if (h.seating && (h.seating.at || 0) > ((x.seating && x.seating.at) || 0)) next = { ...next, seating: h.seating };
+        // a change of plans set from another device, with the date and place that go with it
+        if (JSON.stringify(h.news || null) !== JSON.stringify(x.news || null) || JSON.stringify(h.prev || null) !== JSON.stringify(x.prev || null)) {
+          next = { ...next, news: h.news || null, prev: h.prev || null };
+          for (const k of PLAN_KEYS) if (h.data && h.data[k] !== undefined) next[k] = h.data[k];
+        }
         if (next !== x) saveInvite(next);
         return next;
       }));
@@ -1057,7 +1087,8 @@ function App() {
   const asks = asksFor(inv, inv.demo ? null : host);
   const ads = addonState(inv, inv.demo ? null : host);
   const vstate = ads.owned.includes('video') ? 'own' : ads.waiting.includes('video') ? 'wait' : '';
-  const status = inv.demo ? 'مثال تجريبي' : { draft: 'مسودة', pending: 'بنراجع التحويل', live: 'شغالة', rejected: 'محتاجة مراجعة' }[inv.status] || 'مسودة';
+  const hold = holdOf(inv);
+  const status = hold || (inv.demo ? 'مثال تجريبي' : { draft: 'مسودة', pending: 'بنراجع التحويل', live: 'شغالة', rejected: 'محتاجة مراجعة' }[inv.status] || 'مسودة');
   return (
     <Page>
       <div className="wrap db">
@@ -1067,7 +1098,7 @@ function App() {
             {list.map((x) => (
               <li key={x.id}><button type="button" aria-current={x.id === sel} onClick={() => setSel(x.id)}>
                 <span className="db-thumb"><Invitation design={x.design} occ={x.occ} n1={x.n1} n2={x.n2} date="" time="" small still /></span>
-                <span><b>{title(x)}</b><small>{x.demo ? 'مثال تجريبي' : { draft: 'مسودة', pending: 'بنراجع التحويل', live: 'شغالة', rejected: 'محتاجة مراجعة' }[x.status] || 'مسودة'} · {fmtDate(x.date, LANG)}</small></span>
+                <span><b>{title(x)}</b><small>{holdOf(x) || (x.demo ? 'مثال تجريبي' : { draft: 'مسودة', pending: 'بنراجع التحويل', live: 'شغالة', rejected: 'محتاجة مراجعة' }[x.status] || 'مسودة')}{holdOf(x) ? '' : <> · {fmtDate(x.date, LANG)}</>}</small></span>
               </button></li>
             ))}
           </ul>
@@ -1080,11 +1111,11 @@ function App() {
           {!inv.demo && inv.status === 'rejected' && <div className="db-note db-note--bad"><Icon n="bell" size={18} />{inv.note || 'التحويل محتاج مراجعة.'} <a href={'/create?id=' + inv.id + '&step=4'}>ابعت صورة تانية</a></div>}
           {!inv.demo && inv.sid && (inv.status === 'pending' || live) && !eventOver(inv) && <AlertsNudge key={inv.id} inv={inv} al={alerts} show={show} onMore={() => setAlOpen(true)} />}
           <div className="db-head">
-            <div><h2 style={{ margin: 0, fontSize: 28 }}>{title(inv)}</h2><p className="dim" style={{ margin: '4px 0 0' }}><span className={'db-status db-status--' + (inv.demo ? 'live' : inv.status)}>{status}</span> {fmtDate(inv.date, LANG)}{inv.venue ? ' · ' + inv.venue : ''}</p></div>
+            <div><h2 style={{ margin: 0, fontSize: 28 }}>{title(inv)}</h2><p className="dim" style={{ margin: '4px 0 0' }}><span className={'db-status db-status--' + (hold ? 'rejected' : inv.demo ? 'live' : inv.status)}>{status}</span> {hold ? '' : fmtDate(inv.date, LANG)}{inv.venue ? (hold ? '' : ' · ') + inv.venue : ''}</p></div>
             <div className="chips">
               {live && <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { await copyText(inviteUrl(inv)); show('اتنسخ لينك الدعوة'); }}><Icon n="link" size={16} />لينك الدعوة</button>}
-              {live && <a className="btn btn--ghost btn--sm" href={'https://wa.me/?text=' + encodeURIComponent((inv.lang === 'en' ? 'Save the date! ' : 'احفظوا الميعاد! ') + inviteUrl(inv) + '?std=1')} target="_blank" rel="noopener"><Icon n="cal" size={16} />ابعت «احفظ الميعاد»</a>}
-              {(live || inv.demo) && <button type="button" className="btn btn--ghost btn--sm" onClick={() => setPic(true)}><Icon n="photo" size={16} />صورة للستوري</button>}
+              {live && !hold && <a className="btn btn--ghost btn--sm" href={'https://wa.me/?text=' + encodeURIComponent((inv.lang === 'en' ? 'Save the date! ' : 'احفظوا الميعاد! ') + inviteUrl(inv) + '?std=1')} target="_blank" rel="noopener"><Icon n="cal" size={16} />ابعت «احفظ الميعاد»</a>}
+              {(live || inv.demo) && !hold && <button type="button" className="btn btn--ghost btn--sm" onClick={() => setPic(true)}><Icon n="photo" size={16} />صورة للستوري</button>}
               <a className="btn btn--ghost btn--sm" href={live ? inviteUrl(inv, null, 'link') + '&p=1' : '/i?demo=' + inv.design + '&occ=' + inv.occ} target="_blank" rel="noopener"><Icon n="eye" size={16} />افتحها</a>
               {!inv.demo && <a className="btn btn--ghost btn--sm" href={'/create?id=' + inv.id}><Icon n="edit" size={16} />عدّل</a>}
               {!inv.demo && inv.sid && <button type="button" className={'btn btn--ghost btn--sm ha-btn' + (alerts.s === 'on' ? ' is-on' : '')} onClick={() => setAlOpen(true)}><Icon n="bell" size={16} />التنبيهات{alerts.s === 'on' && <i className="ha-dot" role="img" aria-label="شغالة" />}</button>}
@@ -1095,7 +1126,7 @@ function App() {
           <div className="chips db-tabs" role="tablist">
             {[['ov', 'نظرة عامة'], ['gs', `الضيوف (${arNum(inv.guests.length)})`], ['tb', 'الترابيزات'], ['rp', 'الردود'], ['al', 'الألبوم'], ['door', 'وضع الباب'], ['rep', 'التقرير']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className="chip" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
           </div>
-          {tab === 'ov' && <Overview inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live} show={show} onPic={() => setPic(true)} onShop={(ids) => setShop(ids)} onAnswers={asks.length ? () => setTab('rp') : null} />}
+          {tab === 'ov' && <Overview inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live} show={show} onPic={hold ? null : () => setPic(true)} onPlan={() => setPlanOpen(true)} plan={plan} onShop={(ids) => setShop(ids)} onAnswers={asks.length ? () => setTab('rp') : null} />}
           {tab === 'gs' && <Guests inv={inv} setInv={setInv} gs={gs} live={live || inv.demo} show={show} asks={asks} />}
           {tab === 'tb' && <Seating key={inv.id} inv={inv} setInv={setInv} gs={gs} show={show} />}
           {tab === 'rp' && <Replies key={inv.id} inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live || !!inv.demo} show={show} asks={asks} />}
@@ -1104,6 +1135,7 @@ function App() {
           {tab === 'rep' && <Report inv={inv} setInv={setInv} gs={gs} host={host} live={live || !!inv.demo} show={show} />}
         </section>
       </div>
+      {planOpen && <Modal label="تغيير في المناسبة" onClose={() => setPlanOpen(false)} size={560}><NewsForm inv={inv} show={show} onDone={(r) => { planDone(r); setPlanOpen(false); setTab('ov'); show('اتحفظ. ابعت الخبر لضيوفك من هنا.'); setTimeout(() => { const el = document.getElementById('news'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 120); }} /></Modal>}
       {alOpen && <Modal label="التنبيهات" onClose={() => setAlOpen(false)} size={460}><AlertsBox inv={inv} al={alerts} show={show} /></Modal>}
       {pic && <Modal label="صورة للستوري" onClose={() => setPic(false)} size={880}><StoryKit inv={inv} title={title(inv)} show={show} video={vstate} onVideo={live ? () => { setPic(false); setShop(['video']); } : null} /></Modal>}
       {shop && <Modal label="زوّد دعوتك" onClose={() => setShop(null)} size={640}><ExtrasShop key={shop.join()} inv={inv} host={inv.demo ? null : host} title={title(inv)} pre={shop} show={show} onDone={(r) => { setHost((h) => (h ? { ...h, extras: r.extras } : h)); refresh(); }} /></Modal>}
@@ -1116,7 +1148,7 @@ function App() {
 async function importHost(sid, key) {
   const h = await api('host', { q: { id: sid, key } });
   const exists = listInvites().find((x) => x.sid === sid);
-  return saveInvite({ ...(exists || { id: newId(), createdAt: Date.now(), addons: [] }), ...h.data, sid, key, status: h.status, note: h.note, guests: h.guests || (exists && exists.guests) || [], ...(h.seating ? { seating: h.seating } : null) });
+  return saveInvite({ ...(exists || { id: newId(), createdAt: Date.now(), addons: [] }), ...h.data, sid, key, status: h.status, note: h.note, guests: h.guests || (exists && exists.guests) || [], ...(h.seating ? { seating: h.seating } : null), news: h.news || null, prev: h.prev || null });
 }
 
 // "management link" from another device: /dashboard#k=<sid>.<key>

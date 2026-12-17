@@ -182,7 +182,7 @@ export function Invitation({ design, occ = 'wedding', n1, n2, date = '2027-05-13
   const a = hide ? ((n2 || '').trim() || d2) : (n1 || '').trim() || d1;
   const b = (n2 || '').trim() || d2 || '';
   if (hide && !line) line = lang === 'en' ? 'invite you to celebrate the wedding of' : 'يتشرّفون بدعوتكم لحفل زفاف';
-  const dust = useMemo(() => seeded(14, d.id.length * 7 + 3), [d.id]);
+  const dust = useMemo(() => seeded(d.fx === 'snow' ? 46 : 14, d.id.length * 7 + 3), [d.id]);
   const en = lang === 'en';
   const nameCls = 'inv__name foil foil--' + d.foil + (en ? ' inv__en' : '');
   const f = font || d.font || '';
@@ -193,9 +193,9 @@ export function Invitation({ design, occ = 'wedding', n1, n2, date = '2027-05-13
       <img className="inv__bg" src={artOf(d, small)} alt="" loading={small ? 'lazy' : 'eager'} decoding="async" />
       <div className="inv__sheen" />
       {d.tone === 'dark' && !still && !d.fx && <div className="dust" aria-hidden="true">{dust.map((p, i) => <i key={i} style={{ left: p.l + '%', top: p.t + '%', animationDelay: p.d + 's', transform: `scale(${p.s})` }} />)}</div>}
-      {d.fx && !still && !small && <div className={'fx fx--' + d.fx} aria-hidden="true">{dust.map((p, i) => <i key={i} style={{ left: p.l + '%', top: d.fx === 'sparkle' ? p.t * 0.95 + '%' : undefined, animationDelay: -(p.d * 1.9) + 's', animationDuration: (d.fx === 'sparkle' ? 2.6 + p.s * 2 : 8 + p.s * 5) + 's', '--c': (d.fxc || ['#fff'])[i % (d.fxc || ['#fff']).length], '--r': Math.round(p.s * 300) + 'deg', '--x': ((p.l % 7) - 3) * 2 + 'cqw' }} />)}</div>}
-      <div className="inv__text" style={{ top: d.zone[0] + '%', height: d.zone[1] - d.zone[0] + '%', ...(d.pad ? { left: d.pad + '%', right: d.pad + '%' } : null) }}>
-        <p className="inv__line">{line || (en ? o.lineEn : o.line)}</p>
+      {d.fx && !still && !small && <div className={'fx fx--' + d.fx} style={d.fxin ? { clipPath: `circle(${d.fxin[2]}cqw at ${d.fxin[0]}% ${d.fxin[1]}%)` } : undefined} aria-hidden="true">{dust.map((p, i) => <i key={i} style={{ left: p.l + '%', top: d.fx === 'sparkle' ? p.t * 0.95 + '%' : undefined, animationDelay: -(p.d * 1.9) + 's', animationDuration: (d.fx === 'sparkle' ? 2.6 + p.s * 2 : 8 + p.s * 5) + 's', '--c': (d.fxc || ['#fff'])[i % (d.fxc || ['#fff']).length], '--r': Math.round(p.s * 300) + 'deg', '--x': ((p.l % 7) - 3) * 2 + 'cqw', '--z': p.s }} />)}</div>}
+      <div className="inv__text" style={{ top: d.zone[0] + '%', height: d.zone[1] - d.zone[0] + '%', ...(d.pad ? { left: d.pad + '%', right: d.pad + '%' } : null), ...(d.ts ? { transform: `scale(${d.ts})` } : null) }}>
+        <p className="inv__line" style={d.bal ? { textWrap: 'balance' } : undefined}>{line || (en ? o.lineEn : o.line)}</p>
         <p className={nameCls} style={{ '--nsize': nameSize(a) + 'cqw' }}>{a}</p>
         {two && b && <><p className={'inv__amp foil foil--' + d.foil + (en ? ' inv__en' : '')}>{en ? '&' : 'و'}</p><p className={nameCls} style={{ '--nsize': nameSize(b) + 'cqw' }}>{b}</p></>}
         {parts ? <div className="inv__big"><span className="inv__bigwd">{parts.wd}</span><b className="inv__bigday">{parts.day}</b><span className="inv__bigmy">{parts.my}</span></div> : date && <p className="inv__date">{fmtDate(date, lang)}</p>}
@@ -324,7 +324,7 @@ export const INCLUDED = [
   ['gift', 'قايمة هدايا وهدية نقدي'],
   ['chat', 'مساعد بيرد على أسئلة الضيوف: الدريس كود، الباركينج، الأطفال'],
   ['chart', 'داشبورد لايف: الردود، اللي فتح، مصدر كل فتحة، ومدن الضيوف'],
-  ['edit', 'تعدّل الميعاد أو المكان في أي وقت، واللينك هو هو'],
+  ['edit', 'الميعاد أو المكان اتغيّر؟ عدّلهم على نفس اللينك، وبلّغ كل ضيف برسالة باسمه'],
   ['cal', 'عدّ تنازلي، تاريخ هجري، خريطة، وإضافة للتقويم'],
   ['globe', 'عربي وإنجليزي، والضيف يختار'],
   ['card', 'تقرير حضور بعد الفرح، وتصدير الضيوف Excel'],

@@ -9,6 +9,8 @@ import { t, EN } from './i18n.js';
 import { FAV_MAX, voteLink, voteTitle } from './votelink.js';
 import { AlertsAfterPay } from './hostalerts.jsx';
 import { ASK_IDEAS, ASK_MAX, OPT_MAX, YES_NO } from './asks.js';
+import { Moves } from './newskit.jsx';
+import { newsOf, onHold } from './news.js';
 
 const STEPS = ['المناسبة', 'الأسامي', 'التصميم', 'التفاصيل', 'الدفع والنشر'];
 const OCC_ICON = { wedding: 'heart', engage: 'spark', katb: 'edit', henna: 'spark', sebou: 'gift', bday: 'gift', grad: 'user', gather: 'users' };
@@ -382,10 +384,25 @@ function App() {
   const canNext = step !== 1 || (inv.n1 || '').trim().length > 0 || (inv.hideBride && (inv.n2 || '').trim());
   const go = (s) => setStep(s);
 
+  // a date or place that moved is something the guests have to hear about: we ask, and the message is ready in «دعواتي»
+  const [tell, setTell] = useState(null);
   const saveLive = async () => {
     setSaving(true);
-    try { await pushContent(inv); saveInvite(inv); show('اتحفظت. الضيوف هيشوفوا التعديل على نفس اللينك.'); } catch (e) { show(errText(e)); }
+    try {
+      const r = await pushContent(inv);
+      const next = { ...inv, news: r.news || null, prev: r.prev || null };
+      const fresh = r.news && r.news.at !== ((inv.news && inv.news.at) || 0);
+      saveInvite(next); setInv(next);
+      if (r.prev || fresh) setTell(next); else show('اتحفظت. الضيوف هيشوفوا التعديل على نفس اللينك.');
+    } catch (e) { show(errText(e)); }
     setSaving(false);
+  };
+  const answerTell = async (yes) => {
+    const x = tell;
+    if (x.prev) {
+      try { const r = await api('news', { body: { id: x.sid, key: x.key, k: yes ? 'moved' : 'skip' } }); const next = { ...x, news: r.news || null, prev: null }; saveInvite(next); setInv(next); } catch (e) { show(errText(e)); return; }
+    }
+    if (yes) location.href = '/dashboard?id=' + x.id + '#news'; else { setTell(null); show('تمام، اتحفظت من غير ما نبلّغ حد.'); }
   };
 
   return (
@@ -491,6 +508,7 @@ function App() {
             <div className="cr-step">
               <h1 className="h3">تفاصيل اليوم</h1>
               <p className="lead">{live ? 'أي تعديل هنا بيظهر للضيوف على نفس اللينك.' : 'اللي هتكتبوه هنا بيظهر في صفحة الدعوة تحت التصميم.'}</p>
+              {live && onHold(inv) && <p className="cr-held"><Icon n="cal" size={18} /><span>{newsOf(inv).k === 'wait' ? 'المناسبة متأجلة. حط الميعاد الجديد هنا واحفظ، وهنجهّزلك رسالة لضيوفك.' : 'المناسبة ملغية. لو رجعت، حط ميعادها هنا واحفظ، وهنجهّزلك رسالة لضيوفك.'}</span></p>}
               <MiniPreview inv={inv} onOpen={() => setFull(true)} />
               <div className="cr-fields">
                 <label className="field">التاريخ<input className="input" type="date" value={inv.date} onChange={(e) => upd({ date: e.target.value })} /></label>
@@ -620,6 +638,20 @@ function App() {
               <button type="button" className="btn btn--ghost" onClick={() => setDone(null)}>كمّل تعديل</button>
             </div>
             <div className="ha-after"><AlertsAfterPay inv={done} show={show} /></div>
+          </div>
+        </div>
+      )}
+      {tell && (
+        <div className="modal" role="dialog" aria-modal="true" aria-label="بلّغ ضيوفك بالتغيير">
+          <div className="modal__box cr-tell">
+            <span className="ig-check" style={{ margin: '0 auto' }}><Icon n="check" size={30} sw={2.6} /></span>
+            <h2 className="h3">{tell.prev ? 'اتحفظت. نبلّغ ضيوفكم؟' : 'اتحدد الميعاد!'}</h2>
+            <p className="muted">{tell.prev ? 'الميعاد أو المكان اتغيّر، واللي وصلتهم الدعوة لسه عارفين القديم. نكتب التغيير جوه الدعوة، ونجهّزلكم رسالة واتساب باسم كل ضيف.' : 'الدعوة رجعت فيها العدّاد وتأكيد الحضور. ابعتوا لضيوفكم الميعاد برسالة باسم كل واحد.'}</p>
+            <Moves d={tell.prev ? { ...tell, news: { k: 'moved', at: 1, was: tell.prev.was } } : tell} lang={t('ar', 'en')} />
+            <div className="chips" style={{ justifyContent: 'center', marginTop: 16 }}>
+              <button type="button" className="btn btn--gold" onClick={() => answerTell(true)}><Icon n="send" size={18} />بلّغ ضيوفي</button>
+              <button type="button" className="btn btn--ghost" onClick={() => answerTell(false)}>{tell.prev ? 'لأ، تعديل بسيط' : 'بعدين'}</button>
+            </div>
           </div>
         </div>
       )}

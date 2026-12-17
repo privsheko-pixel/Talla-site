@@ -7,6 +7,7 @@ import { getMyRsvp, saveMyRsvp, getPreview, demoContent, ls, streamOk, platformO
 import { qrPath } from './qr.js';
 import { VotePage } from './vote.jsx';
 import { asksOf, unanswered } from './asks.js';
+import { newsOf, onHold, movesOf, newsHead, dateOf, placeOf } from './news.js';
 
 // 2 فردين، 3 to 10 أفراد، and فرد after that
 const folks = (n) => (n === 2 ? 'فردين' : `${arNum(n)} ${n % 100 >= 3 && n % 100 <= 10 ? 'أفراد' : 'فرد'}`);
@@ -27,7 +28,10 @@ const T = {
     afterK: 'شكرًا إنكم نوّرتونا 🤍', afterH: 'الفرحة كملت بيكم', afterP: 'صور اليوم ورسايلكم كلها في الألبوم تحت، ولو معاكم صور شاركونا بيها.', afterP2: 'كان يوم حلو، وكان أحلى بوجودكم.', afterBtn: 'شوف الصور',
     liveK: 'مش هتقدر تيجي؟', liveH: 'تابعونا بث مباشر', liveSoon: 'البث هيبدأ', liveNow: 'مباشر دلوقتي', liveNowH: 'البث شغال دلوقتي', liveWatch: 'اتفرّج على البث', liveOn: (p) => `اتفرّج على ${p}`,
     liveAfterK: 'فاتك اليوم؟', liveAfterH: 'تسجيل البث', liveAfterBtn: 'اتفرّج على التسجيل', liveDemo: 'لينك البث بيشتغل في الدعوة الحقيقية.', liveNo: 'تقدر تتابعنا بث مباشر',
-    askLeft: (n) => (n === 1 ? 'فاضل سؤال من أصحاب الدعوة' : 'فاضل أسئلة من أصحاب الدعوة'), askGo: 'جاوب دلوقتي', askPh2: 'اكتب إجابتك…'
+    askLeft: (n) => (n === 1 ? 'فاضل سؤال من أصحاب الدعوة' : 'فاضل أسئلة من أصحاب الدعوة'), askGo: 'جاوب دلوقتي', askPh2: 'اكتب إجابتك…',
+    newsK: 'تغيير مهم', newsAsk: 'ردّك كان قبل التغيير. لسه هتشرّفنا؟', newsYes: 'أيوه، لسه جاي', newsNo: 'مش هقدر', newsEdit: 'غيّر ردّي', newsWasNo: 'لو التغيير ده يناسبك، تقدر تغيّر ردّك.', newsOk: 'اتسجّل ردّك على الميعاد الجديد، شكرًا!', newsOkP: 'اتسجّل ردّك بعد التغيير، شكرًا!',
+    newsCal: 'ضيف الميعاد الجديد للتقويم', newsWait: 'هنبلّغكم بالميعاد الجديد أول ما يتحدد. اللينك ده هيفضل شغال، وهتلاقوا فيه كل جديد.', newsSoon: 'الميعاد الجديد هيتبلّغ قريب', newsOff: 'بنعتذرلكم، اضطرينا نلغي المناسبة. شكرًا على محبتكم ووقوفكم جنبنا.',
+    newsReload: 'حصل تغيير في المناسبة. بنحدّث الصفحة…', newsTalk: 'كلّمنا على واتساب', newsOld: 'رديت قبل التغيير'
   },
   en: {
     days: 'Days', hours: 'Hours', mins: 'Minutes', secs: 'Seconds', until: 'Until the big day', story: 'Our story', program: 'Schedule', place: 'Venue',
@@ -45,7 +49,10 @@ const T = {
     afterK: 'Thank you for coming 🤍', afterH: 'You made our day complete', afterP: 'All the photos and messages from the day are in the album below. If you took photos, please add them too.', afterP2: 'It was a beautiful day, and it was better with you there.', afterBtn: 'See the photos',
     liveK: 'Can\'t make it?', liveH: 'Watch us live', liveSoon: 'The stream starts', liveNow: 'Live now', liveNowH: 'We\'re live now', liveWatch: 'Watch the stream', liveOn: (p) => `Watch on ${p}`,
     liveAfterK: 'Missed the day?', liveAfterH: 'The stream recording', liveAfterBtn: 'Watch the recording', liveDemo: 'The stream link works on the real invitation.', liveNo: 'You can still watch us live',
-    askLeft: (n) => (n === 1 ? 'One question left from the hosts' : 'A few questions left from the hosts'), askGo: 'Answer now', askPh2: 'Write your answer…'
+    askLeft: (n) => (n === 1 ? 'One question left from the hosts' : 'A few questions left from the hosts'), askGo: 'Answer now', askPh2: 'Write your answer…',
+    newsK: 'Important update', newsAsk: 'You replied before the change. Can you still come?', newsYes: 'Yes, I\'ll still be there', newsNo: 'I can\'t make it', newsEdit: 'Change my reply', newsWasNo: 'If the new plan works for you, you can change your reply.', newsOk: 'Your reply for the new date is saved. Thank you!', newsOkP: 'Your reply after the change is saved. Thank you!',
+    newsCal: 'Add the new date to your calendar', newsWait: 'We\'ll share the new date as soon as it\'s set. This link stays the same and will always have the latest.', newsSoon: 'New date coming soon', newsOff: 'We\'re sorry, we had to cancel. Thank you for your love and understanding.',
+    newsReload: 'The plan has just changed. Refreshing the page…', newsTalk: 'Message us on WhatsApp', newsOld: 'You replied before the change'
   }
 };
 
@@ -78,7 +85,7 @@ function hijriOf(iso, lang) {
 function icsUrl(d, id) {
   const day = (d.date || '').replace(/-/g, '');
   const t = (d.time || '20:00').replace(':', '') + '00';
-  const body = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Talla//AR', 'BEGIN:VEVENT', `UID:${id || 'talla'}@talla`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`,
+  const body = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Talla//AR', 'BEGIN:VEVENT', `UID:${id || 'talla'}@talla`, `SEQUENCE:${(d.news && d.news.n) || 0}`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`,
     `DTSTART:${day}T${t}`, 'DURATION:PT4H', `SUMMARY:${titleOf(d)}`, `LOCATION:${[d.venue, d.address].filter(Boolean).join('، ')}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
   return URL.createObjectURL(new Blob([body], { type: 'text/calendar' }));
 }
@@ -165,11 +172,105 @@ function HostAsks({ asks, ans, setAns, t }) {
   )));
 }
 
+// what this guest has already said: from the server for a personal link (a family may share one phone), from this phone otherwise
+const replyOf = ({ mine, guest, sid, mode }) => (mine ? { name: mine.n || (guest && guest.n) || '', status: mine.s, count: mine.c || 1, note: mine.note || '', ans: mine.a || {}, at: mine.at || 0 } : guest && mode === 'live' ? null : getMyRsvp(sid || 'demo'));
+// a reply from before the last change of plans was to the old date or place
+const beforeNews = (reply, d) => { const n = newsOf(d); return !!(n && n.k === 'moved' && reply && (reply.at || 0) < n.at); };
+// r = { name, status, count, note, ans }. If the plan has changed since this page was opened, the page is loaded again first.
+async function sendReply({ d, sid, guest, mode }, r) {
+  if (mode === 'live') await api('rsvp', { body: { id: sid, gid: guest ? guest.gid : '', name: r.name, s: r.status, c: r.count, note: r.note, a: r.ans, v: d.news ? d.news.at : 0 } });
+  const kept = { ...r, at: Math.max(Date.now(), d.news ? d.news.at + 1 : 0) };
+  saveMyRsvp(sid || 'demo', kept);
+  return kept;
+}
+const planChanged = (e) => !!e && e.status === 409 && e.message === 'news';
+const reloadNews = () => setTimeout(() => { location.hash = '#news'; location.reload(); }, 1400);
+
+/* a change of plans, first thing after the cover: the old plan struck out, the new one, and one tap to confirm again */
+function NewsCard({ ctx, t, lang }) {
+  const { d, raw, guest, reply, setReply, over } = ctx;
+  const n = newsOf(d);
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState('');
+  const [ok, setOk] = useState(false);
+  if (!n || n.k === 'off' || over) return null;
+  const who = guest ? { party: guest.p } : null;
+  const head = newsHead(raw, who, lang);
+  if (n.k === 'wait') {
+    return (
+      <section className="ig-card ig-news" id="news" aria-label={head}>
+        <p className="ig-kicker">{t.newsK}</p>
+        <h3 className="ig-h">{head}</h3>
+        {n.was && n.was.date && <p className="ig-news__r"><Icon n="cal" size={18} /><span><s>{fmtDate(n.was.date, lang)}</s></span></p>}
+        {n.note && <p className="ig-quote">{n.note}</p>}
+        <p className="ig-dim">{t.newsWait}</p>
+      </section>
+    );
+  }
+  const moves = movesOf(raw, who);
+  const timed = moves.some((m) => m.day || m.hour || m.set);
+  const old = beforeNews(reply, d);
+  const again = async (status) => {
+    setBusy(status); setMsg('');
+    try { setReply(await sendReply(ctx, { ...reply, name: reply.name || (guest ? guest.n : ''), status, count: status === 'yes' ? Math.max(1, reply.count || 1) : 0 })); setOk(true); } catch (e) { if (planChanged(e)) { setMsg(t.newsReload); reloadNews(); } else setMsg(errText(e)); }
+    setBusy('');
+  };
+  const toForm = () => { ctx.openForm(); setTimeout(() => { const el = document.getElementById('rsvp'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60); };
+  return (
+    <section className="ig-card ig-news" id="news" aria-label={head}>
+      <p className="ig-kicker">{t.newsK}</p>
+      <h3 className="ig-h">{head}</h3>
+      {moves.map((m, i) => (
+        <div className="ig-news__m" key={i}>
+          {m.label && <b className="ig-news__l">{m.label}</b>}
+          {(m.day || m.hour || m.set) && <p className="ig-news__r"><Icon n="cal" size={18} /><span>{(m.day || m.hour) && m.was.date && <s>{dateOf(m.was, lang)}</s>}<b>{dateOf(m.now, lang)}</b></span></p>}
+          {m.place && <p className="ig-news__r"><Icon n="pin" size={18} /><span>{placeOf(m.was, lang) && <s>{placeOf(m.was, lang)}</s>}<b>{placeOf(m.now, lang)}</b></span></p>}
+        </div>
+      ))}
+      {n.note && <p className="ig-quote">{n.note}</p>}
+      {old && reply.status !== 'no' && (
+        <div className="ig-news__q">
+          <p>{t.newsAsk}</p>
+          <div className="ig-row">
+            <button type="button" className="ig-btn" disabled={!!busy} onClick={() => again('yes')}><Icon n="check" size={18} sw={2.6} />{busy === 'yes' ? t.sending : t.newsYes}</button>
+            <button type="button" className="ig-btn ig-btn--ghost" disabled={!!busy} onClick={() => again('no')}>{busy === 'no' ? t.sending : t.newsNo}</button>
+          </div>
+          <button type="button" className="ig-link" onClick={toForm}>{t.newsEdit}</button>
+        </div>
+      )}
+      {old && reply.status === 'no' && <div className="ig-news__q"><p>{t.newsWasNo}</p><button type="button" className="ig-btn ig-btn--sm" onClick={toForm}>{t.newsEdit}</button></div>}
+      {ok && !old && <p className="ig-news__ok" role="status"><Icon n="check" size={18} sw={2.6} />{timed ? t.newsOk : t.newsOkP}</p>}
+      {msg && <p className="ig-err" role="alert">{msg}</p>}
+      {timed && <a className="ig-btn ig-btn--ghost ig-btn--sm ig-news__cal" href={gcalUrl(d)} target="_blank" rel="noopener"><Icon n="cal" size={16} />{t.newsCal}</a>}
+    </section>
+  );
+}
+
+/* a cancelled event: a quiet page with the hosts' words, no music, no reply form */
+function Cancelled({ ctx, t, lang, setLang }) {
+  const { d } = ctx;
+  const design = designById(d.design);
+  const n = newsOf(d);
+  return (
+    <div className={'ig ig-offp ' + (design.tone === 'light' ? 'ig--light' : 'ig--dark')} style={{ '--bg': design.base, '--ink': design.ink }} dir={lang === 'en' ? 'ltr' : 'rtl'} lang={lang}>
+      <div className="ig-backdrop" style={{ backgroundImage: `url(${artOf(design, true)})` }} aria-hidden="true" />
+      {d.lang === 'both' && <div className="ig-tools"><button type="button" className="ig-pill" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}>{lang === 'ar' ? 'English' : 'عربي'}</button></div>}
+      <div className="ig-offp__in">
+        <section className="ig-card" id="news">
+          <p className="ig-kicker">{titleOf(d, lang)}</p>
+          <h1 className="ig-h">{newsHead(ctx.raw, null, lang)}</h1>
+          {n.was && n.was.date && <p className="ig-news__r"><Icon n="cal" size={18} /><span><s>{fmtDate(n.was.date, lang)}</s></span></p>}
+          <p className="ig-offp__t">{t.newsOff}</p>
+          {n.note && <p className="ig-quote">{n.note}</p>}
+          {d.contact && <a className="ig-btn ig-btn--ghost" href={`https://wa.me/${waNum(d.contact)}`} target="_blank" rel="noopener"><Icon n="chat" size={18} />{t.newsTalk}</a>}
+        </section>
+      </div>
+    </div>
+  );
+}
+
 function Rsvp({ ctx, t, lang }) {
-  const { d, sid, guest, mine, mode } = ctx;
-  const key = sid || 'demo';
-  const local = getMyRsvp(key);
-  const first = mine ? { name: mine.n || (guest && guest.n) || '', status: mine.s, count: mine.c || 1, note: mine.note || '', ans: mine.a || {} } : local;
+  const { d, sid, guest, mode, reply: first, setReply } = ctx;
   const asks = asksOf(d);
   // «جاوب على الأسئلة» from WhatsApp (#rsvp) opens the form straight on the questions
   const [saved, setSaved] = useState(first && !(location.hash === '#rsvp' && unanswered(asks, first.status, first.ans, true).length) ? first : null);
@@ -181,6 +282,10 @@ function Rsvp({ ctx, t, lang }) {
   const [note, setNote] = useState((first && first.note) || '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  // answered from the change-of-plans card, or asked from there to open the form
+  const known = useRef(first && first.at);
+  useEffect(() => { if (first && first.at !== known.current) { known.current = first.at; setSaved(first); setSt(first.status); if (first.count) setCount(Math.min(max, first.count)); } }, [first && first.at]);
+  useEffect(() => { if (ctx.formN) setSaved(null); }, [ctx.formN]);
   const submit = async (e) => {
     e.preventDefault();
     const said = {};
@@ -189,9 +294,9 @@ function Rsvp({ ctx, t, lang }) {
     if (!r.name) return;
     setBusy(true); setErr('');
     try {
-      if (mode === 'live') await api('rsvp', { body: { id: sid, gid: guest ? guest.gid : '', name: r.name, s: st, c: r.count, note, a: said } });
-      saveMyRsvp(key, r); setSaved(r);
-    } catch (e2) { setErr(errText(e2)); }
+      const kept = await sendReply(ctx, r);
+      setReply(kept); setSaved(kept);
+    } catch (e2) { if (planChanged(e2)) { setErr(t.newsReload); reloadNews(); } else setErr(errText(e2)); }
     setBusy(false);
   };
   const left = saved ? unanswered(asks, saved.status, saved.ans, true) : [];
@@ -200,7 +305,7 @@ function Rsvp({ ctx, t, lang }) {
       <>
         <section className="ig-card ig-thanks" role="status" id="rsvp-done">
           <span className="ig-check"><Icon n="check" size={30} sw={2.6} /></span>
-          <h3>{t.thanks}</h3>
+          <h3>{beforeNews(saved, d) ? t.newsOld : t.thanks}</h3>
           <p>{saved.status === 'yes' ? (lang === 'en' ? `See you there${saved.count > 1 ? `, party of ${saved.count}` : ''}!` : saved.count > 1 ? `مستنيينكم، ${folks(saved.count)}!` : 'مستنيينك!') : saved.status === 'maybe' ? (lang === 'en' ? 'Let them know when you decide.' : 'عرّفهم أول ما تتأكد.') : (lang === 'en' ? 'Thank you for letting them know.' : 'شكرًا إنك عرّفتهم.')}</p>
           {asks.some((a) => (saved.ans || {})[a.id]) && <ul className="ig-hask__said">{asks.filter((a) => (saved.ans || {})[a.id]).map((a) => <li key={a.id}><span>{a.q}</span> <b>{saved.ans[a.id]}</b></li>)}</ul>}
           {left.length > 0 && <div className="ig-hask__left"><p>{t.askLeft(left.length)}</p><button type="button" className="ig-btn ig-btn--sm" onClick={() => setSaved(null)}>{t.askGo}</button></div>}
@@ -450,6 +555,7 @@ function App() {
           const r = await api('inv', { q: { id: sid, g: q.get('g'), s: q.get('s'), p: q.get('p') } });
           if (r.status !== 'live') { setStatus({ kind: 'pending', design: r.design }); return; }
           c = { mode: 'live', sid, d: { ...r.data, gallery: r.gallery || [] }, guest: r.guest, gifts: r.gifts || {}, mine: r.mine };
+          if (r.news) c.d.news = r.news;
         } catch (e) { setStatus({ kind: e.status === 404 ? 'missing' : 'pending' }); return; }
       } else if (q.get('preview')) {
         const p = getPreview();
@@ -465,10 +571,13 @@ function App() {
       setLang(q.get('lang') === 'en' && c.d.lang === 'both' ? 'en' : L);
       document.title = `${titleOf(c.d)} | طلّة`;
       if (c.mode === 'live' && ls.read('talla.opened.' + c.sid, false)) setOpened(true);
-      if (['#album', '#pass', '#rsvp'].includes(location.hash)) setOpened(true);
+      if (c.d.opener === 'none') setOpened(true);                   // nothing to tap: the details are there from the start
+      if (['#album', '#pass', '#rsvp', '#news'].includes(location.hash)) setOpened(true);
+      c.raw = c.d;                                                  // before a split event is narrowed to this guest's party
       const sp = c.d.split;
       if (sp && c.guest && c.guest.p === 2) c.d = { ...c.d, date: sp.date || c.d.date, time: sp.time || c.d.time, venue: sp.venue, address: sp.address, map: sp.map, party: sp.l2 };
       else if (sp && c.guest && c.guest.p === 1) c.d = { ...c.d, party: sp.l1 };
+      c.reply = replyOf(c);
       setCtx(c);
       track('view', { content_type: 'invitation', content_name: c.d.design });
     })();
@@ -489,11 +598,11 @@ function App() {
   };
   const toggleMusic = () => { const a = audio.current; if (!a) return; if (playing) { a.pause(); setPlaying(false); } else startMusic(); };
   useEffect(() => {
-    if (!opened || !['#album', '#pass', '#rsvp'].includes(location.hash)) return undefined;
+    if (!opened || !['#album', '#pass', '#rsvp', '#news'].includes(location.hash)) return undefined;
     // #pass (the reminder before the event) lands on the entry pass, or on the RSVP form if the guest hasn't replied;
     // #rsvp (the hosts' questions) lands on the form, or on the saved reply if there's nothing left to answer
     const by = (id) => document.getElementById(id);
-    const tm = setTimeout(() => { const el = location.hash === '#pass' ? by('pass') || by('rsvp') : location.hash === '#rsvp' ? by('rsvp') || by('rsvp-done') : by('album'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 450);
+    const tm = setTimeout(() => { const el = location.hash === '#pass' ? by('pass') || by('rsvp') : location.hash === '#rsvp' ? by('rsvp') || by('rsvp-done') : location.hash === '#news' ? by('news') : by('album'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 450);
     return () => clearTimeout(tm);
   }, [opened, !!ctx]);
 
@@ -502,7 +611,10 @@ function App() {
   const { d, mode, guest, sid } = ctx;
   const t = T[lang];
   const design = designById(d.design);
-  if (new URLSearchParams(location.search).get('std') === '1') {
+  const news = newsOf(d);
+  const hold = onHold(d);
+  if (news && news.k === 'off') return <Cancelled ctx={ctx} t={t} lang={lang} setLang={setLang} />;
+  if (!hold && new URLSearchParams(location.search).get('std') === '1') {
     return (
       <div className={'ig ig-std ' + (design.tone === 'light' ? 'ig--light' : 'ig--dark')} style={{ '--bg': design.base, '--ink': design.ink }} dir={lang === 'en' ? 'ltr' : 'rtl'} lang={lang}>
         <div className="ig-backdrop" style={{ backgroundImage: `url(${artOf(design, true)})` }} aria-hidden="true" />
@@ -525,8 +637,8 @@ function App() {
   const song = d.music === 'custom' && sid ? `/api/t?a=song&id=${sid}&v=${d.songV || 1}` : musicUrl(d.music);
   const o = occById(d.occ);
   const mono = o.two && !d.hideBride ? `${(d.n1 || o.d1).trim()[0] || ''} ${(d.n2 || o.d2).trim()[0] || ''}` : (d.hideBride ? (d.n2 || o.d2) : (d.n1 || o.d1)).trim()[0] || '';
-  const ctxL = { ...ctx, lang };
   const over = eventOver(d);
+  const ctxL = { ...ctx, lang, over, setReply: (reply) => setCtx((c) => ({ ...c, reply, formN: 0 })), formN: ctx.formN || 0, openForm: () => setCtx((c) => ({ ...c, formN: (c.formN || 0) + 1 })) };
   const onOpen = () => {
     startMusic();
     if (mode === 'live') ls.write('talla.opened.' + sid, true);
@@ -545,12 +657,13 @@ function App() {
       </div>
       <div className="ig-col">
         <div className="ig-cover">
-          <Invitation design={design} occ={d.occ} n1={d.n1} n2={d.n2} date={d.date} time={d.time} venue={d.venue} lang={lang} font={d.font} still={d.still} hideBride={d.hideBride} line={(lang === 'en' ? d.lineEn : d.line) || undefined} />
+          <Invitation design={design} occ={d.occ} n1={d.n1} n2={d.n2} date={d.date} time={d.time} venue={hold ? t.newsSoon : d.venue} lang={lang} font={d.font} still={d.still} hideBride={d.hideBride} line={(lang === 'en' ? d.lineEn : d.line) || undefined} />
           {!opened && <Opener fixed kind={d.opener || design.opener} seal={design.seal} guest={guest ? guest.n : ''} lang={lang} mono={mono} onOpen={onOpen} />}
-          {opened && <a className="ig-more" href="#details"><span>{t.more}</span><Icon n="arrow" size={16} style={{ transform: 'rotate(-90deg)' }} /></a>}
+          {opened && <a className={'ig-more' + (news && !over ? ' ig-more--news' : '')} href="#details"><span>{news && !over ? newsHead(ctx.raw, guest ? { party: guest.p } : null, lang) : t.more}</span><Icon n="arrow" size={16} style={{ transform: 'rotate(-90deg)' }} /></a>}
         </div>
         {opened && (
           <div className="ig-body" id="details">
+            <NewsCard ctx={ctxL} t={t} lang={lang} />
             {guest && (
               <section className="ig-card ig-guest">
                 <p className="ig-kicker">{t.welcome}</p>
@@ -561,13 +674,13 @@ function App() {
             {(d.message || d.hosts) && <section className="ig-card ig-msg">{d.hosts && <p className="ig-kicker">{t.hosts} {d.hosts}</p>}{d.message && <p className="ig-quote">{d.message}</p>}</section>}
             {d.gallery && d.gallery.length > 0 && <Gallery ids={d.gallery} t={t} />}
             {over ? <AfterParty d={d} t={t} /> : d.date && <Countdown d={d} t={t} lang={lang} />}
-            {streamOk(d.stream) && <LiveStream d={d} t={t} lang={lang} demo={mode === 'demo'} />}
-            {d.program && d.program.length > 0 && (
+            {!hold && streamOk(d.stream) && <LiveStream d={d} t={t} lang={lang} demo={mode === 'demo'} />}
+            {!hold && d.program && d.program.length > 0 && (
               <section className="ig-card"><h3 className="ig-h">{t.program}</h3>
                 <ul className="ig-prog">{d.program.map((p, i) => <li key={i}><span>{p.title}</span><b>{fmtTime(p.time, lang).replace('الساعة ', '')}</b></li>)}</ul>
               </section>
             )}
-            {(d.venue || d.address) && (
+            {!hold && (d.venue || d.address) && (
               <section className="ig-card"><h3 className="ig-h">{d.party || (d.split && d.split.l1) || t.place}</h3>
                 <p className="ig-venue"><Icon n="pin" size={22} /><span><b>{d.venue}</b>{d.address && <><br />{d.address}</>}</span></p>
                 <p className="ig-when">{fmtDate(d.date, lang)}، {fmtTime(d.time, lang)}</p>
@@ -580,7 +693,7 @@ function App() {
                 {d.dress && <p className="ig-dress"><b>{t.dress}:</b> {d.dress}</p>}
               </section>
             )}
-            {d.split && !d.party && (d.split.venue || d.split.address) && (
+            {!hold && d.split && !d.party && (d.split.venue || d.split.address) && (
               <section className="ig-card"><h3 className="ig-h">{d.split.l2}</h3>
                 <p className="ig-venue"><Icon n="pin" size={22} /><span><b>{d.split.venue}</b>{d.split.address && <><br />{d.split.address}</>}</span></p>
                 <p className="ig-when">{fmtDate(d.split.date || d.date, lang)}، {fmtTime(d.split.time || d.time, lang)}</p>
@@ -595,7 +708,7 @@ function App() {
                 <ol className="ig-story">{d.story.map((s, i) => <li key={i}><b>{num(s.year, lang)}</b><span>{s.text}</span></li>)}</ol>
               </section>
             )}
-            {!over && <Rsvp ctx={ctxL} t={t} lang={lang} />}
+            {!over && !hold && <Rsvp ctx={ctxL} t={t} lang={lang} />}
             <Gifts ctx={ctxL} t={t} lang={lang} />
             <Faq d={d} t={t} />
             <Social ctx={ctxL} t={t} />

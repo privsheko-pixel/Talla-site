@@ -102,7 +102,12 @@ export const DESIGNS = [
   { id: 'tannoura', ar: 'ليلة التنورة', en: 'Tannoura Night', occ: ['henna', 'gather'], style: 'eg', opener: 'curtain', foil: 'gold', ink: '#FBEFD8', soft: '#E0CBB8', zone: [9, 42], seal: 'wine', tone: 'dark', base: '#1E1230', look: 'classic', fx: 'sparkle', fxc: ['#FFE7A6', '#FFB268', '#7FD8D2'], music: 'zaffa' },
   { id: 'thuraya', ar: 'ثريا اللؤلؤ', en: 'Pearl Chandelier', occ: ['wedding', 'bday'], style: 'kw', opener: 'curtain', foil: 'gold', ink: '#1F3F5B', soft: '#56718A', zone: [44, 89.5], pad: 14, seal: 'navy', tone: 'light', base: '#C3D7E1', look: 'classic', fx: 'sparkle', fxc: ['#FFFFFF', '#FFE7A6'] },
   { id: 'salsal', ar: 'لوحة صلصال', en: 'Plasticine Rainbow', occ: ['sebou', 'bday'], style: 'eg', opener: 'ribbon', foil: 'none', ink: '#1D5280', soft: '#4C7690', zone: [20, 55], seal: 'blush', tone: 'light', base: '#BFE6F1', look: 'modern', font: 'modern', fx: 'confetti', fxc: ['#E2483D', '#F9CF3E', '#67B95E', '#369FD3', '#8A63B8'] },
-  { id: 'sarawat', ar: 'جبال السروات', en: 'Sarawat Mountains', occ: ['wedding', 'sebou'], style: 'sa', opener: 'seal', foil: 'gold', ink: '#1B4548', soft: '#5B7677', zone: [9, 53], seal: 'gold', tone: 'light', base: '#D5E2E0', look: 'classic', font: 'naskh', fx: 'sparkle', fxc: ['#E9C46A', '#F6E3A8'] }
+  { id: 'sarawat', ar: 'جبال السروات', en: 'Sarawat Mountains', occ: ['wedding', 'sebou'], style: 'sa', opener: 'seal', foil: 'gold', ink: '#1B4548', soft: '#5B7677', zone: [9, 53], seal: 'gold', tone: 'light', base: '#D5E2E0', look: 'classic', font: 'naskh', fx: 'sparkle', fxc: ['#E9C46A', '#F6E3A8'] },
+  // fxin: the effect stays inside a circle (centre x %, centre y %, radius in % of the card's width); ts: all the text a
+  // little smaller, about its own middle; bal: the line above the names splits evenly when it takes two lines
+  { id: 'snowglobe', ar: 'كورة التلج', en: 'Cairo Snow Globe', occ: ['gather', 'bday'], style: 'eg', opener: 'ribbon', foil: 'gold', ink: '#FFF6E4', soft: '#D9E4F6', zone: [22.5, 51.5], pad: 18, ts: 0.92, bal: true, seal: 'navy', tone: 'dark', base: '#22140D', look: 'classic', fx: 'snow', fxc: ['#FFFFFF'], fxin: [50, 42.75, 38.6], music: 'dream' },
+  { id: 'liquidgold', ar: 'ذهب سايل', en: 'Liquid Gold', occ: ['grad', 'engage'], style: 'ae', opener: 'seal', foil: 'gold', ink: '#3B2C18', soft: '#7C6B52', zone: [25, 75], pad: 18, bal: true, seal: 'gold', tone: 'light', base: '#E6DCCD', look: 'classic', font: 'naskh', fx: 'sparkle', fxc: ['#FFE7A6', '#FFFFFF'] },
+  { id: 'jalwa', ar: 'الجلوة', en: 'The Jalwa Cloth', occ: ['henna', 'katb'], style: 'kw', opener: 'curtain', foil: 'gold', ink: '#0E4A34', soft: '#6B6650', zone: [43, 89], pad: 13, ts: 0.95, bal: true, seal: 'gold', tone: 'light', base: '#F2E2CC', look: 'classic', font: 'naskh', fx: 'petals', fxc: ['#D8486F', '#F3B4C1', '#FFFFFF'] }
 ];
 
 export const OPENERS = [
@@ -217,9 +222,10 @@ export function fmtDate(iso, lang = 'ar') {
   return `${DAYS[wd]} ${arNum(d)} ${MONTHS[m - 1]} ${arNum(y)}`;
 }
 
-// the event counts as over 8 hours after the start of its last party (weddings run late into the night)
+// the event counts as over 8 hours after the start of its last party (weddings run late into the night);
+// one that was postponed or cancelled never took place
 export function eventOver(d, now = Date.now()) {
-  if (!d || !d.date) return false;
+  if (!d || !d.date || (d.news && d.news.k !== 'moved')) return false;
   const parts = [[d.date, d.time]];
   if (d.split && d.split.date) parts.push([d.split.date, d.split.time || d.time]);
   const starts = parts.map(([dt, tm]) => new Date(`${dt}T${tm || '20:00'}:00`).getTime()).filter((n) => !Number.isNaN(n));
