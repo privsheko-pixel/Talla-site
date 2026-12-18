@@ -100,7 +100,10 @@ const PATTERNS = [
   [/^اتفكّر (\d+) من (\d+)$/, (m) => `Reminded ${m[1]} of ${m[2]}`],
   [/^اتبعت البث لـ ?(\d+) من (\d+)$/, (m) => `Stream link sent to ${m[1]} of ${m[2]}`],
   [/^اتبلّغ (\d+) من (\d+)$/, (m) => `Told ${m[1]} of ${m[2]}`],
-  [/^أكدوا بعد التغيير (\d+) من (\d+)$/, (m) => `${m[1]} of ${m[2]} confirmed after the change`]
+  [/^أكدوا بعد التغيير (\d+) من (\d+)$/, (m) => `${m[1]} of ${m[2]} confirmed after the change`],
+  [/^(\d+) كارت، (\d+) ورقة A4$/, (m) => `${m[1]} card${m[1] === '1' ? '' : 's'} · ${m[2]} A4 page${m[2] === '1' ? '' : 's'}`],
+  [/^بنجهّز الكروت (\d+) من (\d+)…$/, (m) => `Preparing cards: ${m[1]} of ${m[2]}…`],
+  [/^اطبع (\d+) كارت أو أقل في المرة الواحدة\.$/, (m) => `Print ${m[1]} cards or fewer at a time.`]
 ];
 
 export function trText(raw) {

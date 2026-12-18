@@ -9,6 +9,7 @@ import { qrPath } from './qr.js';
 import { EN, LANG } from './i18n.js';
 import { seatsOf, seatCfg, capOf, tableList, nextLabel, usage, autoSeat, seatBoard, MAX_PER } from './seating.js';
 import { StoryKit } from './storykit.jsx';
+import { PrintCards } from './printkit.jsx';
 import { ExtrasPanel, ExtrasShop, addonState } from './extras.jsx';
 import { useHostAlerts, AlertsBox, AlertsNudge } from './hostalerts.jsx';
 import { onIOS } from './push.js';
@@ -20,7 +21,7 @@ import { NewsForm, NewsPanel, NewsNudge, toldOf, knowsOf } from './newskit.jsx';
 
 const ST = { pending: ['لسه ماتبعتش', '#8F80BF'], sent: ['اتبعت', '#7FB2FF'], opened: ['فتح الدعوة', '#B79CFF'], yes: ['جاي', '#FFC53D'], maybe: ['يمكن', '#FF9AC4'], no: ['مش جاي', '#8E8AA8'] };
 const SRC = [['wa', 'واتساب'], ['ig', 'إنستجرام'], ['tt', 'تيك توك'], ['fb', 'فيسبوك'], ['sms', 'رسالة SMS'], ['qr', 'QR مطبوع'], ['link', 'لينك مباشر']];
-const SRC_SEEN = [...SRC, ['st', 'صورة الستوري']];   // where opens came from, including the story picture's QR and link
+const SRC_SEEN = [...SRC, ['st', 'صورة الستوري'], ['pc', 'الكروت المطبوعة']];   // where opens came from, including the story picture's QR and link and the printed cards
 const normPhone = (p) => { let d = (p || '').replace(/[^\d+]/g, ''); if (d.startsWith('+')) d = d.slice(1); if (d.startsWith('00')) d = d.slice(2); if (d.startsWith('0')) d = '20' + d.slice(1); return d; };
 const namesOf = (inv, en) => { const o = occById(inv.occ); const a = inv.hideBride && o.two ? inv.n2 || o.d2 : inv.n1 || o.d1; const b = o.two && !inv.hideBride ? inv.n2 || o.d2 : ''; return b ? (en ? `${a} & ${b}` : `${a} و${b}`) : a; };
 const title = (inv) => `${occById(inv.occ).ar} ${namesOf(inv, false)}`;
@@ -164,7 +165,7 @@ function Queue({ inv, list, kind, onSent, onClose }) {
   );
 }
 
-function Guests({ inv, setInv, gs, live, show, asks }) {
+function Guests({ inv, setInv, gs, live, show, asks, onCards }) {
   const [waOn, setWaOn] = useState(false);
   const [auto, setAuto] = useState('');
   useEffect(() => { getConfig().then((c) => setWaOn(!!c.wa)); }, []);
@@ -230,6 +231,7 @@ function Guests({ inv, setInv, gs, live, show, asks }) {
           <input ref={fileRef} type="file" accept=".csv,.txt,.vcf,.vcard,text/csv,text/plain,text/vcard,text/x-vcard" hidden onChange={async (e) => { const f = e.target.files[0]; if (f) await fromFile(f); e.target.value = ''; }} />
           {others.length > 0 && <button type="button" className="btn btn--ghost btn--sm" onClick={() => setCopyFrom(true)}><Icon n="users" size={16} />من دعوة تانية</button>}
           {gs.length > 0 && <button type="button" className="btn btn--ghost btn--sm" onClick={exportCsv}><Icon n="card" size={16} />نزّل القايمة Excel</button>}
+          {gs.length > 0 && onCards && <button type="button" className="btn btn--ghost btn--sm" onClick={onCards}><Icon n="print" size={16} />اطبع كروت ورق</button>}
         </div>
         {!canPick && <p className="dim db-hint">{ios ? 'على الآيفون: من «جهات الاتصال» افتح «القوائم»، ودوس مطوّل على القايمة واختار «تصدير»، وارفع الملف من «من ملف».' : 'تقدر كمان ترفع ملف جهات الاتصال (vcf) اللي بيطلع من «تصدير» في جهات اتصال موبايلك.'}</p>}
       </div>
@@ -569,7 +571,7 @@ function Thanks({ inv, setInv, gs, live, show }) {
   );
 }
 
-function Overview({ inv, setInv, gs, host, live, show, onPic, onShop, onAnswers, onPlan, plan }) {
+function Overview({ inv, setInv, gs, host, live, show, onPic, onCards, onShop, onAnswers, onPlan, plan }) {
   const now = useNow(60000);
   const yes = gs.filter((g) => g.status === 'yes');
   const extra = host ? Object.entries(host.rsvps || {}).filter(([k]) => k.startsWith('x:')).map(([, r]) => r) : [];
@@ -617,6 +619,7 @@ function Overview({ inv, setInv, gs, host, live, show, onPic, onShop, onAnswers,
             <a className="btn btn--ghost btn--sm" href={wallUrl(inv)} target="_blank" rel="noopener"><Icon n="photo" size={16} />شاشة الصور للقاعة</a>
             <button type="button" className="btn btn--ghost btn--sm" onClick={() => setPrint(true)}><Icon n="qr" size={16} />كارت QR للترابيزات</button>
             {onPic && <button type="button" className="btn btn--ghost btn--sm" onClick={onPic}><Icon n="photo" size={16} />صورة للستوري والبوست</button>}
+            {onCards && <button type="button" className="btn btn--ghost btn--sm" onClick={onCards}><Icon n="print" size={16} />كروت ورق للطباعة</button>}
           </div>
         </div>
       )}
@@ -984,6 +987,7 @@ function App() {
   }, []);
   const inv = list.find((x) => x.id === sel);
   const [pic, setPic] = useState(false);
+  const [cards, setCards] = useState(false);
   const [shop, setShop] = useState(null);
   const invRef = useRef(inv);
   invRef.current = inv;
@@ -1116,6 +1120,7 @@ function App() {
               {live && <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { await copyText(inviteUrl(inv)); show('اتنسخ لينك الدعوة'); }}><Icon n="link" size={16} />لينك الدعوة</button>}
               {live && !hold && <a className="btn btn--ghost btn--sm" href={'https://wa.me/?text=' + encodeURIComponent((inv.lang === 'en' ? 'Save the date! ' : 'احفظوا الميعاد! ') + inviteUrl(inv) + '?std=1')} target="_blank" rel="noopener"><Icon n="cal" size={16} />ابعت «احفظ الميعاد»</a>}
               {(live || inv.demo) && !hold && <button type="button" className="btn btn--ghost btn--sm" onClick={() => setPic(true)}><Icon n="photo" size={16} />صورة للستوري</button>}
+              {(live || inv.demo) && !hold && <button type="button" className="btn btn--ghost btn--sm" onClick={() => setCards(true)}><Icon n="print" size={16} />كروت ورق</button>}
               <a className="btn btn--ghost btn--sm" href={live ? inviteUrl(inv, null, 'link') + '&p=1' : '/i?demo=' + inv.design + '&occ=' + inv.occ} target="_blank" rel="noopener"><Icon n="eye" size={16} />افتحها</a>
               {!inv.demo && <a className="btn btn--ghost btn--sm" href={'/create?id=' + inv.id}><Icon n="edit" size={16} />عدّل</a>}
               {!inv.demo && inv.sid && <button type="button" className={'btn btn--ghost btn--sm ha-btn' + (alerts.s === 'on' ? ' is-on' : '')} onClick={() => setAlOpen(true)}><Icon n="bell" size={16} />التنبيهات{alerts.s === 'on' && <i className="ha-dot" role="img" aria-label="شغالة" />}</button>}
@@ -1126,8 +1131,8 @@ function App() {
           <div className="chips db-tabs" role="tablist">
             {[['ov', 'نظرة عامة'], ['gs', `الضيوف (${arNum(inv.guests.length)})`], ['tb', 'الترابيزات'], ['rp', 'الردود'], ['al', 'الألبوم'], ['door', 'وضع الباب'], ['rep', 'التقرير']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className="chip" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
           </div>
-          {tab === 'ov' && <Overview inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live} show={show} onPic={hold ? null : () => setPic(true)} onPlan={() => setPlanOpen(true)} plan={plan} onShop={(ids) => setShop(ids)} onAnswers={asks.length ? () => setTab('rp') : null} />}
-          {tab === 'gs' && <Guests inv={inv} setInv={setInv} gs={gs} live={live || inv.demo} show={show} asks={asks} />}
+          {tab === 'ov' && <Overview inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live} show={show} onPic={hold ? null : () => setPic(true)} onCards={hold ? null : () => setCards(true)} onPlan={() => setPlanOpen(true)} plan={plan} onShop={(ids) => setShop(ids)} onAnswers={asks.length ? () => setTab('rp') : null} />}
+          {tab === 'gs' && <Guests inv={inv} setInv={setInv} gs={gs} live={live || inv.demo} show={show} asks={asks} onCards={(live || inv.demo) && !hold ? () => setCards(true) : null} />}
           {tab === 'tb' && <Seating key={inv.id} inv={inv} setInv={setInv} gs={gs} show={show} />}
           {tab === 'rp' && <Replies key={inv.id} inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live || !!inv.demo} show={show} asks={asks} />}
           {tab === 'al' && <AlbumTab inv={inv} live={live} show={show} />}
@@ -1137,6 +1142,7 @@ function App() {
       </div>
       {planOpen && <Modal label="تغيير في المناسبة" onClose={() => setPlanOpen(false)} size={560}><NewsForm inv={inv} show={show} onDone={(r) => { planDone(r); setPlanOpen(false); setTab('ov'); show('اتحفظ. ابعت الخبر لضيوفك من هنا.'); setTimeout(() => { const el = document.getElementById('news'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 120); }} /></Modal>}
       {alOpen && <Modal label="التنبيهات" onClose={() => setAlOpen(false)} size={460}><AlertsBox inv={inv} al={alerts} show={show} /></Modal>}
+      {cards && <Modal label="كروت ورق للطباعة" onClose={() => setCards(false)} size={880}><PrintCards inv={inv} gs={gs} show={show} /></Modal>}
       {pic && <Modal label="صورة للستوري" onClose={() => setPic(false)} size={880}><StoryKit inv={inv} title={title(inv)} show={show} video={vstate} onVideo={live ? () => { setPic(false); setShop(['video']); } : null} /></Modal>}
       {shop && <Modal label="زوّد دعوتك" onClose={() => setShop(null)} size={640}><ExtrasShop key={shop.join()} inv={inv} host={inv.demo ? null : host} title={title(inv)} pre={shop} show={show} onDone={(r) => { setHost((h) => (h ? { ...h, extras: r.extras } : h)); refresh(); }} /></Modal>}
       {toast}

@@ -18,18 +18,18 @@ const COPY = {
   gulf: { std: 'احفظوا الموعد', invite: 'يسعدنا حضوركم', scan: 'امسح الرمز وافتح الدعوة', made: 'صُممت بحب على طلّة' },
   en: { std: 'Save the date', invite: 'You are invited', scan: 'Scan to open the invitation', made: 'Made with love on Talla' }
 };
-const isGulfDesign = (d) => ['sa', 'kw', 'ae', 'gulf'].includes(styleOf(d));
+export const isGulfDesign = (d) => ['sa', 'kw', 'ae', 'gulf'].includes(styleOf(d));
 
 /* ---------- canvas helpers ---------- */
 const imgCache = new Map();
-const loadImg = (src) => {
+export const loadImg = (src) => {
   if (!imgCache.has(src)) imgCache.set(src, new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => { imgCache.delete(src); ok(null); }; im.src = src; }));
   return imgCache.get(src);
 };
-function rrect(g, x, y, w, h, r) {
+export function rrect(g, x, y, w, h, r) {
   g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
 }
-function wrap(g, text, maxW) {
+export function wrap(g, text, maxW) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
   const lines = [];
   let cur = '';
@@ -48,8 +48,8 @@ function balanced(g, text, maxW) {
   for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (wrap(g, text, mid).length > lines.length) lo = mid; else hi = mid; }
   return wrap(g, text, hi);
 }
-const spacing = (g, v) => { if ('letterSpacing' in g) g.letterSpacing = v; };
-async function fontsReady() {
+export const spacing = (g, v) => { if ('letterSpacing' in g) g.letterSpacing = v; };
+export async function fontsReady() {
   const specs = ['700 40px "Aref Ruqaa"', '400 40px Amiri', '700 40px Amiri', '400 40px Alexandria', '500 40px Alexandria', '600 40px Alexandria', '700 40px Alexandria', 'italic 500 40px Cormorant', '600 40px Cormorant'];
   try { await Promise.all(specs.map((f) => document.fonts.load(f))); } catch (e) { /* system fonts will do */ }
 }
@@ -88,7 +88,7 @@ const FOIL_FALLBACK = { gold: ['#E9C46A', '#FFF1C4', '#B8892E'], rose: ['#E3A58E
 /* ---------- the invitation itself, as the guest page lays it out ---------- */
 const nameSize = (t) => { const L = (t || '').length; return L <= 4 ? 16 : L <= 6 ? 14 : L <= 9 ? 11.5 : L <= 13 ? 9 : 7.5; };
 
-async function drawCard(g, d, o, x, y, w, h, radius) {
+export async function drawCard(g, d, o, x, y, w, h, radius) {
   const art = await loadImg(artOf(d));
   g.save();
   rrect(g, x, y, w, h, radius); g.clip();
@@ -255,7 +255,7 @@ function qrTile(g, link, x, y, size) {
   g.fillStyle = '#16110D';
   m.forEach((row, j) => row.forEach((v, i) => { if (v) g.fillRect(x + off + i * cell, y + off + j * cell, cell, cell); }));
 }
-function mark(g, cx, cy, size, color, hole) {
+export function mark(g, cx, cy, size, color, hole) {
   const s = size * 0.55;
   g.save(); g.translate(cx, cy); g.fillStyle = color;
   g.fillRect(-s / 2, -s / 2, s, s); g.rotate(Math.PI / 4); g.fillRect(-s / 2, -s / 2, s, s);

@@ -1302,6 +1302,27 @@ html[lang=en] .h1,html[lang=en] .h2,html[lang=en] .h3{letter-spacing:-.01em}
   .pk-print,.pk-print *{visibility:visible}
   .pk-print img{display:block;width:190mm;height:auto;margin:0 auto;break-inside:avoid}
 }
+/* ---------- paper cards for guests (dashboard) ---------- */
+.pc-list{list-style:none;margin:8px 0 0;padding:6px;max-height:210px;overflow:auto;border-radius:14px;border:1px solid var(--line2);background:rgba(255,244,230,.03)}
+.pc-list li label{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;padding:7px 8px;border-radius:10px;cursor:pointer;font-size:15px}
+.pc-list li label:hover{background:rgba(255,244,230,.05)}
+.pc-list input{width:18px;height:18px;flex:none;accent-color:var(--gold)}
+.pc-list small{font-size:12px}
+.pc-nophone{color:#FF9AC4}
+.pc-sel{display:flex;align-items:center;gap:14px;margin-top:6px;font-size:14px}
+.pc-count{margin:0;font-weight:700;color:var(--gold)}
+.pc-pv img{max-height:min(66vh,600px)}
+.pc-print{display:none}
+@media (max-width:760px){.pc-pv img{max-height:46vh}}
+@media print{
+  body:has(>.pc-print){background:#fff!important}
+  body:has(>.pc-print)>*:not(.pc-print){display:none!important}
+  body>.pc-print{display:block;background:#fff}
+  .pc-print,.pc-print *{visibility:visible}
+  .pc-sheet{display:flex;justify-content:center;align-items:center;gap:5mm;height:268mm;break-after:page;page-break-after:always;break-inside:avoid}
+  .pc-sheet:last-child{break-after:auto;page-break-after:auto}
+  .pc-card{display:block;width:90mm;height:auto;outline:.2mm dashed #b5b5b5;outline-offset:1mm}
+}
 /* ---------- seating plan (dashboard › tables) ---------- */
 .db-seat{display:grid;gap:16px;padding-bottom:84px}
 .db-seat__ctl{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-top:16px}

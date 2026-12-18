@@ -26,7 +26,7 @@ const MAX_DATA = 80000; // invitation content JSON
 const MAX_PROOF = 1400000; // screenshot data URL
 const MAX_MEDIA = 600000; // one photo / voice note, base64
 const MAX_ALBUM = 600;
-const SRC = ['wa', 'ig', 'tt', 'fb', 'sms', 'qr', 'link', 'x', 'st'];
+const SRC = ['wa', 'ig', 'tt', 'fb', 'sms', 'qr', 'link', 'x', 'st', 'pc'];   // pc: the printed paper cards
 
 class HttpError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
 const fail = (code, msg) => { throw new HttpError(code, msg); };
