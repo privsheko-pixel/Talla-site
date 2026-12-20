@@ -6,7 +6,7 @@ import { occById, fmtDate, fmtTime, arNum, MUSIC, loadDesigns, eventOver, design
 import { listInvites, saveInvite, deleteInvite, addGuests, mergeGuests, canPickContacts, pickContacts, parseVcf, isVcf, guestListsBesides, inviteUrl, entryUrl, doorUrl, wallUrl, pullHost, pushGuests, pushContent, newId, streamOk, platformOf } from './store.js';
 import { api, errText, blobToB64, getConfig, shrinkImage } from './api.js';
 import { qrPath } from './qr.js';
-import { EN, LANG } from './i18n.js';
+import { EN, LANG, t } from './i18n.js';
 import { seatsOf, seatCfg, capOf, tableList, nextLabel, usage, autoSeat, seatBoard, MAX_PER } from './seating.js';
 import { StoryKit } from './storykit.jsx';
 import { PrintCards } from './printkit.jsx';
@@ -18,6 +18,7 @@ import { AnswersBoard, AnswersReport, AnswerLines, asksFor, stillToAnswer } from
 import { partsFor, startOf, whenOf } from './when.js';
 import { newsOf, onHold, newsMsg, newsVals } from './news.js';
 import { NewsForm, NewsPanel, NewsNudge, toldOf, knowsOf } from './newskit.jsx';
+import { KeepPanel, KeepBook } from './keepkit.jsx';
 
 const ST = { pending: ['لسه ماتبعتش', '#8F80BF'], sent: ['اتبعت', '#7FB2FF'], opened: ['فتح الدعوة', '#B79CFF'], yes: ['جاي', '#FFC53D'], maybe: ['يمكن', '#FF9AC4'], no: ['مش جاي', '#8E8AA8'] };
 const SRC = [['wa', 'واتساب'], ['ig', 'إنستجرام'], ['tt', 'تيك توك'], ['fb', 'فيسبوك'], ['sms', 'رسالة SMS'], ['qr', 'QR مطبوع'], ['link', 'لينك مباشر']];
@@ -571,7 +572,7 @@ function Thanks({ inv, setInv, gs, live, show }) {
   );
 }
 
-function Overview({ inv, setInv, gs, host, live, show, onPic, onCards, onShop, onAnswers, onPlan, plan }) {
+function Overview({ inv, setInv, gs, host, live, show, onPic, onCards, onShop, onAnswers, onPlan, plan, onAlbum }) {
   const now = useNow(60000);
   const yes = gs.filter((g) => g.status === 'yes');
   const extra = host ? Object.entries(host.rsvps || {}).filter(([k]) => k.startsWith('x:')).map(([, r]) => r) : [];
@@ -600,6 +601,7 @@ function Overview({ inv, setInv, gs, host, live, show, onPic, onCards, onShop, o
       {!news && !over && inv.prev && seen && <NewsNudge prev={inv.prev} inv={inv} onTell={() => plan('moved')} onSkip={() => plan('skip')} />}
       {nq && <Queue inv={inv} list={nq} kind="news" onSent={newsTools.send} onClose={() => setNq(null)} />}
       {over && <Thanks inv={inv} setInv={setInv} gs={gs} live={live || !!inv.demo} show={show} />}
+      {over && live && host && host.albumCount > 0 && onAlbum && <p className="nw-start kp-nudge"><Icon n="photo" size={18} /><span>ضيوفكم سابولكم ذكريات حلوة في الألبوم.</span><button type="button" className="xs-link" onClick={onAlbum}>نزّلوها واطبعوا كتاب التهاني</button></p>}
       {!over && eveWindow(inv, now) && <Eve inv={inv} setInv={setInv} gs={gs} live={live || !!inv.demo} show={show} />}
       {!over && !hold && streamOk(inv.stream) && <LivePanel inv={inv} setInv={setInv} gs={gs} live={live || !!inv.demo} show={show} />}
       <div className="db-stats">
@@ -688,13 +690,16 @@ function Replies({ inv, setInv, gs, host, live, show, asks }) {
 
 function AlbumTab({ inv, live, show }) {
   const [items, setItems] = useState([]);
-  const load = async () => { if (!live) return; try { const r = await api('album', { q: { id: inv.sid } }); setItems(r.items || []); } catch (e) { /* ignore */ } };
+  const [book, setBook] = useState(false);
+  const load = async () => { if (!live) return; try { const r = await api('album', { q: { id: inv.sid, all: 1 } }); setItems(r.items || []); } catch (e) { /* ignore */ } };
   useEffect(() => { load(); const iv = setInterval(load, 20000); return () => clearInterval(iv); }, [inv.sid]);
   const del = async (x) => { if (!confirm('تمسح ده من الألبوم؟')) return; try { await api('mdel', { body: { id: inv.sid, key: inv.key, mid: x.mid } }); setItems(items.filter((y) => y.mid !== x.mid)); } catch (e) { show(errText(e)); } };
   if (!live) return <div className="db-note"><Icon n="photo" size={18} />الألبوم بيشتغل بعد تفعيل الدعوة: الضيوف بيرفعوا صور ورسايل صوتية وتهاني، وكلها بتظهر هنا.</div>;
   const photos = items.filter((x) => x.k === 'p'); const voices = items.filter((x) => x.k === 'v'); const wishes = items.filter((x) => x.k === 'w');
   return (
     <div>
+      <KeepPanel inv={inv} items={items} title={title(inv)} show={show} onBook={() => setBook(true)} />
+      {book && <Modal label="كتاب التهاني" onClose={() => setBook(false)} size={880}><KeepBook inv={inv} items={items} title={title(inv)} titleEn={titleEn(inv)} show={show} /></Modal>}
       <div className="chips" style={{ marginBottom: 14 }}><a className="btn btn--gold btn--sm" href={wallUrl(inv)} target="_blank" rel="noopener"><Icon n="photo" size={16} />افتح شاشة الصور للقاعة</a></div>
       <h3 style={{ fontSize: 18 }}>الصور ({arNum(photos.length)})</h3>
       <div className="db-album">{photos.map((p) => <figure key={p.mid}><a href={`/api/t?a=m&mid=${p.mid}`} target="_blank" rel="noopener"><img src={`/api/t?a=m&mid=${p.mid}`} alt={p.by} loading="lazy" /></a><figcaption>{p.by}<button type="button" aria-label="امسح" onClick={() => del(p)}><Icon n="trash" size={14} /></button></figcaption></figure>)}{!photos.length && <p className="dim">لسه محدش رفع صور.</p>}</div>
@@ -1131,7 +1136,7 @@ function App() {
           <div className="chips db-tabs" role="tablist">
             {[['ov', 'نظرة عامة'], ['gs', `الضيوف (${arNum(inv.guests.length)})`], ['tb', 'الترابيزات'], ['rp', 'الردود'], ['al', 'الألبوم'], ['door', 'وضع الباب'], ['rep', 'التقرير']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className="chip" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
           </div>
-          {tab === 'ov' && <Overview inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live} show={show} onPic={hold ? null : () => setPic(true)} onCards={hold ? null : () => setCards(true)} onPlan={() => setPlanOpen(true)} plan={plan} onShop={(ids) => setShop(ids)} onAnswers={asks.length ? () => setTab('rp') : null} />}
+          {tab === 'ov' && <Overview inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live} show={show} onPic={hold ? null : () => setPic(true)} onCards={hold ? null : () => setCards(true)} onPlan={() => setPlanOpen(true)} plan={plan} onShop={(ids) => setShop(ids)} onAnswers={asks.length ? () => setTab('rp') : null} onAlbum={() => setTab('al')} />}
           {tab === 'gs' && <Guests inv={inv} setInv={setInv} gs={gs} live={live || inv.demo} show={show} asks={asks} onCards={(live || inv.demo) && !hold ? () => setCards(true) : null} />}
           {tab === 'tb' && <Seating key={inv.id} inv={inv} setInv={setInv} gs={gs} show={show} />}
           {tab === 'rp' && <Replies key={inv.id} inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live || !!inv.demo} show={show} asks={asks} />}

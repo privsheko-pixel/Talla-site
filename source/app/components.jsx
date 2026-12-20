@@ -51,6 +51,7 @@ const P = {
   card: 'M3 6h18v12H3zM3 10h18M7 15h4',
   print: 'M7 9V3h10v6M7 18H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M7 14h10v7H7z',
   wallet: 'M3 7h16v12H3zM3 7l12-3v3M15 13h3',
+  download: 'M12 3v12M7 10l5 5 5-5M4 17v3h16v-3',
   camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
   phone: 'M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z'
 };
@@ -183,7 +184,7 @@ export function Invitation({ design, occ = 'wedding', n1, n2, date = '2027-05-13
   const a = hide ? ((n2 || '').trim() || d2) : (n1 || '').trim() || d1;
   const b = (n2 || '').trim() || d2 || '';
   if (hide && !line) line = lang === 'en' ? 'invite you to celebrate the wedding of' : 'يتشرّفون بدعوتكم لحفل زفاف';
-  const dust = useMemo(() => seeded(d.fx === 'snow' ? 46 : 14, d.id.length * 7 + 3), [d.id]);
+  const dust = useMemo(() => seeded(d.fx === 'snow' ? 46 : d.fx === 'rain' ? 34 : 14, d.id.length * 7 + 3), [d.id]);
   const en = lang === 'en';
   const nameCls = 'inv__name foil foil--' + d.foil + (en ? ' inv__en' : '');
   const f = font || d.font || '';
@@ -194,7 +195,7 @@ export function Invitation({ design, occ = 'wedding', n1, n2, date = '2027-05-13
       <img className="inv__bg" src={artOf(d, small)} alt="" loading={small ? 'lazy' : 'eager'} decoding="async" />
       <div className="inv__sheen" />
       {d.tone === 'dark' && !still && !d.fx && <div className="dust" aria-hidden="true">{dust.map((p, i) => <i key={i} style={{ left: p.l + '%', top: p.t + '%', animationDelay: p.d + 's', transform: `scale(${p.s})` }} />)}</div>}
-      {d.fx && !still && !small && <div className={'fx fx--' + d.fx} style={d.fxin ? { clipPath: `circle(${d.fxin[2]}cqw at ${d.fxin[0]}% ${d.fxin[1]}%)` } : undefined} aria-hidden="true">{dust.map((p, i) => <i key={i} style={{ left: p.l + '%', top: d.fx === 'sparkle' ? p.t * 0.95 + '%' : undefined, animationDelay: -(p.d * 1.9) + 's', animationDuration: (d.fx === 'sparkle' ? 2.6 + p.s * 2 : 8 + p.s * 5) + 's', '--c': (d.fxc || ['#fff'])[i % (d.fxc || ['#fff']).length], '--r': Math.round(p.s * 300) + 'deg', '--x': ((p.l % 7) - 3) * 2 + 'cqw', '--z': p.s }} />)}</div>}
+      {d.fx && !still && !small && <div className={'fx fx--' + d.fx} style={d.fxin ? { clipPath: `circle(${d.fxin[2]}cqw at ${d.fxin[0]}% ${d.fxin[1]}%)` } : undefined} aria-hidden="true">{dust.map((p, i) => <i key={i} style={{ left: p.l + '%', top: d.fx === 'sparkle' ? p.t * 0.95 + '%' : undefined, animationDelay: -(p.d * 1.9) + 's', animationDuration: (d.fx === 'sparkle' ? 2.6 + p.s * 2 : d.fx === 'rain' ? 0.9 + p.s * 0.5 : 8 + p.s * 5) + 's', '--c': (d.fxc || ['#fff'])[i % (d.fxc || ['#fff']).length], '--r': Math.round(p.s * 300) + 'deg', '--x': ((p.l % 7) - 3) * 2 + 'cqw', '--z': p.s }} />)}</div>}
       <div className="inv__text" style={{ top: d.zone[0] + '%', height: d.zone[1] - d.zone[0] + '%', ...(d.pad ? { left: d.pad + '%', right: d.pad + '%' } : null), ...(d.ts ? { transform: `scale(${d.ts})` } : null) }}>
         <p className="inv__line" style={d.bal ? { textWrap: 'balance' } : undefined}>{line || (en ? o.lineEn : o.line)}</p>
         <p className={nameCls} style={{ '--nsize': nameSize(a) + 'cqw' }}>{a}</p>

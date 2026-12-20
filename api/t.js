@@ -453,7 +453,8 @@ A.gdel = async (req, q, b) => {
 A.album = async (req, q) => {
   const inv = await loadInv(q.id);
   if (inv.st !== 'live') return { items: [] };
-  const ids = (await db(['LRANGE', K.album(inv.id), 0, 299])) || [];
+  // the guest page shows the newest 300; the hosts' album tab asks for all of it, to keep everything
+  const ids = (await db(['LRANGE', K.album(inv.id), 0, q.all ? MAX_ALBUM - 1 : 299])) || [];
   if (!ids.length) return { items: [] };
   const metas = await db(['HMGET', K.albumMeta(inv.id), ...ids]);
   return { items: ids.map((mid, i) => ({ mid, ...jparse(metas[i], {}) })).filter((x) => x.k) };
