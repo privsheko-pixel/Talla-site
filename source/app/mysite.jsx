@@ -316,6 +316,7 @@ function Inbox({ s }) {
     <div className="panel">
       <h3 style={{ marginTop: 0 }}>زيارات موقعك: {total.toLocaleString('ar-EG')}</h3>
       {r.qr > 0 && <p className="dim" style={{ marginTop: -6 }}>{'جم من كارت الـQR:'} {r.qr.toLocaleString('ar-EG')}</p>}
+      <p className="ms-saves"><Icon n="user" size={18} /><span><b>{r.vcf ? `اتحفظ رقمك ${(r.vcf || 0).toLocaleString('ar-EG')} مرة` : 'لسه محدش حفظ رقمك'}</b><small className="dim">{s.phone ? `زوّارك بيحفظوا رقمك في موبايلهم بضغطة من زرار ${s.type === 'me' ? '«احفظ رقمي»' : '«احفظ رقمنا»'} في موقعك، باسمك وصورتك ولينك موقعك، فيلاقوك بسهولة وقت ما يحتاجوك.` : `ضيف رقم واتساب في «عدّل موقعك» عشان زرار ${s.type === 'me' ? '«احفظ رقمي»' : '«احفظ رقمنا»'} يظهر في موقعك.`}</small></span></p>
       {s.type !== 'me' && (<><h3>رسايل العملاء ({r.msgs.length.toLocaleString('ar-EG')})</h3>
         {!r.msgs.length && <p className="dim">لسه مفيش رسايل. أي حد يبعت استفسار من موقعك هيظهر هنا.</p>}
         <ul className="ak-rows">{r.msgs.map((x, i) => <li key={i}><span><b>{x.n || 'من غير اسم'}{x.p && <> · <a dir="ltr" href={'https://wa.me/' + x.p.replace(/\D/g, '').replace(/^0/, '20')} target="_blank" rel="noopener">{x.p}</a></>}</b><small>{x.t}</small><small>{day(x.at)}</small></span></li>)}</ul></>)}
@@ -345,7 +346,9 @@ function Editor({ site, setSite, show }) {
     for (const f of Array.from(files).slice(0, kind === 'avatar' ? 1 : 12 - (s.photos || []).length)) {
       try {
         const im = await shrinkImage(f, 1600, 0.82, 580000);
-        const r = await call('sphoto', { body: { h: s.handle, kind, mime: im.mime, data: im.data } });
+        // the profile photo also goes in small, for the contact card visitors save from the site
+        const th = kind === 'avatar' ? await shrinkImage(f, 256, 0.8, 60000).catch(() => null) : null;
+        const r = await call('sphoto', { body: { h: s.handle, kind, mime: im.mime, data: im.data, ...(th ? { thumb: th.data } : null) } });
         setS((v) => ({ ...v, photos: r.photos, avatar: r.avatar })); setSite({ ...site, ...r });
       } catch (e) { show(msg(e)); break; }
     }

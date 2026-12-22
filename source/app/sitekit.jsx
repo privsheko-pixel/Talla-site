@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Icon } from './components.jsx';
+import { Icon, copyText } from './components.jsx';
 
 // Website looks. Each one sets colours and a font for the whole site.
 export const SITE_THEMES = [
@@ -15,8 +15,10 @@ export const themeOf = (id) => SITE_THEMES.find((t) => t.id === id) || SITE_THEM
 export const LINKS = [['instagram', 'إنستجرام', 'Instagram'], ['tiktok', 'تيك توك', 'TikTok'], ['facebook', 'فيسبوك', 'Facebook'], ['snapchat', 'سناب شات', 'Snapchat'], ['x', 'إكس', 'X'], ['youtube', 'يوتيوب', 'YouTube'], ['website', 'موقع', 'Website']];
 
 const L = {
-  ar: { wa: 'كلّمني واتساب', order: 'اطلب', photos: 'الصور', videos: 'الفيديوهات', about: 'عنّي', aboutBiz: 'عن الشغل', services: 'الخدمات والأسعار', visit: 'المواعيد والعنوان', map: 'افتح الخريطة', ask: 'ابعت استفسار', name: 'اسمك', phone: 'رقمك', msg: 'رسالتك', send: 'ابعت', sent: 'وصلت رسالتك، هنرد عليك قريب.', made: 'اعمل موقعك على طلّة', watch: 'شوف الفيديو', want: 'عايز أطلب' },
-  en: { wa: 'Chat on WhatsApp', order: 'Order', photos: 'Photos', videos: 'Videos', about: 'About me', aboutBiz: 'About us', services: 'Services & prices', visit: 'Hours & address', map: 'Open map', ask: 'Send an enquiry', name: 'Your name', phone: 'Your number', msg: 'Your message', send: 'Send', sent: 'Your message was sent. We will reply soon.', made: 'Make your own site on Talla', watch: 'Watch video', want: 'I would like to order' }
+  ar: { wa: 'كلّمني واتساب', order: 'اطلب', photos: 'الصور', videos: 'الفيديوهات', about: 'عنّي', aboutBiz: 'عن الشغل', services: 'الخدمات والأسعار', visit: 'المواعيد والعنوان', map: 'افتح الخريطة', ask: 'ابعت استفسار', name: 'اسمك', phone: 'رقمك', msg: 'رسالتك', send: 'ابعت', sent: 'وصلت رسالتك، هنرد عليك قريب.', made: 'اعمل موقعك على طلّة', watch: 'شوف الفيديو', want: 'عايز أطلب',
+    save: 'احفظ رقمي', saveBiz: 'احفظ رقمنا', share: 'شارك', copied: 'اتنسخ اللينك، الزقه لأي حد.', saved: 'افتح الملف اللي نزل، والرقم هيتحفظ في جهات الاتصال.', inApp: 'لو الرقم ماتحفظش، افتح الصفحة في المتصفح (من ⋯) ودوس تاني.', soon: 'الزرارين دول بيشتغلوا للزوار بعد ما الموقع يتنشر.' },
+  en: { wa: 'Chat on WhatsApp', order: 'Order', photos: 'Photos', videos: 'Videos', about: 'About me', aboutBiz: 'About us', services: 'Services & prices', visit: 'Hours & address', map: 'Open map', ask: 'Send an enquiry', name: 'Your name', phone: 'Your number', msg: 'Your message', send: 'Send', sent: 'Your message was sent. We will reply soon.', made: 'Make your own site on Talla', watch: 'Watch video', want: 'I would like to order',
+    save: 'Save contact', saveBiz: 'Save contact', share: 'Share', copied: 'Link copied. Paste it to anyone.', saved: 'Open the file that downloaded and the contact is saved.', inApp: "If it didn't save, open this page in your browser (from the ⋯ menu) and tap again.", soon: 'These two buttons work for visitors once the site is live.' }
 };
 
 export const waNum = (p) => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (/^01\d{9}$/.test(d)) d = '2' + d; return d; };
@@ -32,14 +34,22 @@ export function embedOf(url) {
 
 export const photoUrl = (mid, local) => (local && local[mid]) || `/api/t?a=m&mid=${mid}`;
 
-// The public website. Used for the live site and the editor's preview.
-export function SiteView({ s, local, onAsk, preview }) {
+const UA = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+const IOS = /iPhone|iPad|iPod/.test(UA) || (typeof navigator !== 'undefined' && navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const IN_APP = /Instagram|FBAN|FBAV|FB_IAB|TikTok|musical_ly|BytedanceWebview|Snapchat/i.test(UA);
+// the owner as a contact card: on iPhone it opens straight in Contacts, elsewhere it downloads as a file to open
+export const vcfUrl = (h) => `/api/t?a=svcf&h=${encodeURIComponent(h || '')}${IOS ? '&i=1' : ''}`;
+
+// The public website. Used for the live site and the editor's preview (and `draft`: the owner's own look before it's live).
+export function SiteView({ s, local, onAsk, preview, draft }) {
   const t = themeOf(s.theme);
   const lang = s.lang === 'en' ? 'en' : 'ar';
   const x = L[lang];
   const [big, setBig] = useState(null);
   const [form, setForm] = useState({ name: '', phone: '', text: '' });
   const [sent, setSent] = useState(false);
+  const [note, setNote] = useState('');
+  const soon = preview || draft;
   const biz = s.type !== 'me';
   const num = waNum(s.phone);
   const waUrl = (text) => `https://wa.me/${num}?text=${encodeURIComponent(text)}`;
@@ -47,6 +57,18 @@ export function SiteView({ s, local, onAsk, preview }) {
   const vids = (s.videos || []).map((u) => ({ u, e: embedOf(u) }));
   const links = LINKS.filter(([k]) => s.links && s.links[k]);
   const href = (k, v) => (/^https?:\/\//.test(v) ? v : k === 'website' ? 'https://' + v : { instagram: 'https://instagram.com/', tiktok: 'https://www.tiktok.com/@', facebook: 'https://facebook.com/', snapchat: 'https://snapchat.com/add/', x: 'https://x.com/', youtube: 'https://youtube.com/@' }[k] + v.replace(/^@/, ''));
+  const saveContact = (e) => {
+    if (soon) { e.preventDefault(); setNote(x.soon); return; }
+    setNote(IN_APP ? x.inApp : IOS ? '' : x.saved);
+  };
+  const share = async () => {
+    if (soon) { setNote(x.soon); return; }
+    const url = location.origin + '/s/' + s.handle;
+    if (navigator.share) {
+      try { await navigator.share({ title: s.name || s.handle, url }); return; } catch (err) { if (err && err.name === 'AbortError') return; }
+    }
+    setNote((await copyText(url)) ? x.copied : url);
+  };
   const ask = async (e) => {
     e.preventDefault();
     if (preview) { setSent(true); return; }
@@ -61,6 +83,11 @@ export function SiteView({ s, local, onAsk, preview }) {
         <div className="sv-ctas">
           {num && <a className="sv-btn sv-btn--wa" href={waUrl(s.name ? (lang === 'en' ? 'Hi ' : 'أهلًا ') + s.name : '')} target="_blank" rel="noopener"><Icon n="chat" size={18} />{x.wa}</a>}
         </div>
+        <div className="sv-ctas sv-ctas--more">
+          {num && <a className="sv-btn sv-btn--soft" href={vcfUrl(s.handle)} onClick={saveContact}><Icon n="user" size={17} />{biz ? x.saveBiz : x.save}</a>}
+          <button type="button" className="sv-btn sv-btn--soft" onClick={share}><Icon n="share" size={17} />{x.share}</button>
+        </div>
+        {note && <p className="sv-note" role="status">{note}</p>}
         {links.length > 0 && <nav className="sv-links">{links.map(([k, ar, en]) => <a key={k} href={href(k, s.links[k])} target="_blank" rel="noopener"><Icon n={k === 'website' ? 'globe' : 'link'} size={15} />{lang === 'en' ? en : ar}</a>)}</nav>}
       </header>
       {photos.length > 0 && (

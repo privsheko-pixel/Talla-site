@@ -1193,7 +1193,10 @@ A.sphoto = async (req, q, b) => {
   if (b.kind !== 'avatar' && (s.photos || []).length >= 12) fail(409, 'photos full');
   const mid = 's' + rid(14);
   const ops = [['SET', K.media(mid), JSON.stringify({ mime, d: data })]];
-  if (b.kind === 'avatar') { if (s.avatar) ops.push(['DEL', K.media(s.avatar)]); s.avatar = mid; } else s.photos = [...(s.photos || []), mid];
+  // with the profile photo comes a small copy for the contact card visitors save («احفظ رقمي»)
+  const thumb = b.kind === 'avatar' && typeof b.thumb === 'string' && b.thumb.length <= 90000 && /^[A-Za-z0-9+/=]+$/.test(b.thumb) ? b.thumb : '';
+  if (thumb) ops.push(['SET', K.media(mid + 'v'), JSON.stringify({ mime: 'image/jpeg', d: thumb })]);
+  if (b.kind === 'avatar') { if (s.avatar) ops.push(['DEL', K.media(s.avatar)], ['DEL', K.media(s.avatar + 'v')]); s.avatar = mid; } else s.photos = [...(s.photos || []), mid];
   s.updated = Date.now();
   ops.push(['SET', SK.site(h), JSON.stringify(s)]);
   await dbp(ops);
@@ -1204,8 +1207,9 @@ A.sphdel = async (req, q, b) => {
   const { s } = await siteOwned(req, h);
   const mid = str(b.mid, 40);
   s.photos = (s.photos || []).filter((x) => x !== mid);
-  if (s.avatar === mid) s.avatar = '';
-  await dbp([['DEL', K.media(mid)], ['SET', SK.site(h), JSON.stringify(s)]]);
+  const ops = [['DEL', K.media(mid)]];
+  if (s.avatar === mid) { s.avatar = ''; ops.push(['DEL', K.media(mid + 'v')]); }
+  await dbp([...ops, ['SET', SK.site(h), JSON.stringify(s)]]);
   return s;
 };
 A.spay = async (req, q, b) => {
@@ -1263,17 +1267,84 @@ A.smsg = async (req, q, b) => {
   await dbp([['LPUSH', SK.inbox(h), JSON.stringify(m)], ['LTRIM', SK.inbox(h), 0, 299]]);
   return { ok: true };
 };
+// «احفظ رقمي»: the site's owner as a contact card (vCard 3.0) a visitor saves to their phone in one tap: name, number,
+// the site's link, address, accounts, and a small photo. Each save is counted for the owner, apart from the visits.
+const vEsc = (v) => String(v || '').replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/[,;]/g, (c) => '\\' + c);
+function vFold(line) {
+  // lines longer than 75 bytes are folded (CRLF and a space), never inside a character
+  const out = [];
+  let cur = '';
+  let n = 0;
+  for (const ch of line) {
+    const b = Buffer.byteLength(ch);
+    if (n + b > (out.length ? 74 : 75)) { out.push(cur); cur = ''; n = 0; }
+    cur += ch; n += b;
+  }
+  out.push(cur);
+  return out.join('\r\n ');
+}
+const SOCIAL = { instagram: 'https://instagram.com/', tiktok: 'https://www.tiktok.com/@', facebook: 'https://facebook.com/', snapchat: 'https://snapchat.com/add/', x: 'https://x.com/', youtube: 'https://youtube.com/@' };
+const linkHref = (k, v) => (/^https?:\/\//i.test(v) ? v : k === 'website' ? 'https://' + v : SOCIAL[k] + v.replace(/^@/, ''));
+function waIntl(p) {
+  let d = String(p || '').replace(/\D/g, '');
+  if (d.startsWith('00')) d = d.slice(2);
+  if (/^01\d{9}$/.test(d)) d = '2' + d;
+  return d.length >= 8 ? '+' + d : '';
+}
+function siteCard(s, url, photo) {
+  const name = s.name || s.handle;
+  const L = ['BEGIN:VCARD', 'VERSION:3.0', 'N:;' + vEsc(name) + ';;;', 'FN:' + vEsc(name)];
+  if (s.type !== 'me') L.push('ORG:' + vEsc(name), 'X-ABShowAs:COMPANY');
+  const tel = waIntl(s.phone);
+  if (tel) L.push('TEL;TYPE=CELL,VOICE:' + tel);
+  L.push('URL:' + url);
+  const links = s.links || {};
+  if (links.website) L.push('URL:' + linkHref('website', links.website));
+  for (const k of Object.keys(SOCIAL)) if (links[k]) L.push('X-SOCIALPROFILE;TYPE=' + k + ':' + linkHref(k, links[k]));
+  if (s.type !== 'me' && s.address) L.push('ADR;TYPE=WORK:;;' + vEsc(s.address) + ';;;;');
+  const note = [s.bio, s.type !== 'me' ? s.hours : ''].filter(Boolean).join('\n');
+  if (note) L.push('NOTE:' + vEsc(note));
+  if (photo) L.push('PHOTO;ENCODING=b;TYPE=' + (photo.mime === 'image/png' ? 'PNG' : 'JPEG') + ':' + photo.d);
+  L.push('END:VCARD');
+  return L.map(vFold).join('\r\n') + '\r\n';
+}
+A.svcf = async (req, q, b, res) => {
+  const h = handleOf(q.h);
+  const s = jparse(await db(['GET', SK.site(h)]));
+  if (!siteLive(s)) fail(404, 'nf');
+  await limit(req, 'vcf', 30);
+  // the small copy made when the photo was uploaded; an older photo goes in only if it is small enough
+  let photo = null;
+  if (s.avatar) {
+    const [t, big] = await dbp([['GET', K.media(s.avatar + 'v')], ['GET', K.media(s.avatar)]]);
+    const m = jparse(t) || jparse(big);
+    if (m && /^image\/(jpeg|png)$/.test(m.mime) && typeof m.d === 'string' && m.d.length <= 160000) photo = m;
+  }
+  db(['HINCRBY', SK.views(h), 'vcf', 1]).catch(() => {});
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+  const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0];
+  const file = (h.replace(/[^a-z0-9-]/g, '') || 'contact') + '.vcf';
+  const nice = (s.name || '').replace(/[\\/:*?"<>|;,\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || file.slice(0, -4);
+  res.setHeader('Content-Type', 'text/vcard; charset=utf-8');
+  // iPhone opens the card straight in Contacts when it is shown inline; elsewhere it is a file named after the site
+  res.setHeader('Content-Disposition', `${q.i === '1' ? 'inline' : 'attachment'}; filename="${file}"; filename*=UTF-8''${encodeURIComponent(nice)}.vcf`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(200).send(siteCard(s, `${proto}://${host}/s/${h}`, photo));
+  return undefined;
+};
 A.sinbox = async (req, q) => {
   const h = handleOf(q.h);
   await siteOwned(req, h);
   const [msgs, views] = await dbp([['LRANGE', SK.inbox(h), 0, 99], ['HGETALL', SK.views(h)]]);
   const v = {};
   let qr = 0;
+  let vcf = 0;
   for (let i = 0; i + 1 < (views || []).length; i += 2) {
     if (views[i] === 'qr') qr = Number(views[i + 1]) || 0;
+    else if (views[i] === 'vcf') vcf = Number(views[i + 1]) || 0;
     else v[views[i]] = Number(views[i + 1]);
   }
-  return { msgs: (msgs || []).map(jparse).filter(Boolean), views: v, qr };
+  return { msgs: (msgs || []).map(jparse).filter(Boolean), views: v, qr, vcf };
 };
 // admin
 A.asites = async (req) => {

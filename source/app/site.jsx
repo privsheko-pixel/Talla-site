@@ -23,7 +23,7 @@ function App() {
     return (
       <>
         {r.status === 'preview' && <div className="sv-banner">ده شكل موقعك. هيظهر للناس بعد الدفع والتفعيل. <a href="/mysite">ارجع للتعديل</a></div>}
-        <SiteView s={r.site} onAsk={(f) => api('smsg', { body: { h: handle, ...f } })} />
+        <SiteView s={r.site} draft={r.status === 'preview'} onAsk={(f) => api('smsg', { body: { h: handle, ...f } })} />
       </>
     );
   }
