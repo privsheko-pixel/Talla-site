@@ -19,7 +19,7 @@ const T = {
     demo: 'دي دعوة تجريبية. اعمل دعوتك', preview: 'دي معاينة دعوتك قبل النشر', hosts: 'بدعوة من', rsvpNote: 'ردّك بيوصل لأصحاب الدعوة على طول.', rsvpBy: 'ياريت تردّ قبل',
     dress: 'الدريس كود', welcome: 'أهلًا', table: 'ترابيزتك رقم', seats: 'معمول حسابك', seatsN: folks, pass: 'كود دخولك',
     passNote: 'وريه على الباب يوم الفرح. خد سكرين شوت عشان يبقى معاك.', gifts: 'قايمة الهدايا', giftsNote: 'لو حابب تجيب هدية، اختار حاجة واحجزها عشان محدش يكررها.', reserve: 'هحجزها',
-    reserved: 'محجوزة', yours: 'حجزتها انت', cash: 'هدية نقدي', copy: 'انسخ', copied: 'اتنسخ', ask: 'عندك سؤال؟', askPh: 'اكتب سؤالك…', askBtn: 'اسأل',
+    reserved: 'محجوزة', yours: 'حجزتها انت', giftUndo: 'غيّرت رأيي', giftUndoQ: (g) => `تلغي حجزك لـ«${g}»؟ هترجع متاحة لباقي الضيوف.`, giftUndone: 'اتلغى الحجز، والهدية رجعت متاحة.', cash: 'هدية نقدي', copy: 'انسخ', copied: 'اتنسخ', ask: 'عندك سؤال؟', askPh: 'اكتب سؤالك…', askBtn: 'اسأل',
     noAns: 'السؤال ده مالوش رد جاهز.', askHost: 'اسأل أصحاب الفرح على واتساب', wishes: 'دفتر التهاني', wishPh: 'اكتب تهنئتك…', wishBtn: 'ابعت التهنئة',
     std: 'احفظوا الميعاد', stdNote: 'الدعوة الكاملة هتوصلكم قريب، بكل التفاصيل.', gallery: 'صورنا', album: 'ألبوم الفرح', albumNote: 'شاركونا صوركم ورسايلكم الصوتية من اليوم، كل الصور بتتجمع هنا.', addPhotos: 'ارفع صور', record: 'سجّل رسالة صوتية', stop: 'وقّف وابعت',
     uploading: 'بيترفع…', uploaded: 'اترفعت، شكرًا!', needName: 'اكتب اسمك الأول', yourName: 'اسمك', demoOnly: 'الرفع شغال في الدعوة الحقيقية بعد النشر.',
@@ -40,7 +40,7 @@ const T = {
     demo: 'This is a sample invitation. Make yours', preview: 'This is a preview before publishing', hosts: 'Hosted by', rsvpNote: 'Your reply goes straight to the hosts.', rsvpBy: 'Kindly reply by',
     dress: 'Dress code', welcome: 'Welcome', table: 'Your table', seats: 'Seats reserved', seatsN: (n) => `${n} guests`, pass: 'Your entry pass',
     passNote: 'Show it at the door on the day. Take a screenshot to keep it handy.', gifts: 'Gift list', giftsNote: 'If you would like to bring a gift, reserve one so nobody repeats it.', reserve: 'Reserve',
-    reserved: 'Reserved', yours: 'Reserved by you', cash: 'Cash gift', copy: 'Copy', copied: 'Copied', ask: 'Got a question?', askPh: 'Type your question…', askBtn: 'Ask',
+    reserved: 'Reserved', yours: 'Reserved by you', giftUndo: 'Changed my mind', giftUndoQ: (g) => `Cancel your reservation of “${g}”? It will be free again for the other guests.`, giftUndone: 'Reservation cancelled. The gift is free again.', cash: 'Cash gift', copy: 'Copy', copied: 'Copied', ask: 'Got a question?', askPh: 'Type your question…', askBtn: 'Ask',
     noAns: 'No ready answer for that one.', askHost: 'Ask the hosts on WhatsApp', wishes: 'Guestbook', wishPh: 'Write your wishes…', wishBtn: 'Send wishes',
     std: 'Save the date', stdNote: 'The full invitation will follow soon, with all the details.', gallery: 'Our photos', album: 'Event album', albumNote: 'Share your photos and voice messages from the day. Everything gathers here.', addPhotos: 'Upload photos', record: 'Record a voice message', stop: 'Stop & send',
     uploading: 'Uploading…', uploaded: 'Uploaded, thank you!', needName: 'Write your name first', yourName: 'Your name', demoOnly: 'Uploading works on the real invitation after publishing.',
@@ -346,17 +346,33 @@ function Gifts({ ctx, t, lang }) {
   const { d, sid, guest, mode } = ctx;
   const [taken, setTaken] = useState(ctx.gifts || {});
   const [mineG, setMineG] = useState(() => ls.read('talla.gift.' + (sid || 'demo'), []));
+  // the token that lets this browser take its own reservation back (only reservations made here have one)
+  const [keys, setKeys] = useState(() => ls.read('talla.giftk.' + (sid || 'demo'), {}));
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
   const list = d.gifts || [];
   if (!list.length && !d.cash) return null;
+  const keep = (m, ks) => { setMineG(m); ls.write('talla.gift.' + (sid || 'demo'), m); setKeys(ks); ls.write('talla.giftk.' + (sid || 'demo'), ks); };
   const reserve = async (g) => {
     let name = guest ? guest.n : (getMyRsvp(sid || 'demo') || {}).name;
     if (!name) { name = window.prompt(t.yourName) || ''; if (!name.trim()) return; }
-    setBusy(g.id);
+    setBusy(g.id); setMsg('');
     try {
-      if (mode === 'live') { const r = await api('gift', { body: { id: sid, gift: g.id, name } }); if (r.taken) { setTaken({ ...taken, [g.id]: true }); setMsg(lang === 'en' ? 'Someone reserved it just now.' : 'حد حجزها قبلك بثواني.'); setBusy(''); return; } }
-      const m = [...mineG, g.id]; setMineG(m); ls.write('talla.gift.' + (sid || 'demo'), m); setTaken({ ...taken, [g.id]: true });
+      let k = 'demo';
+      if (mode === 'live') { const r = await api('gift', { body: { id: sid, gift: g.id, name, gid: guest ? guest.gid : '' } }); if (r.taken) { setTaken({ ...taken, [g.id]: true }); setMsg(lang === 'en' ? 'Someone reserved it just now.' : 'حد حجزها قبلك بثواني.'); setBusy(''); return; } k = r.k || ''; }
+      keep([...mineG, g.id], k ? { ...keys, [g.id]: k } : keys); setTaken({ ...taken, [g.id]: true });
+    } catch (e) { setMsg(errText(e)); }
+    setBusy('');
+  };
+  const undo = async (g) => {
+    if (!window.confirm(t.giftUndoQ(g.name))) return;
+    setBusy(g.id); setMsg('');
+    try {
+      if (mode === 'live') await api('giftoff', { body: { id: sid, gift: g.id, k: keys[g.id] } });
+      const ks = { ...keys }; delete ks[g.id];
+      keep(mineG.filter((x) => x !== g.id), ks);
+      const tk = { ...taken }; delete tk[g.id]; setTaken(tk);
+      setMsg(t.giftUndone);
     } catch (e) { setMsg(errText(e)); }
     setBusy('');
   };
@@ -370,7 +386,7 @@ function Gifts({ ctx, t, lang }) {
           return (
             <li key={g.id}>
               <span><Icon n="gift" size={20} /><b>{g.name}</b>{g.link && <a href={g.link} target="_blank" rel="noopener nofollow" className="ig-link">{lang === 'en' ? 'see it' : 'شوفها'}</a>}</span>
-              {mine ? <em className="ig-tag ig-tag--mine">{t.yours}</em> : tk ? <em className="ig-tag">{t.reserved}</em> : <button type="button" className="ig-btn ig-btn--sm" disabled={busy === g.id} onClick={() => reserve(g)}>{t.reserve}</button>}
+              {mine ? <span className="ig-gift__mine"><em className="ig-tag ig-tag--mine">{t.yours}</em>{keys[g.id] && <button type="button" className="ig-link" disabled={busy === g.id} onClick={() => undo(g)}>{t.giftUndo}</button>}</span> : tk ? <em className="ig-tag">{t.reserved}</em> : <button type="button" className="ig-btn ig-btn--sm" disabled={busy === g.id} onClick={() => reserve(g)}>{t.reserve}</button>}
             </li>
           );
         })}

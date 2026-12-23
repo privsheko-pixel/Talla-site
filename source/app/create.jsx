@@ -356,10 +356,11 @@ function App() {
   useEffect(() => { const e = step >= 1 && step < 4 ? 'start' : step === 4 ? 'pay' : ''; if (e && !sent.current[e]) { sent.current[e] = 1; hit(e); } }, [step]);
   useEffect(() => { if (step > 0 || inv.n1) saveInvite(inv); }, [inv, step]);
   useEffect(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); if (step === 4 && !live) track('start', { value: PRICES.inv[0], currency: 'EGP' }); }, [step]);
-  // «ضيف سؤال» in «دعواتي» opens the details step right on the guests' questions
+  // «ضيف سؤال» and «عدّل القايمة» in «دعواتي» open the details step right on the guests' questions or the gift list
   useEffect(() => {
-    if (location.hash !== '#asks') return undefined;
-    const tm = setTimeout(() => { const el = document.getElementById('asks'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); history.replaceState(null, '', location.pathname + location.search); }, 600);
+    const at = { '#asks': 'asks', '#gifts': 'gifts' }[location.hash];
+    if (!at) return undefined;
+    const tm = setTimeout(() => { const el = document.getElementById(at); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); history.replaceState(null, '', location.pathname + location.search); }, 600);
     return () => clearTimeout(tm);
   }, []);
   const [dstyle, setDstyle] = useState('all');
@@ -560,7 +561,7 @@ function App() {
 
               <AskRows inv={inv} upd={upd} />
 
-              <p className="cr-label">قايمة الهدايا (اختياري)</p>
+              <p className="cr-label" id="gifts">قايمة الهدايا (اختياري)</p>
               <Rows items={inv.gifts || []} setItems={(v) => upd({ gifts: v })} a="name" b="link" pa="الهدية" pb="لينك (اختياري)" wideA add={() => ({ id: newId(5), name: '', link: '' })} />
               <label className="field cr-wide" style={{ marginTop: 12 }}>هدية نقدي (اختياري)<input className="input" value={inv.cash || ''} placeholder="إنستاباي: name@instapay أو رقم محفظة" onChange={(e) => upd({ cash: e.target.value })} /></label>
             </div>

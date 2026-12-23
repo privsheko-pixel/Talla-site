@@ -4,8 +4,9 @@
 //
 //   /api/t?a=<action>
 //
-// Public:  health, inv, rsvp, gift, media, album, m, gate
-// Host:    submit, host, save, news (a new date, a postponement or a cancellation), mdel, checkin (host key or door key), door,
+// Public:  health, inv, rsvp, gift, giftoff (a guest takes back their own gift reservation), media, album, m, gate
+// Host:    submit, host, save, news (a new date, a postponement or a cancellation), mdel, giftrel (free a reserved gift),
+//          checkin (host key or door key), door,
 //          hpushq, hpush, hpushdel, hpushtest (alerts on the hosts' own devices), hman (their home-screen app)
 // Admin:   orders, proof, decide, stats, analytics, ainv, aedit, adel, users, useradd, userdel,
 //          partnerput, partnerdel, payout, dzput, dzdel, setconfig, adminconfig,
@@ -379,6 +380,19 @@ A.rsvp = async (req, q, b) => {
   return { ok: true, at: r.at };
 };
 
+// The gift list: a guest reserves a gift so nobody else brings the same one. The reservation keeps who made it (and
+// their guest id when they came from their own link) and a private token, handed only to the browser that reserved,
+// that lets that guest take it back. The hosts hear about both, and can free a gift themselves from «دعواتي».
+const giftName = (inv, id) => str((((inv.data && inv.data.gifts) || []).find((g) => g.id === id) || {}).name, 80);
+// what the hosts see of each reservation: who, when and which guest (never the guest's token)
+function hostGifts(raw) {
+  const out = {};
+  for (const [id, v] of Object.entries(asObj(raw))) {
+    const x = jparse(v, {}) || {};
+    out[id] = { by: x.by || '', at: Number(x.at) || 0, ...(x.gid ? { gid: x.gid } : null) };
+  }
+  return out;
+}
 A.gift = async (req, q, b) => {
   await limit(req, 'gift', 20);
   const inv = await loadInv(b.id);
@@ -386,8 +400,34 @@ A.gift = async (req, q, b) => {
   const gifts = (inv.data && inv.data.gifts) || [];
   const gift = str(b.gift, 24);
   if (!gifts.some((g) => g.id === gift)) fail(404, 'gift');
-  const ok = await db(['HSETNX', K.gifts(inv.id), gift, JSON.stringify({ by: str(b.name, 60), at: Date.now() })]);
-  return { ok: !!ok, taken: !ok };
+  const name = str(b.name, 60).trim();
+  let gid = str(b.gid, 24);
+  if (gid && !(await db(['HEXISTS', K.guests(inv.id), gid]))) gid = '';
+  const k = crypto.randomBytes(12).toString('hex');
+  const ok = await db(['HSETNX', K.gifts(inv.id), gift, JSON.stringify({ by: name, at: Date.now(), gid: gid || undefined, k })]);
+  if (ok) await hostsHear(inv, { kind: 'gift', who: name, gift: giftName(inv, gift) });
+  return ok ? { ok: true, taken: false, k } : { ok: false, taken: true };
+};
+// the guest who reserved changes their mind (only with the token their browser got when they reserved)
+A.giftoff = async (req, q, b) => {
+  await limit(req, 'gift', 20);
+  const inv = await loadInv(b.id);
+  if (inv.st !== 'live') fail(409, 'not live');
+  const gift = str(b.gift, 24);
+  const cur = jparse(await db(['HGET', K.gifts(inv.id), gift]));
+  if (!cur) return { ok: true };
+  const k = str(b.k, 40);
+  if (!cur.k || !k || sha(cur.k) !== sha(k)) fail(403, 'not yours');
+  await db(['HDEL', K.gifts(inv.id), gift]);
+  await hostsHear(inv, { kind: 'giftoff', who: cur.by, gift: giftName(inv, gift) });
+  return { ok: true };
+};
+// the hosts free a reserved gift (the guest changed their mind by phone, or reserved by mistake)
+A.giftrel = async (req, q, b) => {
+  const inv = await loadInv(b.id);
+  hostOk(inv, b.key);
+  await db(['HDEL', K.gifts(inv.id), str(b.gift, 24)]);
+  return { ok: true, gifts: hostGifts(await db(['HGETALL', K.gifts(inv.id)])) };
 };
 
 A.media = async (req, q, b) => {
@@ -619,8 +659,7 @@ A.host = async (req, q) => {
   ]);
   const rsvps = {};
   for (const [k, v] of Object.entries(asObj(rs))) rsvps[k] = jparse(v, {});
-  const gifts = {};
-  for (const [k, v] of Object.entries(asObj(gf))) gifts[k] = jparse(v, {});
+  const gifts = hostGifts(gf);
   const opens = {};
   for (const [k, v] of Object.entries(asObj(op))) opens[k] = Number(v) || 0;
   const checkins = {};
@@ -1495,6 +1534,16 @@ function hostText(inv, e, en, total) {
   } else if (e.kind === 'photo' || e.kind === 'voice') {
     m.title = en ? (e.kind === 'voice' ? 'A voice message in your album' : 'New photos in your album') : e.kind === 'voice' ? 'رسالة صوتية جديدة في الألبوم' : 'صور جديدة في الألبوم';
     m.body = en ? 'From ' + who : 'من ' + who; m.url = at('al'); m.tag = 'a-' + inv.id;
+  } else if (e.kind === 'gift' || e.kind === 'giftoff') {
+    const g = str(e.gift, 80) || (en ? 'A gift' : 'هدية');
+    if (e.kind === 'gift') {
+      m.title = en ? `“${g}” was reserved from your gift list` : `اتحجزت «${g}» من قايمة الهدايا`;
+      m.body = en ? 'By ' + who : 'باسم ' + who;
+    } else {
+      m.title = en ? `“${g}” is free again on your gift list` : `«${g}» رجعت متاحة في قايمة الهدايا`;
+      m.body = en ? `${who} cancelled the reservation` : `الحجز اللي باسم ${who} اتلغى`;
+    }
+    m.url = at('ov') + '#gifts'; m.tag = 'g-' + inv.id + '-' + sha(g).slice(0, 8);
   } else if (e.kind === 'extra') {
     const names = e.ids.map((i) => (en ? ADDON_EN[i] : ADDON_AR[i]) || i).join(en ? ', ' : ' و');
     m.title = e.ok ? (en ? `Switched on: ${names}` : `الخدمة اتفعّلت: ${names}`) : en ? 'Your add-on transfer needs another look' : 'تحويل الخدمة محتاج مراجعة';
@@ -1592,7 +1641,7 @@ A.hman = async (req, q, b, res) => {
   return undefined;
 };
 
-const WRITE = new Set(['news', 'hpushq', 'hpush', 'hpushdel', 'hpushtest', 'pushsub', 'pushdel', 'pushtest','submit', 'more', 'mdecide', 'rsvp', 'gift', 'media', 'save', 'mdel', 'checkin', 'decide', 'setconfig', 'songput', 'wasend', 'setup', 'login', 'logout', 'passwd', 'useradd', 'userdel', 'partnerput', 'partnerdel', 'payout', 'hit', 'aedit', 'adel', 'dzput', 'dzdel', 'gput', 'gdel', 'signup', 'ssave', 'sphoto', 'sphdel', 'spay', 'smsg', 'sdecide']);
+const WRITE = new Set(['news', 'hpushq', 'hpush', 'hpushdel', 'hpushtest', 'pushsub', 'pushdel', 'pushtest','submit', 'more', 'mdecide', 'rsvp', 'gift', 'giftoff', 'giftrel', 'media', 'save', 'mdel', 'checkin', 'decide', 'setconfig', 'songput', 'wasend', 'setup', 'login', 'logout', 'passwd', 'useradd', 'userdel', 'partnerput', 'partnerdel', 'payout', 'hit', 'aedit', 'adel', 'dzput', 'dzdel', 'gput', 'gdel', 'signup', 'ssave', 'sphoto', 'sphdel', 'spay', 'smsg', 'sdecide']);
 
 module.exports = async function handler(req, res) {
   const q = req.query || {};

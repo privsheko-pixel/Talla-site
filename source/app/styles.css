@@ -639,6 +639,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .ig--light .ig-gifts li{background:rgba(120,80,40,.05)}
 .ig-gifts li>span{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .ig-gifts .ig-link{margin:0;font-size:13px}
+.ig-gift__mine{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0}
+.ig-gift__mine .ig-link{font-size:12px;opacity:.8}
 .ig-tag{font-style:normal;font-size:13px;padding:4px 12px;border-radius:999px;background:rgba(128,128,128,.2)}
 .ig-tag--mine{background:var(--gold);color:#140A33;font-weight:700}
 .ig-cash{margin-top:16px;padding:14px;border-radius:16px;border:1.5px dashed rgba(128,128,128,.4)}
@@ -1538,6 +1540,15 @@ html[lang=en] .h1,html[lang=en] .h2,html[lang=en] .h3{letter-spacing:-.01em}
 .db-ans b{display:inline;color:var(--text);font-weight:600}
 .db-feedh{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:0 0 10px}
 @media print{.db-ans b{color:#000}}
+/* the gift list in «دعواتي»: who reserved what */
+.db-gifts__n{font-size:13px;padding:4px 12px;border-radius:999px;background:rgba(255,197,61,.14);color:var(--gold);white-space:nowrap}
+.db-gifts__list{margin-top:8px}
+.db-gifts__list li>span{min-width:0}
+.db-gifts__list li small{display:block;margin-top:2px}
+.db-gifts__list li.is-taken small{color:var(--gold)}
+.db-gifts__list .btn{flex-shrink:0}
+.db-gift{display:flex;align-items:center;gap:5px;color:var(--gold);margin-top:3px}
+@media print{.db-gifts__n{background:none;color:#140A33;border:1px solid #ccc}.db-gifts__list li.is-taken small,.db-gift{color:#140A33}}
 /* ---------- change of plans ---------- */
 .ig-news{border-color:rgba(233,180,76,.65);box-shadow:0 0 0 1px rgba(233,180,76,.2),0 14px 44px rgba(233,180,76,.16)}
 .ig--light .ig-news{border-color:rgba(190,130,40,.6);box-shadow:0 0 0 1px rgba(190,130,40,.16),0 14px 40px rgba(150,100,30,.14)}

@@ -101,7 +101,7 @@ const thankable = (g) => g.status === 'yes' || g.checkedIn;
 /* WhatsApp sending shared by the guest list, the reminder and the thank-you panels: opens the chat with the message ready, then marks the guest */
 function waTools(inv, setInv, live, show, asks = []) {
   const msgFor = (g, kind) => {
-    const vals = { name: g.name, title: msgLang(inv) === 'en' ? titleEn(inv) : title(inv), link: inviteUrl(inv, g, 'wa') + (kind === 'thanks' && hasAlbum(inv) ? '#album' : kind === 'eve' ? '#pass' : kind === 'ask' ? '#rsvp' : kind === 'news' ? '#news' : '') };
+    const vals = { name: g.name, title: msgLang(inv) === 'en' ? titleEn(inv) : title(inv), link: inviteUrl(inv, g, 'wa') + (kind === 'thanks' && hasAlbum(inv) ? '#album' : kind === 'eve' ? '#pass' : kind === 'ask' ? '#rsvp' : kind === 'news' ? '#news' : ''), gift: (g.gifts || []).join(msgLang(inv) === 'en' ? ' and ' : ' و') };
     const extra = kind === 'eve' ? eveVals(inv, g) : kind === 'live' ? { when: eveVals(inv, g).when, stream: (inv.stream || '').trim() } : kind === 'ask' ? { questions: (unanswered(asks, g.status, g.ans).length ? unanswered(asks, g.status, g.ans) : asks).map((a) => '• ' + a.q).join('\n') } : kind === 'news' ? newsVals(inv, g, voice(inv)) : null;
     return fillMsg((TPL[kind] || TPL.invite)(inv), extra ? { ...vals, ...extra } : vals);
   };
@@ -115,16 +115,25 @@ function waTools(inv, setInv, live, show, asks = []) {
   return { msgFor, send };
 }
 
+// the gifts each guest reserved from the gift list (when they reserved from their own link), by guest id
+function giftsByGuest(inv, host) {
+  const names = Object.fromEntries((inv.gifts || []).filter((g) => g && g.name).map((g) => [g.id, g.name]));
+  const by = {};
+  for (const [id, r] of Object.entries((host && host.gifts) || {})) if (r && r.gid && names[id]) (by[r.gid] = by[r.gid] || []).push(names[id]);
+  return by;
+}
+
 function derive(inv, host) {
   const gs = inv.guests || [];
   const news = newsOf(inv);
   const moved = news && news.k === 'moved' ? news.at : 0;          // a reply from before this was to the old plan
-  if (!host) return gs.map((g) => ({ ...g, opens: 0, ans: g.ans || {}, stale: !!moved && ['yes', 'maybe'].includes(g.status) }));
+  if (!host) return gs.map((g) => ({ ...g, opens: 0, ans: g.ans || {}, gifts: [], stale: !!moved && ['yes', 'maybe'].includes(g.status) }));
+  const gb = giftsByGuest(inv, host);
   return gs.map((g) => {
     const r = host.rsvps && host.rsvps[g.id];
     const opens = (host.opens && host.opens['g:' + g.id]) || 0;
     const status = r ? r.s : host.openAt && host.openAt[g.id] ? 'opened' : g.sentAt ? 'sent' : ['yes', 'no', 'maybe'].includes(g.status) ? g.status : 'pending';
-    return { ...g, status, count: r ? r.c : g.status === 'yes' ? g.count || 1 : 0, note: r ? r.note : '', ans: (r && r.a) || {}, replied: r ? r.at : 0, stale: !!(moved && r && r.s !== 'no' && r.at < moved), opens, checkedIn: !!(host.checkins && host.checkins[g.id]) };
+    return { ...g, status, count: r ? r.c : g.status === 'yes' ? g.count || 1 : 0, note: r ? r.note : '', ans: (r && r.a) || {}, replied: r ? r.at : 0, stale: !!(moved && r && r.s !== 'no' && r.at < moved), opens, checkedIn: !!(host.checkins && host.checkins[g.id]), gifts: gb[g.id] || [] };
   });
 }
 
@@ -213,7 +222,8 @@ function Guests({ inv, setInv, gs, live, show, asks, onCards }) {
   const exportCsv = () => {
     // what guests typed is text: a cell that starts like a formula gets a quote so Excel doesn't run it
     const txt0 = (v) => (/^[=+\-@]/.test(v || '') ? "'" + v : v || '');
-    const rows = [['الاسم', 'الموبايل', 'المجموعة', 'الترابيزة', 'الحالة', 'العدد', 'وصل', 'كلمة', 'اللينك', ...asks.map((a) => a.q)]].concat(gs.map((g) => [txt0(g.name), g.phone, txt0(g.group), txt0(g.table), ST[g.status][0], g.status === 'yes' ? g.count || 1 : '', g.checkedIn ? 'أيوه' : '', txt0(g.note), live ? inviteUrl(inv, g) : '', ...asks.map((a) => txt0(g.ans[a.id]))]));
+    const hasGifts = (inv.gifts || []).some((x) => x && x.name);
+    const rows = [['الاسم', 'الموبايل', 'المجموعة', 'الترابيزة', 'الحالة', 'العدد', 'وصل', 'كلمة', 'اللينك', ...(hasGifts ? ['الهدية'] : []), ...asks.map((a) => a.q)]].concat(gs.map((g) => [txt0(g.name), g.phone, txt0(g.group), txt0(g.table), ST[g.status][0], g.status === 'yes' ? g.count || 1 : '', g.checkedIn ? 'أيوه' : '', txt0(g.note), live ? inviteUrl(inv, g) : '', ...(hasGifts ? [txt0((g.gifts || []).join('، '))] : []), ...asks.map((a) => txt0(g.ans[a.id]))]));
     const csv = '﻿' + rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = `ضيوف-${title(inv)}.csv`; a.click();
   };
@@ -283,7 +293,7 @@ function Guests({ inv, setInv, gs, live, show, asks, onCards }) {
           <tbody>
             {shown.map((g) => (
               <tr key={g.id}>
-                <td><b>{g.name}</b><small className="dim" style={{ display: 'block' }}>{[g.group, g.phone].filter(Boolean).join(' · ')}{g.opens ? ` · فتحها ${arNum(g.opens)}×` : ''}{g.eveAt && !g.thankedAt ? ' · اتفكّر ✓' : ''}{g.thankedAt ? ' · اتشكر ✓' : ''}{g.liveAt && !g.thankedAt ? ' · اتبعتله البث ✓' : ''}{news && toldOf(g, news) ? ' · اتبلّغ بالتغيير ✓' : ''}</small>{g.note && <small style={{ display: 'block', color: 'var(--gold)' }}>«{g.note}»</small>}<AnswerLines asks={asks} ans={g.ans} /></td>
+                <td><b>{g.name}</b><small className="dim" style={{ display: 'block' }}>{[g.group, g.phone].filter(Boolean).join(' · ')}{g.opens ? ` · فتحها ${arNum(g.opens)}×` : ''}{g.eveAt && !g.thankedAt ? ' · اتفكّر ✓' : ''}{g.thankedAt ? ' · اتشكر ✓' : ''}{g.liveAt && !g.thankedAt ? ' · اتبعتله البث ✓' : ''}{news && toldOf(g, news) ? ' · اتبلّغ بالتغيير ✓' : ''}</small>{g.note && <small style={{ display: 'block', color: 'var(--gold)' }}>«{g.note}»</small>}{g.gifts && g.gifts.length > 0 && <small className="db-gift"><Icon n="gift" size={13} /><span className="notr">{g.gifts.join('، ')}</span></small>}<AnswerLines asks={asks} ans={g.ans} /></td>
                 <td><span className="db-pill" style={{ color: ST[g.status][1], borderColor: ST[g.status][1] }}>{ST[g.status][0]}{g.status === 'yes' && g.count > 1 ? ` · ${arNum(g.count)}` : ''}</span>{g.stale && <small className="db-stale">قبل التغيير</small>}
                   {!g.replied && <select className="db-st" value={['yes', 'no', 'maybe'].includes(g.status) ? g.status : ''} onChange={(e) => setG(g, { status: e.target.value || 'pending' })} aria-label={'سجّل رد ' + g.name + ' بنفسك'}><option value="">سجّل الرد بنفسك</option><option value="yes">جاي</option><option value="maybe">يمكن</option><option value="no">مش جاي</option></select>}
                 </td>
@@ -565,6 +575,7 @@ function Thanks({ inv, setInv, gs, live, show }) {
         <div style={{ marginTop: 12 }}>
           <label className="field">رسالة الشكر<textarea className="textarea" rows="5" value={inv.waThanks || defThanks(inv)} onChange={(e) => setInv({ ...inv, waThanks: e.target.value })} /></label>
           <p className="dim" style={{ fontSize: 13, margin: '8px 0 0' }}>{'{name}'} اسم الضيف، {'{link}'} لينكه الشخصي، {'{title}'} اسم المناسبة.</p>
+          {(inv.gifts || []).some((x) => x && x.name) && <p className="dim" style={{ fontSize: 13, margin: '6px 0 0' }}>{'{gift}'} الهدية اللي حجزها من قايمتكم. السطر اللي فيه بيتشال لوحده من رسالة اللي محجزش.</p>}
         </div>
       )}
       {queue && <Queue inv={inv} list={queue} kind="thanks" onSent={send} onClose={() => setQueue(null)} />}
@@ -572,7 +583,56 @@ function Thanks({ inv, setInv, gs, live, show }) {
   );
 }
 
-function Overview({ inv, setInv, gs, host, live, show, onPic, onCards, onShop, onAnswers, onPlan, plan, onAlbum }) {
+// The gift list: which gifts guests reserved from their invitation and under whose name, so the hosts know what's
+// coming and whom to thank. A reservation can be freed here (a guest changed their mind on the phone). In the report it
+// prints without the buttons.
+function GiftBoard({ inv, host, live, show, onGifts, print }) {
+  const [busy, setBusy] = useState('');
+  const list = (inv.gifts || []).filter((g) => g && g.name);
+  if (!list.length) return null;
+  const res = (host && host.gifts) || {};
+  const byId = Object.fromEntries((inv.guests || []).map((g) => [g.id, g.name]));
+  const who = (r) => (r.gid && byId[r.gid]) || r.by || t('ضيف', 'a guest');
+  const taken = list.filter((g) => res[g.id]);
+  const day = (at) => new Date(at).toLocaleDateString(EN ? 'en-GB' : 'ar-EG', { day: 'numeric', month: 'numeric' });
+  const free = async (g) => {
+    if (!confirm(`نرجّع «${g.name}» متاحة في القايمة؟ الحجز اللي باسم ${who(res[g.id])} هيتلغي.`)) return;
+    setBusy(g.id);
+    try { const r = await api('giftrel', { body: { id: inv.sid, key: inv.key, gift: g.id } }); onGifts(r.gifts || {}); show('الهدية رجعت متاحة في القايمة.'); } catch (e) { show(errText(e)); }
+    setBusy('');
+  };
+  const copy = async () => {
+    const lines = list.map((g) => (res[g.id] ? `✓ ${g.name}: ${t('محجوزة باسم', 'reserved by')} ${who(res[g.id])}` : `○ ${g.name}: ${t('لسه متاحة', 'still free')}`));
+    await copyText([`${t('قايمة الهدايا', 'Gift list')} · ${EN ? titleEn(inv) : title(inv)}`, ...lines].join('\n'));
+    show('اتنسخت القايمة');
+  };
+  return (
+    <div className={'panel db-gifts' + (print ? ' db-gifts--print' : '')} id={print ? undefined : 'gifts'} style={{ marginTop: 20 }}>
+      <div className="db-feedh"><h3 style={{ margin: 0, fontSize: 18 }}><Icon n="gift" size={18} /> قايمة الهدايا</h3><span className="db-gifts__n">{`اتحجز ${arNum(taken.length)} من ${arNum(list.length)}`}</span></div>
+      {!print && <p className="dim" style={{ margin: '6px 0 0', fontSize: 14 }}>ضيوفكم بيحجزوا من دعوتهم الهدية اللي هيجيبوها، عشان محدش يكرر نفس الهدية.</p>}
+      <ul className="db-list db-gifts__list">
+        {list.map((g) => {
+          const r = res[g.id];
+          return (
+            <li key={g.id} className={r ? 'is-taken' : ''}>
+              <span><b className="notr">{g.name}</b>{r ? <small><span>محجوزة باسم</span> <bdi className="notr">{who(r)}</bdi>{r.at ? <span className="notr">{' · ' + day(r.at)}</span> : null}</small> : <small className="dim">لسه متاحة</small>}</span>
+              {r && !print && live ? <button type="button" className="btn btn--ghost btn--sm" disabled={busy === g.id} onClick={() => free(g)}>فكّ الحجز</button> : <span className="db-dot" style={{ background: r ? 'var(--gold)' : 'rgba(255,244,230,.2)' }} />}
+            </li>
+          );
+        })}
+      </ul>
+      {!print && (
+        <div className="chips" style={{ marginTop: 12 }}>
+          <button type="button" className="btn btn--ghost btn--sm" onClick={copy}><Icon n="copy" size={16} />انسخ القايمة</button>
+          {!inv.demo && <a className="btn btn--ghost btn--sm" href={'/create?id=' + inv.id + '&step=3#gifts'}><Icon n="edit" size={16} />عدّل القايمة</a>}
+        </div>
+      )}
+      {!print && !live && <p className="dim" style={{ margin: '10px 0 0', fontSize: 13 }}>{inv.demo ? 'في الدعوة الحقيقية، كل هدية بتتحجز بتظهر هنا باسم اللي حجزها.' : 'الحجوزات بتظهر هنا أول ما الدعوة تتفعّل وضيوفكم يفتحوها.'}</p>}
+    </div>
+  );
+}
+
+function Overview({ inv, setInv, gs, host, live, show, onPic, onCards, onShop, onAnswers, onPlan, plan, onAlbum, onGifts }) {
   const now = useNow(60000);
   const yes = gs.filter((g) => g.status === 'yes');
   const extra = host ? Object.entries(host.rsvps || {}).filter(([k]) => k.startsWith('x:')).map(([, r]) => r) : [];
@@ -639,6 +699,7 @@ function Overview({ inv, setInv, gs, host, live, show, onPic, onCards, onShop, o
         <div className="db-feedh"><h3 style={{ margin: 0, fontSize: 18 }}>آخر الردود</h3>{onAnswers && <button type="button" className="btn btn--ghost btn--sm" onClick={onAnswers}><Icon n="ask" size={16} />إجابات ضيوفكم</button>}</div>
         <ul className="db-list">{feed.map((r, i) => <li key={i}><span><b>{r.n}</b><small>{ST[r.s][0]}{r.s === 'yes' && r.c > 1 ? ` · ${arNum(r.c)} أفراد` : ''}{r.note ? ` · «${r.note}»` : ''}</small></span><span className="db-dot" style={{ background: ST[r.s][1] }} /></li>)}{!feed.length && <li className="dim">{live ? 'ابعت لضيوفك، والردود هتظهر هنا لحظة بلحظة.' : 'الردود هتظهر هنا بعد التفعيل.'}</li>}</ul>
       </div>
+      <GiftBoard inv={inv} host={host} live={live} show={show} onGifts={onGifts} />
       {inv.sid && !inv.demo && <PhotoUpload inv={inv} host={host} show={show} />}
       {live && !inv.demo && <SongUpload inv={inv} setInv={setInv} show={show} />}
       {print && (
@@ -947,6 +1008,7 @@ function Report({ inv, setInv, gs, host, live, show }) {
         <div className="panel"><h3 style={{ marginTop: 0, fontSize: 18 }}>أكدوا ومجوش ({arNum(noShow.length)})</h3><ul className="db-list">{noShow.map((g) => <li key={g.id}><span><b>{g.name}</b><small>{g.phone || ''}</small></span></li>)}{!noShow.length && <li className="dim">ولا حد.</li>}</ul></div>
       </div>
       <AnswersReport inv={inv} gs={gs} host={host} />
+      <GiftBoard inv={inv} host={host} live={live} show={show} print />
     </div>
   );
 }
@@ -1012,11 +1074,14 @@ function App() {
     if (cur.demo) { planDone({ news: null, prev: null }); return; }
     try { planDone(await api('news', { body: { id: cur.sid, key: cur.key, k } })); if (k === 'clear') show('الدعوة رجعت من غير إعلان.'); } catch (e) { show(errText(e)); }
   };
-  // «بلّغ ضيوفي» on the create page lands on the news panel
+  // «بلّغ ضيوفي» on the create page lands on the news panel, a gift alert on the gift list
+  const goTo = (id, ms) => setTimeout(() => { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, ms);
   useEffect(() => {
-    if (!loaded || location.hash !== '#news') return undefined;
-    const tm = setTimeout(() => { const el = document.getElementById('news'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); history.replaceState(null, '', location.pathname + location.search); }, 700);
-    return () => clearTimeout(tm);
+    const at = { '#news': 'news', '#gifts': 'gifts' }[location.hash];
+    if (!loaded || !at) return undefined;
+    const tm = goTo(at, 900);
+    const clean = setTimeout(() => history.replaceState(null, '', location.pathname + location.search), 950);
+    return () => { clearTimeout(tm); clearTimeout(clean); };
   }, [loaded]);
   // a home-screen icon added on an iPhone opens on this invitation (the installed app has its own empty storage)
   useEffect(() => {
@@ -1062,6 +1127,8 @@ function App() {
       setTab(TABS.includes(q.get('tab')) ? q.get('tab') : 'ov');
       setAlOpen(false);
       setTimeout(refresh, 60);
+      const h = new URL(u, location.origin).hash.slice(1);
+      if (h === 'gifts') goTo('gifts', 700);
     };
     navigator.serviceWorker.addEventListener('message', onMsg);
     return () => navigator.serviceWorker.removeEventListener('message', onMsg);
@@ -1136,7 +1203,7 @@ function App() {
           <div className="chips db-tabs" role="tablist">
             {[['ov', 'نظرة عامة'], ['gs', `الضيوف (${arNum(inv.guests.length)})`], ['tb', 'الترابيزات'], ['rp', 'الردود'], ['al', 'الألبوم'], ['door', 'وضع الباب'], ['rep', 'التقرير']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className="chip" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
           </div>
-          {tab === 'ov' && <Overview inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live} show={show} onPic={hold ? null : () => setPic(true)} onCards={hold ? null : () => setCards(true)} onPlan={() => setPlanOpen(true)} plan={plan} onShop={(ids) => setShop(ids)} onAnswers={asks.length ? () => setTab('rp') : null} onAlbum={() => setTab('al')} />}
+          {tab === 'ov' && <Overview inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live} show={show} onPic={hold ? null : () => setPic(true)} onCards={hold ? null : () => setCards(true)} onPlan={() => setPlanOpen(true)} plan={plan} onShop={(ids) => setShop(ids)} onAnswers={asks.length ? () => setTab('rp') : null} onAlbum={() => setTab('al')} onGifts={(g) => setHost((h) => (h ? { ...h, gifts: g } : h))} />}
           {tab === 'gs' && <Guests inv={inv} setInv={setInv} gs={gs} live={live || inv.demo} show={show} asks={asks} onCards={(live || inv.demo) && !hold ? () => setCards(true) : null} />}
           {tab === 'tb' && <Seating key={inv.id} inv={inv} setInv={setInv} gs={gs} show={show} />}
           {tab === 'rp' && <Replies key={inv.id} inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live || !!inv.demo} show={show} asks={asks} />}

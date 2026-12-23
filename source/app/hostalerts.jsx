@@ -87,7 +87,7 @@ export function AlertsBox({ inv, al, show }) {
     <div className="ha">
       <span className={'ha__bell' + (on ? ' is-on' : '')} aria-hidden="true"><Icon n="bell" size={26} /></span>
       <h3>ردود ضيوفكم على موبايلك</h3>
-      <p className="dim">أول ما ضيف يأكّد أو يعتذر هيوصلك تنبيه باسمه وعدد أفراده، حتى لو الصفحة مقفولة. وكمان أول ما الدعوة تتفعّل.</p>
+      <p className="dim">{(inv.gifts || []).some((g) => g && g.name) ? 'أول ما ضيف يأكّد أو يعتذر هيوصلك تنبيه باسمه وعدد أفراده، حتى لو الصفحة مقفولة. وكمان أول ما الدعوة تتفعّل، ولما حد يحجز هدية من قايمتكم.' : 'أول ما ضيف يأكّد أو يعتذر هيوصلك تنبيه باسمه وعدد أفراده، حتى لو الصفحة مقفولة. وكمان أول ما الدعوة تتفعّل.'}</p>
       {al.s === 'load' && <p className="dim">بنشوف…</p>}
       {(on || al.s === 'off') && <label className="ha__opt"><input type="checkbox" checked={ticked} disabled={busy} onChange={(e) => tick(e.target.checked)} /><span>نبّهني كمان بالتهاني، وبالصور اللي الضيوف بيرفعوها</span></label>}
       {al.s === 'off' && <button type="button" className="btn btn--gold" disabled={busy} onClick={run(() => alertsOn(al, show, album))}><Icon n="bell" size={18} />فعّل التنبيهات</button>}

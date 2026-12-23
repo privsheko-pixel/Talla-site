@@ -104,7 +104,9 @@ const PATTERNS = [
   [/^(\d+) كارت، (\d+) ورقة A4$/, (m) => `${m[1]} card${m[1] === '1' ? '' : 's'} · ${m[2]} A4 page${m[2] === '1' ? '' : 's'}`],
   [/^بنجهّز الكروت (\d+) من (\d+)…$/, (m) => `Preparing cards: ${m[1]} of ${m[2]}…`],
   [/^اطبع (\d+) كارت أو أقل في المرة الواحدة\.$/, (m) => `Print ${m[1]} cards or fewer at a time.`],
-  [/^اتحفظ رقمك (\d+) مرة$/, (m) => `Your number was saved ${m[1]} time${m[1] === '1' ? '' : 's'}`]
+  [/^اتحفظ رقمك (\d+) مرة$/, (m) => `Your number was saved ${m[1]} time${m[1] === '1' ? '' : 's'}`],
+  [/^اتحجز (\d+) من (\d+)$/, (m) => `${m[1]} of ${m[2]} reserved`],
+  [/^نرجّع «(.+)» متاحة في القايمة؟ الحجز اللي باسم (.+) هيتلغي\.$/, (m) => `Make “${m[1]}” free again on your list? The reservation under ${m[2]}'s name will be cancelled.`]
 ];
 
 export function trText(raw) {
