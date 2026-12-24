@@ -307,6 +307,8 @@ function QrCard({ s, onClose, show }) {
   );
 }
 
+const orders = (n) => (n === 1 ? 'طلب واحد' : n === 2 ? 'طلبين' : n <= 10 ? `${n.toLocaleString('ar-EG')} طلبات` : `${n.toLocaleString('ar-EG')} طلب`);
+
 function Inbox({ s }) {
   const [r, setR] = useState(null);
   useEffect(() => { call('sinbox', { q: { h: s.handle } }).then(setR).catch(() => setR({ msgs: [], views: {} })); }, [s.handle]);
@@ -317,6 +319,7 @@ function Inbox({ s }) {
       <h3 style={{ marginTop: 0 }}>زيارات موقعك: {total.toLocaleString('ar-EG')}</h3>
       {r.qr > 0 && <p className="dim" style={{ marginTop: -6 }}>{'جم من كارت الـQR:'} {r.qr.toLocaleString('ar-EG')}</p>}
       <p className="ms-saves"><Icon n="user" size={18} /><span><b>{r.vcf ? `اتحفظ رقمك ${(r.vcf || 0).toLocaleString('ar-EG')} مرة` : 'لسه محدش حفظ رقمك'}</b><small className="dim">{s.phone ? `زوّارك بيحفظوا رقمك في موبايلهم بضغطة من زرار ${s.type === 'me' ? '«احفظ رقمي»' : '«احفظ رقمنا»'} في موقعك، باسمك وصورتك ولينك موقعك، فيلاقوك بسهولة وقت ما يحتاجوك.` : `ضيف رقم واتساب في «عدّل موقعك» عشان زرار ${s.type === 'me' ? '«احفظ رقمي»' : '«احفظ رقمنا»'} يظهر في موقعك.`}</small></span></p>
+      {s.type !== 'me' && <p className="ms-orders"><Icon n="bag" size={18} /><span><b>{r.ord ? `جالك ${orders(r.ord)} على واتساب من موقعك` : 'لسه محدش بعت طلب من موقعك'}</b><small className="dim">{s.phone && (s.services || []).some((v) => v && v.t) ? 'زوّارك بيختاروا كذا حاجة من «خدماتك وأسعارك» بالعدد، ويبعتولك الطلب كله في رسالة واتساب واحدة، والإجمالي محسوب لو السعر رقم واحد (زي 250 ج.م).' : 'ضيف خدماتك وأسعارك ورقم واتساب في «عدّل موقعك»، وزوّارك هيقدروا يختاروا كذا حاجة ويبعتولك الطلب كله في رسالة واحدة.'}</small></span></p>}
       {s.type !== 'me' && (<><h3>رسايل العملاء ({r.msgs.length.toLocaleString('ar-EG')})</h3>
         {!r.msgs.length && <p className="dim">لسه مفيش رسايل. أي حد يبعت استفسار من موقعك هيظهر هنا.</p>}
         <ul className="ak-rows">{r.msgs.map((x, i) => <li key={i}><span><b>{x.n || 'من غير اسم'}{x.p && <> · <a dir="ltr" href={'https://wa.me/' + x.p.replace(/\D/g, '').replace(/^0/, '20')} target="_blank" rel="noopener">{x.p}</a></>}</b><small>{x.t}</small><small>{day(x.at)}</small></span></li>)}</ul></>)}
@@ -421,6 +424,7 @@ function Editor({ site, setSite, show }) {
                   </div>
                 ))}
                 <button type="button" className="btn btn--ghost btn--sm" onClick={() => upd({ services: [...svc, { t: '', p: '', d: '' }] })}><Icon n="plus" size={16} />ضيف خدمة</button>
+                {svc.some((x) => x.t) && <p className="dim ms-hint">زوّارك يقدروا يختاروا كذا خدمة بالعدد ويبعتولك الطلب كله في رسالة واتساب واحدة. اكتب السعر رقم واحد (زي 250 ج.م) عشان الإجمالي يتحسب لوحده.</p>}
                 <div className="cr-fields ak-fields">
                   <label className="field">المواعيد<input className="input" value={s.hours || ''} onChange={(e) => upd({ hours: e.target.value })} placeholder="كل يوم من 12 الظهر لـ 10 بالليل" /></label>
                   <label className="field">العنوان<input className="input" value={s.address || ''} onChange={(e) => upd({ address: e.target.value })} /></label>

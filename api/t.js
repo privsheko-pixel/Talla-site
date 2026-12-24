@@ -1371,6 +1371,16 @@ A.svcf = async (req, q, b, res) => {
   res.status(200).send(siteCard(s, `${proto}://${host}/s/${h}`, photo));
   return undefined;
 };
+// «طلبك»: a visitor picked several services with quantities and sent them to the owner as one WhatsApp message.
+// The message itself goes from the visitor's phone; the server only counts the orders, apart from the visits.
+A.sord = async (req, q, b) => {
+  const h = handleOf(b.h);
+  const s = jparse(await db(['GET', SK.site(h)]));
+  if (!siteLive(s)) fail(404, 'nf');
+  await limit(req, 'sord', 20);
+  await db(['HINCRBY', SK.views(h), 'ord', 1]);
+  return { ok: true };
+};
 A.sinbox = async (req, q) => {
   const h = handleOf(q.h);
   await siteOwned(req, h);
@@ -1378,12 +1388,14 @@ A.sinbox = async (req, q) => {
   const v = {};
   let qr = 0;
   let vcf = 0;
+  let ord = 0;
   for (let i = 0; i + 1 < (views || []).length; i += 2) {
     if (views[i] === 'qr') qr = Number(views[i + 1]) || 0;
     else if (views[i] === 'vcf') vcf = Number(views[i + 1]) || 0;
+    else if (views[i] === 'ord') ord = Number(views[i + 1]) || 0;
     else v[views[i]] = Number(views[i + 1]);
   }
-  return { msgs: (msgs || []).map(jparse).filter(Boolean), views: v, qr, vcf };
+  return { msgs: (msgs || []).map(jparse).filter(Boolean), views: v, qr, vcf, ord };
 };
 // admin
 A.asites = async (req) => {

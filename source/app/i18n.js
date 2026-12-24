@@ -105,6 +105,7 @@ const PATTERNS = [
   [/^بنجهّز الكروت (\d+) من (\d+)…$/, (m) => `Preparing cards: ${m[1]} of ${m[2]}…`],
   [/^اطبع (\d+) كارت أو أقل في المرة الواحدة\.$/, (m) => `Print ${m[1]} cards or fewer at a time.`],
   [/^اتحفظ رقمك (\d+) مرة$/, (m) => `Your number was saved ${m[1]} time${m[1] === '1' ? '' : 's'}`],
+  [/^جالك (\d+) طلب(?:ات)? على واتساب من موقعك$/, (m) => `${m[1]} orders came to your WhatsApp from your site`],
   [/^اتحجز (\d+) من (\d+)$/, (m) => `${m[1]} of ${m[2]} reserved`],
   [/^نرجّع «(.+)» متاحة في القايمة؟ الحجز اللي باسم (.+) هيتلغي\.$/, (m) => `Make “${m[1]}” free again on your list? The reservation under ${m[2]}'s name will be cancelled.`]
 ];

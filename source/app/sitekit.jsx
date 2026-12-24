@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Icon, copyText } from './components.jsx';
 
 // Website looks. Each one sets colours and a font for the whole site.
@@ -15,10 +15,20 @@ export const themeOf = (id) => SITE_THEMES.find((t) => t.id === id) || SITE_THEM
 export const LINKS = [['instagram', 'إنستجرام', 'Instagram'], ['tiktok', 'تيك توك', 'TikTok'], ['facebook', 'فيسبوك', 'Facebook'], ['snapchat', 'سناب شات', 'Snapchat'], ['x', 'إكس', 'X'], ['youtube', 'يوتيوب', 'YouTube'], ['website', 'موقع', 'Website']];
 
 const L = {
-  ar: { wa: 'كلّمني واتساب', order: 'اطلب', photos: 'الصور', videos: 'الفيديوهات', about: 'عنّي', aboutBiz: 'عن الشغل', services: 'الخدمات والأسعار', visit: 'المواعيد والعنوان', map: 'افتح الخريطة', ask: 'ابعت استفسار', name: 'اسمك', phone: 'رقمك', msg: 'رسالتك', send: 'ابعت', sent: 'وصلت رسالتك، هنرد عليك قريب.', made: 'اعمل موقعك على طلّة', watch: 'شوف الفيديو', want: 'عايز أطلب',
-    save: 'احفظ رقمي', saveBiz: 'احفظ رقمنا', share: 'شارك', copied: 'اتنسخ اللينك، الزقه لأي حد.', saved: 'افتح الملف اللي نزل، والرقم هيتحفظ في جهات الاتصال.', inApp: 'لو الرقم ماتحفظش، افتح الصفحة في المتصفح (من ⋯) ودوس تاني.', soon: 'الزرارين دول بيشتغلوا للزوار بعد ما الموقع يتنشر.' },
-  en: { wa: 'Chat on WhatsApp', order: 'Order', photos: 'Photos', videos: 'Videos', about: 'About me', aboutBiz: 'About us', services: 'Services & prices', visit: 'Hours & address', map: 'Open map', ask: 'Send an enquiry', name: 'Your name', phone: 'Your number', msg: 'Your message', send: 'Send', sent: 'Your message was sent. We will reply soon.', made: 'Make your own site on Talla', watch: 'Watch video', want: 'I would like to order',
-    save: 'Save contact', saveBiz: 'Save contact', share: 'Share', copied: 'Link copied. Paste it to anyone.', saved: 'Open the file that downloaded and the contact is saved.', inApp: "If it didn't save, open this page in your browser (from the ⋯ menu) and tap again.", soon: 'These two buttons work for visitors once the site is live.' }
+  ar: { wa: 'كلّمني واتساب', photos: 'الصور', videos: 'الفيديوهات', about: 'عنّي', aboutBiz: 'عن الشغل', services: 'الخدمات والأسعار', visit: 'المواعيد والعنوان', map: 'افتح الخريطة', ask: 'ابعت استفسار', name: 'اسمك', phone: 'رقمك', msg: 'رسالتك', send: 'ابعت', sent: 'وصلت رسالتك، هنرد عليك قريب.', made: 'اعمل موقعك على طلّة', watch: 'شوف الفيديو',
+    save: 'احفظ رقمي', saveBiz: 'احفظ رقمنا', share: 'شارك', copied: 'اتنسخ اللينك، الزقه لأي حد.', saved: 'افتح الملف اللي نزل، والرقم هيتحفظ في جهات الاتصال.', inApp: 'لو الرقم ماتحفظش، افتح الصفحة في المتصفح (من ⋯) ودوس تاني.', soon: 'الزرارين دول بيشتغلوا للزوار بعد ما الموقع يتنشر.',
+    add: 'ضيف', less: 'شيل واحد', more: 'زوّد واحد', bag: 'طلبك', total: 'الإجمالي', noTotal: 'الإجمالي بيتأكد معاك على واتساب.', bagName: 'اسمك (اختياري)', bagNote: 'ملاحظات: العنوان، الميعاد، أو أي تفاصيل (اختياري)',
+    sendBag: 'ابعت الطلب على واتساب', send1: 'ابعت', clear: 'امسح الطلب', bagSent: 'اتفتح الواتساب برسالة طلبك. دوس «إرسال» من هناك.', sentDone: 'اتبعت؟ امسح الطلب',
+    bagSoon: 'ده شكل الطلب اللي هيوصلك على واتساب. الزرار بيبعته للزوار بعد ما الموقع يتنشر.',
+    items: (n) => (n === 1 ? 'حاجة واحدة' : n === 2 ? 'حاجتين' : n <= 10 ? `${n.toLocaleString('ar-EG')} حاجات` : `${n.toLocaleString('ar-EG')} حاجة`),
+    head: 'أهلًا، ده طلبي من موقعكم:', tLine: 'الإجمالي: ', nLine: 'الاسم: ', mLine: 'ملاحظات: ' },
+  en: { wa: 'Chat on WhatsApp', photos: 'Photos', videos: 'Videos', about: 'About me', aboutBiz: 'About us', services: 'Services & prices', visit: 'Hours & address', map: 'Open map', ask: 'Send an enquiry', name: 'Your name', phone: 'Your number', msg: 'Your message', send: 'Send', sent: 'Your message was sent. We will reply soon.', made: 'Make your own site on Talla', watch: 'Watch video',
+    save: 'Save contact', saveBiz: 'Save contact', share: 'Share', copied: 'Link copied. Paste it to anyone.', saved: 'Open the file that downloaded and the contact is saved.', inApp: "If it didn't save, open this page in your browser (from the ⋯ menu) and tap again.", soon: 'These two buttons work for visitors once the site is live.',
+    add: 'Add', less: 'One less', more: 'One more', bag: 'Your order', total: 'Total', noTotal: 'The final price is confirmed on WhatsApp.', bagName: 'Your name (optional)', bagNote: 'Notes: address, date or any details (optional)',
+    sendBag: 'Send the order on WhatsApp', send1: 'Send', clear: 'Clear the order', bagSent: 'WhatsApp is open with your order. Tap send there.', sentDone: 'Sent? Clear the order',
+    bagSoon: 'This is how the order will reach you on WhatsApp. The button sends it for visitors once the site is live.',
+    items: (n) => (n === 1 ? '1 item' : `${n} items`),
+    head: 'Hi, here is my order from your website:', tLine: 'Total: ', nLine: 'Name: ', mLine: 'Notes: ' }
 };
 
 export const waNum = (p) => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (/^01\d{9}$/.test(d)) d = '2' + d; return d; };
@@ -40,8 +50,58 @@ const IN_APP = /Instagram|FBAN|FBAV|FB_IAB|TikTok|musical_ly|BytedanceWebview|Sn
 // the owner as a contact card: on iPhone it opens straight in Contacts, elsewhere it downloads as a file to open
 export const vcfUrl = (h) => `/api/t?a=svcf&h=${encodeURIComponent(h || '')}${IOS ? '&i=1' : ''}`;
 
+// «طلبك»: the order basket. A visitor picks several services with quantities and sends them as one WhatsApp message.
+const latinNum = (v) => String(v || '').replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x6f0));
+// the unit price when the price is one plain number ("250 ج.م", "٣٠٠ جنيه", "15 KWD"); ranges and "from" prices have none
+export function unitPrice(p) {
+  const raw = String(p || '').trim();
+  if (!raw || /(^|\s)من(\s|$)|يبدأ|حوالي|تقريب|from|start|approx|\+|~/i.test(raw)) return null;
+  const t = latinNum(raw).replace(/(\d)[,٬](\d{3})(?!\d)/g, '$1$2').replace(/٫/g, '.');
+  const nums = t.match(/\d+(?:\.\d+)?/g);
+  if (!nums || nums.length !== 1) return null;
+  const v = parseFloat(nums[0]);
+  if (!(v > 0)) return null;
+  const i = t.indexOf(nums[0]);
+  return { v, pre: t.slice(0, i), post: t.slice(i + nums[0].length), ar: /[٠-٩]/.test(raw) };
+}
+// the total in the sellers' own words ("680 ج.م"), only when every line has a plain price in the same currency
+export function bagTotal(lines) {
+  let unit = null;
+  let sum = 0;
+  let ar = false;
+  for (const { p, n } of lines) {
+    const u = unitPrice(p);
+    if (!u) return '';
+    const key = (u.pre + '|' + u.post).replace(/\s+/g, ' ').trim();
+    if (unit === null) unit = { key, pre: u.pre, post: u.post };
+    else if (unit.key !== key) return '';
+    sum += u.v * n;
+    ar = ar || u.ar;
+  }
+  if (!unit) return '';
+  const v = Math.round(sum * 100) / 100;
+  const num = Number.isInteger(v) ? v.toLocaleString(ar ? 'ar-EG' : 'en-US') : (ar ? v.toLocaleString('ar-EG', { maximumFractionDigits: 2 }) : String(v));
+  return (unit.pre + num + unit.post).replace(/\s+/g, ' ').trim();
+}
+export function bagText(x, lines, total, name, note) {
+  const out = [x.head, ...lines.map((l) => `• ${l.t} × ${l.n}${l.p ? ` (${l.p})` : ''}`)];
+  if (total) out.push(x.tLine + total);
+  if (name.trim()) out.push(x.nLine + name.trim());
+  if (note.trim()) out.push(x.mLine + note.trim());
+  return out.join('\n');
+}
+function readBag(h) {
+  try {
+    const b = JSON.parse(localStorage.getItem('talla.bag.' + h) || 'null');
+    if (!b || typeof b !== 'object' || !b.q || typeof b.q !== 'object') return null;
+    const q = {};
+    for (const [k, n] of Object.entries(b.q)) if (Number.isInteger(n) && n > 0) q[k] = Math.min(99, n);
+    return { q, n: String(b.n || '').slice(0, 60), m: String(b.m || '').slice(0, 400) };
+  } catch (e) { return null; }
+}
+
 // The public website. Used for the live site and the editor's preview (and `draft`: the owner's own look before it's live).
-export function SiteView({ s, local, onAsk, preview, draft }) {
+export function SiteView({ s, local, onAsk, onOrder, preview, draft }) {
   const t = themeOf(s.theme);
   const lang = s.lang === 'en' ? 'en' : 'ar';
   const x = L[lang];
@@ -69,6 +129,32 @@ export function SiteView({ s, local, onAsk, preview, draft }) {
     }
     setNote((await copyText(url)) ? x.copied : url);
   };
+  // the basket: kept on the visitor's phone per site, so it is still there when they come back
+  const svc = biz ? s.services || [] : [];
+  const [bag, setBag] = useState(() => (!preview && readBag(s.handle)) || { q: {}, n: '', m: '' });
+  const [bagNote, setBagNote] = useState('');
+  const [bagIn, setBagIn] = useState(false);
+  const bagRef = useRef(null);
+  const keyOf = (i, v) => i + '|' + v.t;
+  const lines = svc.map((v, i) => (v && v.t ? { k: keyOf(i, v), t: v.t, p: v.p || '', n: bag.q[keyOf(i, v)] || 0 } : null)).filter((l) => l && l.n > 0);
+  const total = bagTotal(lines);
+  const text = bagText(x, lines, total, bag.n, bag.m);
+  const setQty = (k, n) => { setBagNote(''); setBag((b) => { const q = { ...b.q }; if (n > 0) q[k] = Math.min(99, n); else delete q[k]; return { ...b, q }; }); };
+  const nf = (n) => (lang === 'en' ? String(n) : n.toLocaleString('ar-EG'));
+  useEffect(() => { if (!preview) try { localStorage.setItem('talla.bag.' + s.handle, JSON.stringify(bag)); } catch (e) { /* private mode: the basket lives for this visit */ } }, [bag]);
+  useEffect(() => {
+    const el = bagRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
+    const io = new IntersectionObserver(([en]) => setBagIn(en.isIntersecting), { threshold: 0.2 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [lines.length > 0]);
+  const sendBag = (e) => {
+    if (soon) { e.preventDefault(); setBagNote('pv'); if (bagRef.current) bagRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    setBagNote('sent');
+    try { const r = onOrder && onOrder(); if (r && r.catch) r.catch(() => {}); } catch (err) { /* counting is best effort */ }
+  };
+  const clearBag = () => { setBag((b) => ({ q: {}, n: b.n, m: '' })); setBagNote(''); };
   const ask = async (e) => {
     e.preventDefault();
     if (preview) { setSent(true); return; }
@@ -103,7 +189,34 @@ export function SiteView({ s, local, onAsk, preview, draft }) {
       {s.about && <section className="sv-sec"><h2>{biz ? x.aboutBiz : x.about}</h2><p className="sv-about">{s.about}</p></section>}
       {biz && (s.services || []).length > 0 && (
         <section className="sv-sec"><h2>{x.services}</h2>
-          <ul className="sv-svc">{s.services.map((v, i) => <li key={i}><div><b>{v.t}</b>{v.d && <small>{v.d}</small>}</div><span>{v.p && <em>{v.p}</em>}{num && <a href={waUrl(x.want + ': ' + v.t)} target="_blank" rel="noopener">{x.order}</a>}</span></li>)}</ul>
+          <ul className="sv-svc">{s.services.map((v, i) => {
+            const k = keyOf(i, v);
+            const n = bag.q[k] || 0;
+            return (
+              <li key={i}><div><b>{v.t}</b>{v.d && <small>{v.d}</small>}</div><span>{v.p && <em>{v.p}</em>}
+                {num && v.t && (n ? (
+                  <span className="sv-step" role="group" aria-label={v.t}>
+                    <button type="button" aria-label={x.less + ': ' + v.t} onClick={() => setQty(k, n - 1)}><Icon n="minus" size={16} /></button>
+                    <b>{nf(n)}</b>
+                    <button type="button" aria-label={x.more + ': ' + v.t} onClick={() => setQty(k, n + 1)}><Icon n="plus" size={16} /></button>
+                  </span>
+                ) : <button type="button" className="sv-add" aria-label={x.add + ': ' + v.t} onClick={() => setQty(k, 1)}><Icon n="plus" size={15} />{x.add}</button>)}
+              </span></li>
+            );
+          })}</ul>
+          {num && lines.length > 0 && (
+            <div className="sv-bag" ref={bagRef} id="order">
+              <h3><Icon n="bag" size={19} />{x.bag}</h3>
+              <ul>{lines.map((l) => <li key={l.k}><span>{l.t} <em>× {nf(l.n)}</em></span>{l.p && <small>{l.p}</small>}</li>)}</ul>
+              {total ? <p className="sv-bag__tot"><span>{x.total}</span><b>{total}</b></p> : <p className="sv-bag__hint">{x.noTotal}</p>}
+              <input value={bag.n} maxLength={60} placeholder={x.bagName} aria-label={x.bagName} onChange={(e) => setBag({ ...bag, n: e.target.value })} />
+              <textarea value={bag.m} maxLength={400} rows="2" placeholder={x.bagNote} aria-label={x.bagNote} onChange={(e) => setBag({ ...bag, m: e.target.value })} />
+              <a className="sv-btn sv-btn--wa" href={waUrl(text)} target="_blank" rel="noopener" onClick={sendBag}><Icon n="chat" size={18} />{x.sendBag}</a>
+              {bagNote === 'sent' && <p className="sv-note" role="status">{x.bagSent} <button type="button" className="sv-link" onClick={clearBag}>{x.sentDone}</button></p>}
+              {bagNote === 'pv' && <><p className="sv-note" role="status">{x.bagSoon}</p><pre className="sv-bag__pv">{text}</pre></>}
+              {bagNote !== 'sent' && <button type="button" className="sv-link" onClick={clearBag}>{x.clear}</button>}
+            </div>
+          )}
         </section>
       )}
       {biz && (s.hours || s.address) && (
@@ -126,6 +239,15 @@ export function SiteView({ s, local, onAsk, preview, draft }) {
         </section>
       )}
       <footer className="sv-foot"><a href="/sites">{x.made}</a></footer>
+      {num && lines.length > 0 && (
+        // hidden, not removed, while the basket itself is on screen: the page keeps its height, so nothing jumps
+        <div className={'sv-bagbar' + (bagIn ? ' is-off' : '')} aria-hidden={bagIn || undefined}>
+          <div className="sv-bagbar__in">
+            <button type="button" className="sv-bagbar__sum" tabIndex={bagIn ? -1 : undefined} onClick={() => bagRef.current && bagRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' })}><Icon n="bag" size={18} /><span>{x.bag}: {x.items(lines.length)}{total ? ' · ' + total : ''}</span></button>
+            <a className="sv-bagbar__go" tabIndex={bagIn ? -1 : undefined} href={waUrl(text)} target="_blank" rel="noopener" onClick={sendBag}><Icon n="chat" size={16} />{x.send1}</a>
+          </div>
+        </div>
+      )}
       {big !== null && (
         <div className="ig-lightbox" role="dialog" aria-modal="true" onClick={() => setBig(null)}>
           <img src={photoUrl(photos[big], local)} alt="" />
