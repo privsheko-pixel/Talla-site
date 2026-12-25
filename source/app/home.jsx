@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Page, Invitation, Opener, PhoneScreen, Icon, useNow, reduceMotion, ADDONS, INCLUDED, PRICES, money, useCur, useToast, saleOn, FULL } from './components.jsx';
+import { Page, Invitation, Opener, PhoneScreen, Icon, useNow, reduceMotion, ADDONS, INCLUDED, PRICES, money, useCur, useToast, saleOn, FULL, ColorChips } from './components.jsx';
 import { track } from './api.js';
-import { OCCASIONS, DESIGNS, designsFor, stylesFor, occById, arNum, loadDesigns } from './designs.js';
+import { OCCASIONS, DESIGNS, designsFor, stylesFor, colorsFor, occById, arNum, loadDesigns } from './designs.js';
 import { qrPath } from './qr.js';
 import { EN, LANG, t, tr, tzCountry, GULF } from './i18n.js';
 
@@ -104,7 +104,14 @@ function Designs() {
   const [b, setB] = useState('');
   const o = occById(occ);
   const [st, setSt] = useState('all');
-  const list = useMemo(() => designsFor(occ, st), [occ, st]);
+  // the colour filter: back to every colour with a new occasion, or when the style has none in the chosen colour
+  const [col, setCol] = useState('all');
+  const cols = useMemo(() => colorsFor(occ, st), [occ, st]);
+  const c = cols.some((x) => x.key === col) ? col : 'all';
+  useEffect(() => { if (c !== col) setCol('all'); }, [c, col]);
+  const list = useMemo(() => designsFor(occ, st, c), [occ, st, c]);
+  const rail = useRef(null);
+  useEffect(() => { if (rail.current) rail.current.scrollLeft = 0; }, [occ, st, c]);
   const href = (d) => `/create?occ=${occ}&design=${d.id}${a ? '&n1=' + encodeURIComponent(a) : ''}${b && o.two ? '&n2=' + encodeURIComponent(b) : ''}`;
   return (
     <section className="section hm-designs" id="designs">
@@ -115,15 +122,18 @@ function Designs() {
             <p className="lead">تصاميم مختلفة لكل مناسبة، من تراث مصر والخليج: سدو، وتلّي إماراتي، وقط عسيري، ومشربية، وخيامية، ولوتس فرعوني، وكمان مخمل ورخام وحرير. دوسوا على أي تصميم وشوفوه دعوة كاملة بالموسيقى، زي ما الضيف هيشوفها.</p>
           </div>
           <div className="hm-form">
-            <div className="chips" role="group" aria-label="المناسبة">{OCCASIONS.map((x) => <button key={x.id} type="button" className="chip" aria-pressed={occ === x.id} onClick={() => { setOcc(x.id); setSt('all'); }}>{x.ar}</button>)}</div>
-            <div className="chips hm-styles" role="group" aria-label="ستايل التصميم">{stylesFor(occ).map(([k, l]) => <button key={k} type="button" className="chip chip--sm" aria-pressed={st === k} onClick={() => setSt(k)}>{l}</button>)}</div>
+            <div className="chips" role="group" aria-label="المناسبة">{OCCASIONS.map((x) => <button key={x.id} type="button" className="chip" aria-pressed={occ === x.id} onClick={() => { setOcc(x.id); setSt('all'); setCol('all'); }}>{x.ar}</button>)}</div>
+            <div className="hm-filters">
+              <div className="chips hm-styles" role="group" aria-label="ستايل التصميم">{stylesFor(occ).map(([k, l]) => <button key={k} type="button" className="chip chip--sm" aria-pressed={st === k} onClick={() => setSt(k)}>{l}</button>)}</div>
+              <ColorChips cols={cols} value={c} onPick={setCol} small />
+            </div>
             <div className="hm-names">
               <label className="field">{o.l1}<input className="input" value={a} placeholder={o.d1} maxLength={20} onChange={(e) => setA(e.target.value)} /></label>
               {o.two && <label className="field">{o.l2}<input className="input" value={b} placeholder={o.d2} maxLength={20} onChange={(e) => setB(e.target.value)} /></label>}
             </div>
           </div>
         </div>
-        <div className="hm-rail">
+        <div className="hm-rail" ref={rail}>
           {list.map((d) => (
             <div key={d.id} className="hm-card">
               <button type="button" className="hm-card__inv" onClick={() => { setEx(d); track('view', { content_type: 'design', content_name: d.id }); }} aria-label={`شوف مثال كامل بتصميم ${d.ar}`}><Invitation design={d} occ={occ} n1={a || tr(o.d1)} n2={b || tr(o.d2)} lang={LANG} small /><span className="hm-card__play"><Icon n="play" size={18} />شوف الدعوة كاملة</span></button>

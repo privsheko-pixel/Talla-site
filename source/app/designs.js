@@ -1,4 +1,6 @@
 // Invitation design catalog. Text zones are % of the 9:16 card height.
+import { PALETTE } from './palette.js';
+
 export const OCCASIONS = [
   { id: 'wedding', ar: 'فرح', en: 'Wedding', two: true, l1: 'اسم العروسة', l2: 'اسم العريس', d1: 'سلمى', d2: 'آدم', line: 'بكل الحب، بندعوكم لحفل زفاف', lineEn: 'Together with their families, invite you to celebrate their wedding' },
   { id: 'engage', ar: 'خطوبة', en: 'Engagement', two: true, l1: 'اسمها', l2: 'اسمه', d1: 'مريم', d2: 'يوسف', line: 'تعالوا نفرح سوا بخطوبة', lineEn: 'Join us to celebrate the engagement of' },
@@ -122,7 +124,10 @@ export const DESIGNS = [
   { id: 'khayal', ar: 'خيال الظل', en: 'Shadow Play', occ: ['engage', 'henna'], style: 'eg', opener: 'curtain', foil: 'none', ink: '#3A140C', soft: '#7A4428', zone: [12, 58], pad: 12, seal: 'wine', tone: 'light', base: '#8E2A14', look: 'classic', fx: 'sparkle', fxc: ['#FFE7A6', '#FFC98A'] },
   { id: 'fusayfisa', ar: 'فسيفساء إسكندرية', en: 'Alexandrian Mosaic', occ: ['wedding', 'katb'], style: 'eg', opener: 'seal', foil: 'gold', ink: '#F4E9D3', soft: '#CDBDA2', zone: [38.5, 83.5], pad: 16, seal: 'gold', tone: 'dark', base: '#1B1D24', look: 'classic', fx: 'sparkle', fxc: ['#FFE7A6', '#CFE3EE'] },
   { id: 'arfaj', ar: 'ربيع العرفج', en: 'Arfaj Spring', occ: ['sebou', 'engage'], style: 'kw', opener: 'ribbon', foil: 'none', ink: '#38412A', soft: '#71694C', zone: [21, 66], seal: 'blush', tone: 'light', base: '#F3EDE0', look: 'classic', fx: 'petals', fxc: ['#F2C230', '#FFFFFF', '#D2402F'] },
-  { id: 'fayy', ar: 'فيّ النخل', en: 'Palm Shade', occ: ['grad', 'gather'], style: 'ae', opener: 'door', foil: 'none', ink: '#3A2416', soft: '#6E4A30', zone: [37, 70], pad: 18, seal: 'gold', tone: 'light', base: '#C9A27A', look: 'classic', font: 'naskh', fx: 'sparkle', fxc: ['#FFE9C2', '#FFFFFF'] }
+  { id: 'fayy', ar: 'فيّ النخل', en: 'Palm Shade', occ: ['grad', 'gather'], style: 'ae', opener: 'door', foil: 'none', ink: '#3A2416', soft: '#6E4A30', zone: [37, 70], pad: 18, seal: 'gold', tone: 'light', base: '#C9A27A', look: 'classic', font: 'naskh', fx: 'sparkle', fxc: ['#FFE9C2', '#FFFFFF'] },
+  { id: 'kairam', ar: 'سهرة كيرم', en: 'Carrom Night', occ: ['gather', 'bday'], style: 'sa', opener: 'door', foil: 'none', ink: '#2A1A10', soft: '#6B4A35', zone: [34.5, 65.5], pad: 18, bal: true, seal: 'wine', tone: 'light', base: '#5A1A14', look: 'classic', fx: 'confetti', fxc: ['#B21E2A', '#E9C46A', '#F1E9D9', '#5E9E4A'] },
+  { id: 'qazayez', ar: 'قزايز العطر', en: 'Perfume Bottles', occ: ['henna', 'engage'], style: 'eg', opener: 'ribbon', foil: 'gold', ink: '#4A2338', soft: '#6A4656', zone: [10, 56], seal: 'blush', tone: 'light', base: '#E9D9C4', look: 'classic', fx: 'sparkle', fxc: ['#FFE7A6', '#FFFFFF', '#F8C8DC'] },
+  { id: 'mahd', ar: 'دوّارة المهد', en: 'Felt Cradle Mobile', occ: ['sebou', 'bday'], style: 'ae', opener: 'ribbon', foil: 'gold', ink: '#3E4B63', soft: '#6E7787', zone: [52, 88], seal: 'blush', tone: 'light', base: '#F3E8DA', look: 'classic', fx: 'sparkle', fxc: ['#FFFFFF', '#F6E3B0'] }
 ];
 
 export const OPENERS = [
@@ -182,7 +187,7 @@ export function homeStyle() {
   } catch (e) { /* no document */ }
   return { EG: 'eg', SA: 'sa', KW: 'kw', AE: 'ae', QA: 'gulf', OM: 'gulf', BH: 'gulf' }[c] || '';
 }
-export const designsFor = (occ, st = 'all') => {
+export const designsFor = (occ, st = 'all', col = '') => {
   const home = homeStyle();
   const rank = (d) => {
     const x = styleOf(d);
@@ -193,9 +198,45 @@ export const designsFor = (occ, st = 'all') => {
     if (GULF_STYLES.includes(x)) return 2;
     return x === 'intl' ? 3 : 4;
   };
-  return DESIGNS.filter((d) => !HIDDEN.has(d.id) && d.occ.includes(occ) && styleOk(d, st)).map((d, i) => [d, rank(d), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((x) => x[0]);
+  return DESIGNS.filter((d) => !HIDDEN.has(d.id) && d.occ.includes(occ) && styleOk(d, st) && colorOk(d, col)).map((d, i) => [d, rank(d), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((x) => x[0]);
 };
 export const stylesFor = (occ) => STYLES.filter(([k]) => k === 'all' || DESIGNS.some((d) => !HIDDEN.has(d.id) && d.occ.includes(occ) && styleOk(d, k)));
+
+// colour families for the colour filter: measured from each design's artwork (source/art/palette.py writes palette.js)
+export const COLORS = [
+  { key: 'white', ar: 'أبيض وعاجي', c: '#F6F0E2' },
+  { key: 'beige', ar: 'بيج ودهبي', c: '#D8B474' },
+  { key: 'pink', ar: 'وردي', c: '#F2A2BC' },
+  { key: 'red', ar: 'أحمر ونبيتي', c: '#A3182F' },
+  { key: 'blue', ar: 'أزرق ولبني', c: '#4A7FC1' },
+  { key: 'green', ar: 'أخضر', c: '#2F8A5C' },
+  { key: 'purple', ar: 'بنفسجي وموف', c: '#9673C9' },
+  { key: 'dark', ar: 'غامق', c: '#17151F' },
+  { key: 'multi', ar: 'ملوّن', c: 'multi' }
+];
+// a design added from /admin has no measured palette: its card colour and tone stand in
+function baseColors(d) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(d.base || '').trim());
+  if (!m) return [d.tone === 'dark' ? 'dark' : 'white'];
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255);
+  const mx = Math.max(r, g, b);
+  const mn = Math.min(r, g, b);
+  const l = (mx + mn) / 2;
+  const dl = mx - mn;
+  const s = mx ? dl / mx : 0;
+  let h = 0;
+  if (dl) h = mx === r ? 60 * (((g - b) / dl + 6) % 6) : mx === g ? 60 * ((b - r) / dl + 2) : 60 * ((r - g) / dl + 4);
+  const out = d.tone === 'dark' || l < 0.2 ? ['dark'] : [];
+  if (l > 0.86 && s < 0.16) return [...out, 'white'];
+  if (s < 0.12 || l < 0.1) return out.length ? out : [l > 0.6 ? 'white' : 'dark'];
+  const fam = h >= 345 || h < 15 ? (l > 0.62 ? 'pink' : 'red') : h < 72 ? 'beige' : h < 170 ? 'green' : h < 245 ? 'blue' : h < 300 ? 'purple' : l > 0.45 ? 'pink' : h >= 330 ? 'red' : 'purple';
+  return [...out, fam];
+}
+export const colorsOf = (d) => (d && d.img ? baseColors(d) : (d && PALETTE[d.id]) || baseColors(d || {}));
+export const colorOk = (d, c) => !c || c === 'all' || colorsOf(d).includes(c);
+export const colorsFor = (occ, st = 'all') => COLORS.filter((c) => DESIGNS.some((d) => !HIDDEN.has(d.id) && d.occ.includes(occ) && styleOk(d, st) && colorsOf(d).includes(c.key)));
+// «١٢ تصميم»: Arabic counting (one, two, 3 to 10, 11 and up)
+export const designCount = (n) => (n === 1 ? 'تصميم واحد' : n === 2 ? 'تصميمين' : n >= 3 && n <= 10 ? `${arNum(n)} تصاميم` : `${arNum(n)} تصميم`);
 
 export const artOf = (d, small) => (d && d.img ? (d.local ? d.img : d.img + (small ? '&s=1' : '')) : `/assets/art/${d ? d.id : 'velvet'}${small ? '-sm' : ''}.jpg`);
 export const ART = (id, small) => artOf(DESIGNS.find((x) => x.id === id) || { id }, small);

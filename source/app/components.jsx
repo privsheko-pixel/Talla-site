@@ -65,6 +65,21 @@ export function Icon({ n, size = 20, sw = 2, color, className = 'icon', style })
   );
 }
 
+// the colour filter under the design styles: «كل الألوان», then a chip with a colour dot for each family (COLORS)
+export function ColorChips({ cols, value, onPick, small }) {
+  const cls = 'chip cchip' + (small ? ' chip--sm' : '');
+  return (
+    <div className="chips cchips" role="group" aria-label="لون التصميم">
+      <button type="button" className={cls} data-color="all" aria-pressed={value === 'all'} onClick={() => onPick('all')}>كل الألوان</button>
+      {cols.map((c) => (
+        <button key={c.key} type="button" className={cls} data-color={c.key} aria-pressed={value === c.key} aria-label={c.ar} onClick={() => onPick(c.key)}>
+          <i className={'cdot' + (c.c === 'multi' ? ' cdot--multi' : '')} style={c.c === 'multi' ? undefined : { background: c.c }} aria-hidden="true" />{c.ar}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function Mark({ size = 30, bg = '#140A33' }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 40 40" width={size} height={size}>

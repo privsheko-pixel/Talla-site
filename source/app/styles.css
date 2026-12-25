@@ -1089,6 +1089,18 @@ html[lang=en] .h1,html[lang=en] .h2,html[lang=en] .h3{letter-spacing:-.01em}
 .chip--sm{min-height:36px;padding:0 14px;font-size:14px}
 .hm-styles{margin-top:12px}
 .cr-styles{margin:4px 0 16px}
+/* colour filter: a chip with a colour dot per family; on phones the row scrolls sideways inside itself */
+.cchip{display:inline-flex;align-items:center;gap:8px;flex:0 0 auto;white-space:nowrap}
+.cdot{width:14px;height:14px;border-radius:50%;flex:0 0 auto;box-shadow:0 0 0 1.5px rgba(255,244,230,.6),inset 0 0 0 1px rgba(0,0,0,.3)}
+.cdot--multi{background:conic-gradient(#E2483D,#F9CF3E,#67B95E,#369FDB,#9B6BD3,#F2A2BC,#E2483D)}
+.chip[aria-pressed=true] .cdot{box-shadow:0 0 0 1.5px rgba(20,10,51,.6),inset 0 0 0 1px rgba(0,0,0,.25)}
+.cr-step .cchips{margin-top:-6px;margin-bottom:8px}
+.cr-count{margin:0 0 6px;font-size:14px}
+.hm-filters{display:flex;flex-direction:column;gap:10px;min-width:0}
+@media (max-width:700px){
+  .cchips{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;margin-inline:-24px;padding:3px 24px 5px;scroll-padding-inline:24px;contain:inline-size}
+  .cchips::-webkit-scrollbar{display:none}
+}
 /* ---------- ready-made wording ---------- */
 .cr-hint{font-size:14px;margin:-4px 0 10px}
 .cr-words .chips{margin-bottom:10px}

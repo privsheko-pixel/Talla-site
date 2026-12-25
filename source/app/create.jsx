@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Invitation, PhoneScreen, Icon, Mark, HelpButton, HELP_URL, useToast, copyText, ADDONS, INCLUDED, PRICES, money, useCur, saleOn, FULL } from './components.jsx';
+import { Invitation, PhoneScreen, Icon, Mark, HelpButton, HELP_URL, useToast, copyText, ADDONS, INCLUDED, PRICES, money, useCur, saleOn, FULL, ColorChips } from './components.jsx';
 import { LINES, MESSAGES, TAGS } from './wording.js';
-import { OCCASIONS, DESIGNS, OPENERS, MUSIC, FAQ_IDEAS, HIDDEN, designsFor, stylesFor, occById, designById, musicFor, musicForDesign, musicUrl, loadDesigns, homeStyle, styleOf, artOf } from './designs.js';
+import { OCCASIONS, DESIGNS, OPENERS, MUSIC, FAQ_IDEAS, HIDDEN, designsFor, stylesFor, colorsFor, designCount, occById, designById, musicFor, musicForDesign, musicUrl, loadDesigns, homeStyle, styleOf, artOf } from './designs.js';
 import { blankInvite, getInvite, saveInvite, submitInvite, pushContent, setPreview, newId, streamOk, fixStream, platformOf } from './store.js';
 import { api, getConfig, initPixels, track, shrinkImage, errText, savedRef, saveRef, clearRef, hit } from './api.js';
 import { t, EN } from './i18n.js';
@@ -364,7 +364,13 @@ function App() {
     return () => clearTimeout(tm);
   }, []);
   const [dstyle, setDstyle] = useState('all');
-  const designs = useMemo(() => designsFor(inv.occ, dstyle), [inv.occ, dstyle]);
+  // the colour filter: a new occasion starts with every colour, and a style without the chosen colour drops it
+  const [dcol, setDcol] = useState('all');
+  const dcols = useMemo(() => colorsFor(inv.occ, dstyle), [inv.occ, dstyle]);
+  const col = dcols.some((c) => c.key === dcol) ? dcol : 'all';
+  useEffect(() => { setDcol('all'); }, [inv.occ]);
+  useEffect(() => { if (col !== dcol) setDcol('all'); }, [col, dcol]);
+  const designs = useMemo(() => designsFor(inv.occ, dstyle, col), [inv.occ, dstyle, col]);
   // shortlisted designs for this occasion, at most FAV_MAX, kept with the draft on this device only
   const favs = (inv.fav || []).filter((id) => !HIDDEN.has(id) && DESIGNS.some((d) => d.id === id && d.occ.includes(inv.occ)));
   const [favOnly, setFavOnly] = useState(false);
@@ -472,6 +478,8 @@ function App() {
                 {stylesFor(inv.occ).map(([k, l]) => <button key={k} type="button" className="chip" aria-pressed={!favOnly && dstyle === k} onClick={() => { setDstyle(k); setFavOnly(false); }}>{l}</button>)}
                 {favs.length > 0 && <button type="button" className="chip cr-favchip" aria-pressed={favOnly} onClick={() => setFavOnly(!favOnly)}><Icon n="heart" size={15} /><span>المفضّلة</span><b>{favs.length}</b></button>}
               </div>
+              <ColorChips cols={dcols} value={favOnly ? '' : col} onPick={(k) => { setDcol(k); setFavOnly(false); }} small />
+              {!favOnly && <p className="dim cr-count" aria-live="polite">{designCount(list.length)}</p>}
               {favs.length === 0 && <p className="dim cr-favhint"><Icon n="heart" size={15} /><span>عاجبكم أكتر من تصميم؟ دوسوا على القلب، وابعتوهم لحد بتحبوه يختار.</span></p>}
               <div className="cr-designs">
                 {list.map((d) => {
