@@ -9,6 +9,8 @@ import { VotePage } from './vote.jsx';
 import { asksOf, unanswered } from './asks.js';
 import { newsOf, onHold, movesOf, newsHead, dateOf, placeOf } from './news.js';
 
+// «صوّر بكادر الفرح»: the occasion's word for the photo frame button
+const FRAME_OCC = { wedding: 'الفرح', engage: 'الخطوبة', katb: 'كتب الكتاب', henna: 'الحنّة', sebou: 'السبوع', bday: 'عيد الميلاد', grad: 'التخرّج', gather: 'اللمّة' };
 // 2 فردين، 3 to 10 أفراد، and فرد after that
 const folks = (n) => (n === 2 ? 'فردين' : `${arNum(n)} ${n % 100 >= 3 && n % 100 <= 10 ? 'أفراد' : 'فرد'}`);
 const T = {
@@ -23,6 +25,7 @@ const T = {
     noAns: 'السؤال ده مالوش رد جاهز.', askHost: 'اسأل أصحاب الفرح على واتساب', wishes: 'دفتر التهاني', wishPh: 'اكتب تهنئتك…', wishBtn: 'ابعت التهنئة',
     std: 'احفظوا الميعاد', stdNote: 'الدعوة الكاملة هتوصلكم قريب، بكل التفاصيل.', gallery: 'صورنا', album: 'ألبوم الفرح', albumNote: 'شاركونا صوركم ورسايلكم الصوتية من اليوم، كل الصور بتتجمع هنا.', addPhotos: 'ارفع صور', record: 'سجّل رسالة صوتية', stop: 'وقّف وابعت',
     uploading: 'بيترفع…', uploaded: 'اترفعت، شكرًا!', needName: 'اكتب اسمك الأول', yourName: 'اسمك', demoOnly: 'الرفع شغال في الدعوة الحقيقية بعد النشر.',
+    frameBtn: (o) => `صوّر بكادر ${FRAME_OCC[o] || 'الصور'}`, frameNote: 'صورتكم في كادر فيه أسامينا وتاريخ اليوم، تنزّلوها ستوري أو تحطّوها هنا.',
     music: 'الموسيقى', playMusic: 'شغّل الموسيقى', replay: 'افتحها تاني', more: 'انزل لتحت', pendingT: 'الدعوة دي بتتجهز', pendingS: 'أصحاب الدعوة لسه بيجهّزوها. جرّب تفتح اللينك كمان شوية.',
     missingT: 'اللينك ده مش شغال', missingS: 'اتأكد إن اللينك كامل، أو اطلب لينك جديد من صاحب الدعوة.', hijri: 'هجري',
     afterK: 'شكرًا إنكم نوّرتونا 🤍', afterH: 'الفرحة كملت بيكم', afterP: 'صور اليوم ورسايلكم كلها في الألبوم تحت، ولو معاكم صور شاركونا بيها.', afterP2: 'كان يوم حلو، وكان أحلى بوجودكم.', afterBtn: 'شوف الصور',
@@ -44,6 +47,7 @@ const T = {
     noAns: 'No ready answer for that one.', askHost: 'Ask the hosts on WhatsApp', wishes: 'Guestbook', wishPh: 'Write your wishes…', wishBtn: 'Send wishes',
     std: 'Save the date', stdNote: 'The full invitation will follow soon, with all the details.', gallery: 'Our photos', album: 'Event album', albumNote: 'Share your photos and voice messages from the day. Everything gathers here.', addPhotos: 'Upload photos', record: 'Record a voice message', stop: 'Stop & send',
     uploading: 'Uploading…', uploaded: 'Uploaded, thank you!', needName: 'Write your name first', yourName: 'Your name', demoOnly: 'Uploading works on the real invitation after publishing.',
+    frameBtn: () => 'Take a framed photo', frameNote: 'Your photo in a frame with our names and the date, for your story or for this album.',
     music: 'Music', playMusic: 'Play music', replay: 'Open again', more: 'Scroll down', pendingT: 'This invitation is almost ready', pendingS: 'The hosts are still preparing it. Please try again a little later.',
     missingT: 'This link is not working', missingS: 'Make sure the link is complete, or ask the host for a new one.', hijri: 'Hijri',
     afterK: 'Thank you for coming 🤍', afterH: 'You made our day complete', afterP: 'All the photos and messages from the day are in the album below. If you took photos, please add them too.', afterP2: 'It was a beautiful day, and it was better with you there.', afterBtn: 'See the photos',
@@ -479,8 +483,12 @@ function Album({ ctx, t, items, setItems, reload }) {
   const [rec, setRec] = useState(null);
   const [secs, setSecs] = useState(0);
   const [big, setBig] = useState(null);
+  const [Frame, setFrame] = useState(null);
   const fileRef = useRef();
   const photos = items.filter((x) => x.k === 'p');
+  // the photo frame's code (and the canvas drawing it shares with the story picture) loads only when a guest opens it
+  const openFrame = async () => { try { const m = await import('./framekit.jsx'); setFrame(() => m.PhotoFrame); } catch (e) { setMsg(errText(e)); } };
+  const sendFramed = mode === 'live' ? async (x) => { await api('media', { body: { id: sid, kind: 'p', ...x } }); if (!name.trim()) setName(x.by); reload(); } : null;
   const voices = items.filter((x) => x.k === 'v');
   const ready = () => { if (mode !== 'live') { setMsg(t.demoOnly); return false; } if (!name.trim()) { setMsg(t.needName); return false; } return true; };
   const upload = async (files) => {
@@ -524,6 +532,8 @@ function Album({ ctx, t, items, setItems, reload }) {
           : <button type="button" className="ig-btn ig-btn--ghost" disabled={!!busy} onClick={startRec}><Icon n="music" size={18} />{busy === 'v' ? t.uploading : t.record}</button>}
         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { upload(e.target.files); e.target.value = ''; }} />
       </div>
+      <button type="button" className="ig-frame" onClick={openFrame}><Icon n="camera" size={20} /><span><b>{t.frameBtn(ctx.d.occ)}</b><small>{t.frameNote}</small></span></button>
+      {Frame && <Frame inv={{ ...ctx.d, sid }} lang={ctx.lang} onClose={() => setFrame(null)} upload={sendFramed} name={guest ? guest.n : ''} />}
       {msg && <p className="ig-small" role="status">{msg}</p>}
       {photos.length > 0 && <div className="ig-grid">{photos.slice(0, 60).map((p) => <button type="button" key={p.mid} onClick={() => setBig(p)} aria-label={p.by}><img src={`/api/t?a=m&mid=${p.mid}`} alt={p.by} loading="lazy" /></button>)}</div>}
       {voices.length > 0 && <ul className="ig-voices">{voices.slice(0, 30).map((v) => <li key={v.mid}><b>{v.by}</b><audio controls preload="none" src={`/api/t?a=m&mid=${v.mid}`} /></li>)}</ul>}

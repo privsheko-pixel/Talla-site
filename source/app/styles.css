@@ -222,7 +222,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .ig--light .ig-backdrop{filter:blur(26px) brightness(.92)}
 .ig-col{position:relative;z-index:1;max-width:480px;margin:0 auto;min-height:100vh}
 .ig-cover{position:relative;width:100%;height:100vh;height:100svh;max-height:calc(100vw * 2.4);overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.45);container-type:size}
-.ig-more{position:absolute;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));z-index:3;display:flex;flex-direction:column;align-items:center;gap:2px;transform:translateX(-50%);padding:8px 16px;border-radius:999px;border:0;background:rgba(18,8,32,.5);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:#FFF4E6;font:inherit;font-size:13px;cursor:pointer;animation:rise .8s ease both,bob 2.4s ease-in-out 1s infinite}
+.ig-more{position:absolute;left:0;right:0;margin-inline:auto;width:max-content;bottom:calc(18px + env(safe-area-inset-bottom));z-index:3;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 16px;border-radius:999px;border:0;background:rgba(18,8,32,.5);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:#FFF4E6;font:inherit;font-size:13px;cursor:pointer;animation:rise .8s ease both,bob 2.4s ease-in-out 1s infinite}
 @keyframes bob{0%,100%{translate:0 0}50%{translate:0 6px}}
 @media (min-width:520px){.ig-col{padding:28px 0 60px}.ig-cover{height:auto;aspect-ratio:9/16;max-height:none;border-radius:28px}}
 .ig-body{padding:18px 14px 70px;display:flex;flex-direction:column;gap:14px;animation:rise .8s ease both}
@@ -1693,3 +1693,45 @@ html[lang=en] .h1,html[lang=en] .h2,html[lang=en] .h3{letter-spacing:-.01em}
   .kb-end p{margin:0 0 2mm}
   .kb-made{font-size:8.5pt;color:#B3A698}
 }
+/* «كادر الفرح»: the photo frame button in the guest album, and its window (guest page and the hosts' album tab) */
+.ig-frame{display:flex;align-items:center;gap:12px;width:100%;margin:14px 0 0;padding:12px 16px;border-radius:18px;border:1.5px dashed rgba(255,197,61,.55);background:rgba(255,255,255,.06);color:inherit;font:inherit;text-align:start;cursor:pointer}
+.ig--light .ig-frame{background:rgba(60,40,20,.04);border-color:rgba(184,137,58,.6)}
+.ig-frame .icon{flex:none;color:var(--gold)}
+.ig--light .ig-frame .icon{color:#B8893A}
+.ig-frame span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.ig-frame b{font-size:15px;line-height:1.5}
+.ig-frame small{font-size:12.5px;line-height:1.55;opacity:.78}
+.fk{position:fixed;inset:0;z-index:140;display:flex;align-items:flex-end;justify-content:center;background:rgba(8,5,3,.74);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.fk__box{width:min(560px,100%);max-height:100%;overflow-y:auto;overscroll-behavior:contain;padding:14px 16px calc(18px + env(safe-area-inset-bottom));border-radius:24px 24px 0 0;background:#17120E;color:#FFF4E6;text-align:center;font-family:var(--ui);line-height:1.6}
+@media (min-width:700px){.fk{align-items:center;padding:20px}.fk__box{border-radius:24px;max-height:96vh}}
+.fk__head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.fk__head h3{margin:0;font-size:19px;color:#FFF4E6}
+.fk__x{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.09);color:inherit;display:grid;place-items:center;cursor:pointer}
+.fk__note{margin:4px 0 10px;font-size:13px;opacity:.78}
+.fk__pv{position:relative;display:flex;justify-content:center}
+.fk__pv canvas{display:block;height:min(50vh,540px);width:auto;max-width:100%;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.45);background:#0D0A08}
+.fk__pv--post canvas{height:min(42vh,440px)}
+.fk__pv canvas.is-drag{cursor:grab;touch-action:none}
+.fk__wait{position:absolute;inset:0;display:grid;place-items:center;font-size:14px;opacity:.85}
+.fk__row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:12px}
+.fk__btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 18px;border-radius:999px;border:1.5px solid rgba(255,244,230,.4);background:transparent;color:inherit;font:inherit;font-weight:700;font-size:15px;cursor:pointer}
+.fk__btn--gold{background:var(--gold);border-color:var(--gold);color:#140A33}
+.fk__btn--link{border-color:transparent;font-weight:500;opacity:.88}
+.fk__btn:disabled{opacity:.5;cursor:default}
+.fk__opts{display:grid;gap:8px;margin-top:12px;text-align:start}
+.fk__opt{display:flex;align-items:center;gap:10px}
+.fk__lbl{flex:none;min-width:54px;font-size:13px;opacity:.78}
+.fk__chips{display:flex;flex-wrap:wrap;gap:6px}
+.fk__chip{min-height:36px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,244,230,.26);background:transparent;color:inherit;font:inherit;font-size:14px;cursor:pointer}
+.fk__chip[aria-pressed="true"]{background:#FFF4E6;border-color:#FFF4E6;color:#17120E;font-weight:700}
+.fk__zoom input{flex:1;min-width:0;accent-color:var(--gold)}
+.fk__chk{display:flex;align-items:center;gap:8px;font-size:13px;opacity:.88}
+.fk__name{display:flex;flex-direction:column;gap:6px;margin-top:12px;font-size:13px;text-align:start}
+.fk__name input{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid rgba(255,244,230,.26);background:rgba(255,255,255,.06);color:inherit;font:inherit;font-size:16px}
+.fk__msg{margin:10px 0 0;font-size:13px}
+.db-frame{display:flex;align-items:center;gap:14px;margin:0 0 16px;padding:14px 16px;border-radius:18px;border:1px solid var(--line2);background:rgba(255,255,255,.04);text-align:start}
+.db-frame .icon{flex:none;color:var(--gold)}
+.db-frame div{flex:1;min-width:0}
+.db-frame b{display:block;font-size:15px}
+.db-frame p{margin:2px 0 0;font-size:13px;color:var(--muted);line-height:1.6}
+@media (max-width:560px){.db-frame{flex-wrap:wrap}.db-frame .btn{width:100%}}

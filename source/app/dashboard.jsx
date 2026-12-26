@@ -19,6 +19,7 @@ import { partsFor, startOf, whenOf } from './when.js';
 import { newsOf, onHold, newsMsg, newsVals } from './news.js';
 import { NewsForm, NewsPanel, NewsNudge, toldOf, knowsOf } from './newskit.jsx';
 import { KeepPanel, KeepBook } from './keepkit.jsx';
+import { PhotoFrame } from './framekit.jsx';
 
 const ST = { pending: ['لسه ماتبعتش', '#8F80BF'], sent: ['اتبعت', '#7FB2FF'], opened: ['فتح الدعوة', '#B79CFF'], yes: ['جاي', '#FFC53D'], maybe: ['يمكن', '#FF9AC4'], no: ['مش جاي', '#8E8AA8'] };
 const SRC = [['wa', 'واتساب'], ['ig', 'إنستجرام'], ['tt', 'تيك توك'], ['fb', 'فيسبوك'], ['sms', 'رسالة SMS'], ['qr', 'QR مطبوع'], ['link', 'لينك مباشر']];
@@ -752,6 +753,7 @@ function Replies({ inv, setInv, gs, host, live, show, asks }) {
 function AlbumTab({ inv, live, show }) {
   const [items, setItems] = useState([]);
   const [book, setBook] = useState(false);
+  const [frame, setFrame] = useState(false);
   const load = async () => { if (!live) return; try { const r = await api('album', { q: { id: inv.sid, all: 1 } }); setItems(r.items || []); } catch (e) { /* ignore */ } };
   useEffect(() => { load(); const iv = setInterval(load, 20000); return () => clearInterval(iv); }, [inv.sid]);
   const del = async (x) => { if (!confirm('تمسح ده من الألبوم؟')) return; try { await api('mdel', { body: { id: inv.sid, key: inv.key, mid: x.mid } }); setItems(items.filter((y) => y.mid !== x.mid)); } catch (e) { show(errText(e)); } };
@@ -762,6 +764,9 @@ function AlbumTab({ inv, live, show }) {
       <KeepPanel inv={inv} items={items} title={title(inv)} show={show} onBook={() => setBook(true)} />
       {book && <Modal label="كتاب التهاني" onClose={() => setBook(false)} size={880}><KeepBook inv={inv} items={items} title={title(inv)} titleEn={titleEn(inv)} show={show} /></Modal>}
       <div className="chips" style={{ marginBottom: 14 }}><a className="btn btn--gold btn--sm" href={wallUrl(inv)} target="_blank" rel="noopener"><Icon n="photo" size={16} />افتح شاشة الصور للقاعة</a></div>
+      {/* the guests' photo frame, tried here with the hosts' own names and design */}
+      <div className="db-frame"><Icon n="camera" size={22} /><div><b>كادر الصور لضيوفكم</b><p>من «ألبوم الفرح» في الدعوة، ضيوفكم بيصوّروا صورة في كادر فيه أساميكم وتاريخكم بتصميم دعوتكم، وينزّلوها ستوري أو حالة أو يحطّوها في الألبوم على طول.</p></div><button type="button" className="btn btn--ghost btn--sm" onClick={() => setFrame(true)}>جرّب الكادر</button></div>
+      {frame && <PhotoFrame inv={inv} lang={EN ? 'en' : 'ar'} picLang={msgLang(inv)} onClose={() => setFrame(false)} upload={async (x) => { await api('media', { body: { id: inv.sid, kind: 'p', ...x } }); load(); }} />}
       <h3 style={{ fontSize: 18 }}>الصور ({arNum(photos.length)})</h3>
       <div className="db-album">{photos.map((p) => <figure key={p.mid}><a href={`/api/t?a=m&mid=${p.mid}`} target="_blank" rel="noopener"><img src={`/api/t?a=m&mid=${p.mid}`} alt={p.by} loading="lazy" /></a><figcaption>{p.by}<button type="button" aria-label="امسح" onClick={() => del(p)}><Icon n="trash" size={14} /></button></figcaption></figure>)}{!photos.length && <p className="dim">لسه محدش رفع صور.</p>}</div>
       <h3 style={{ fontSize: 18 }}>الرسايل الصوتية ({arNum(voices.length)})</h3>

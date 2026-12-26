@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from lib import save_jpg  # noqa: E402
 import designs_c as DC  # noqa: E402
 mods = [DC]
-for m in ('designs_d', 'designs_e', 'designs_f', 'designs_g', 'designs_h', 'designs_i', 'designs_j', 'designs_k', 'designs_l', 'designs_m', 'designs_n', 'designs_o', 'designs_p', 'designs_q', 'designs_r', 'designs_s', 'designs_t', 'designs_u', 'designs_v', 'designs_w', 'designs_x', 'designs_y', 'designs_z', 'designs_aa', 'designs_ab', 'designs_ac'):
+for m in ('designs_d', 'designs_e', 'designs_f', 'designs_g', 'designs_h', 'designs_i', 'designs_j', 'designs_k', 'designs_l', 'designs_m', 'designs_n', 'designs_o', 'designs_p', 'designs_q', 'designs_r', 'designs_s', 'designs_t', 'designs_u', 'designs_v', 'designs_w', 'designs_x', 'designs_y', 'designs_z', 'designs_aa', 'designs_ab', 'designs_ac', 'designs_ad', 'designs_ae', 'designs_af'):
     try:
         mods.append(__import__(m))
     except ModuleNotFoundError:

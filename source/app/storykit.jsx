@@ -13,7 +13,7 @@ export const PIC_FORMATS = [
   { id: 'story', ar: 'ستوري وحالة', w: 1080, h: 1920 },
   { id: 'post', ar: 'بوست', w: 1080, h: 1350 }
 ];
-const COPY = {
+export const COPY = {
   eg: { std: 'احفظوا الميعاد', invite: 'يسعدنا حضوركم', scan: 'امسح الكود وافتح الدعوة', made: 'اتعملت بحب على طلّة' },
   gulf: { std: 'احفظوا الموعد', invite: 'يسعدنا حضوركم', scan: 'امسح الرمز وافتح الدعوة', made: 'صُممت بحب على طلّة' },
   en: { std: 'Save the date', invite: 'You are invited', scan: 'Scan to open the invitation', made: 'Made with love on Talla' }
@@ -56,7 +56,7 @@ export async function fontsReady() {
 
 // the foil texture the invitation page uses for names, toned down on light cards the way the page's CSS filter does
 const foilCache = new Map();
-async function foilCanvas(kind, tone) {
+export async function foilCanvas(kind, tone) {
   const k = kind + tone;
   if (foilCache.has(k)) return foilCache.get(k);
   const im = await loadImg(`/assets/art/foil-${kind}.jpg`);
@@ -83,7 +83,7 @@ async function foilCanvas(kind, tone) {
   foilCache.set(k, c);
   return c;
 }
-const FOIL_FALLBACK = { gold: ['#E9C46A', '#FFF1C4', '#B8892E'], rose: ['#E3A58E', '#FFE6DA', '#B76E5A'], silver: ['#C9CED6', '#FFFFFF', '#8D939C'] };
+export const FOIL_FALLBACK = { gold: ['#E9C46A', '#FFF1C4', '#B8892E'], rose: ['#E3A58E', '#FFE6DA', '#B76E5A'], silver: ['#C9CED6', '#FFFFFF', '#8D939C'] };
 
 /* ---------- the invitation itself, as the guest page lays it out ---------- */
 const nameSize = (t) => { const L = (t || '').length; return L <= 4 ? 16 : L <= 6 ? 14 : L <= 9 ? 11.5 : L <= 13 ? 9 : 7.5; };
@@ -227,7 +227,7 @@ async function cardText(g, d, o, x, y, w, h) {
 }
 
 /* ---------- the picture around it ---------- */
-function blurredBackdrop(g, art, W, H, base) {
+export function blurredBackdrop(g, art, W, H, base) {
   g.fillStyle = base || '#1A1410'; g.fillRect(0, 0, W, H);
   if (!art) return;
   // shrink the art to a few pixels, then grow it back in steps: a soft blur that works in every browser
@@ -262,7 +262,7 @@ export function mark(g, cx, cy, size, color, hole) {
   g.restore();
   g.beginPath(); g.arc(cx, cy, size * 0.125, 0, Math.PI * 2); g.fillStyle = hole; g.fill();
 }
-function credit(g, text, cx, y, T, en) {
+export function credit(g, text, cx, y, T, en) {
   g.font = `500 26px Alexandria`; spacing(g, '0px');
   g.direction = en ? 'ltr' : 'rtl';
   const tw = g.measureText(text).width;

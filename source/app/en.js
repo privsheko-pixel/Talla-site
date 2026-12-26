@@ -1661,5 +1661,8 @@ export default {
 "بلّغ ضيوفي": "Tell my guests",
 "لأ، تعديل بسيط": "No, just a small edit",
 "بعدين": "Later",
-"تمام، اتحفظت من غير ما نبلّغ حد.": "Done. Saved without telling anyone."
+"تمام، اتحفظت من غير ما نبلّغ حد.": "Done. Saved without telling anyone.",
+"كادر الصور لضيوفكم": "A photo frame for your guests",
+"من «ألبوم الفرح» في الدعوة، ضيوفكم بيصوّروا صورة في كادر فيه أساميكم وتاريخكم بتصميم دعوتكم، وينزّلوها ستوري أو حالة أو يحطّوها في الألبوم على طول.": "From the album on your invitation, your guests take a photo in a frame with your names and date in your invitation's design, then save it for their story or status, or add it straight to the album.",
+"جرّب الكادر": "Try the frame"
 };

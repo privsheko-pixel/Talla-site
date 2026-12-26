@@ -112,5 +112,8 @@ export const PALETTE = {
   "fayy": ["beige"],
   "kairam": ["beige", "red"],
   "qazayez": ["white", "beige", "multi"],
-  "mahd": ["white", "beige"]
+  "mahd": ["white", "beige"],
+  "tawq": ["blue", "dark"],
+  "anwar": ["beige", "blue", "dark"],
+  "quill": ["white", "beige"]
 };
