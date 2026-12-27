@@ -1220,6 +1220,8 @@ export default {
 "رأي في التصاميم": "Design vote links",
 "خدمات تقدر تزوّدها": "Add-ons you can still add",
 "حتى بعد ما الدعوة اشتغلت: اختار، حوّل، وارفع صورة التحويل.": "Even after your invitation is live: pick, transfer and upload the screenshot.",
+"خدماتكم": "Your add-ons",
+"هنا بتتابعوا كل خدمة لحد ما تتسلّم.": "Follow each of your add-ons here until it's delivered.",
 "زوّد دعوتك": "Add to your invitation",
 "زوّد فريق VIP": "Add the VIP team",
 "كلّمنا نبدأ": "Message us to start",

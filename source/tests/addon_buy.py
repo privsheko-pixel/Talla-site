@@ -149,7 +149,7 @@ with sync_playwright() as p:
     panel = pg.locator('.xs-panel')
     check('the overview shows the add-ons panel', panel.count() == 1)
     chips = panel.locator('.xs-chips .chip')
-    check('the add-on bought at checkout is not offered again', chips.count() == 3 and 'لينك باسمكم' not in panel.inner_text(), str(chips.count()))
+    check('the add-on bought at checkout is not offered again', chips.count() == 3 and 'لينك باسمكم' not in panel.locator('.xs-chips').inner_text(), str(chips.count()))
     panel.scroll_into_view_if_needed()
     pg.screenshot(path=f'{OUT}/panel.png')
     panel.locator('.xs-chips .chip', has_text='فيديو الستوري').click()

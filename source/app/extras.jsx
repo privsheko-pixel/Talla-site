@@ -24,29 +24,39 @@ export function addonState(inv, host) {
   const extras = (host && host.extras) || inv.extras || [];
   const owned = [...new Set([...((pay.addons && pay.addons.length ? pay.addons : inv.addons) || []), ...extras.filter(extraOn).flatMap((x) => x.ids || [])])];
   const waiting = [...new Set(extras.filter((x) => x.st === 'pending' && !x.auto).flatMap((x) => x.ids || []))];
-  return { owned, waiting, extras, free: ADDONS.filter((a) => !owned.includes(a.id) && !waiting.includes(a.id)) };
+  // what was paid for as the server knows it (never an add-on only ticked on this device), for the work our team owes
+  const paid = host ? [...new Set([...(pay.addons || []), ...extras.filter(extraOn).flatMap((x) => x.ids || [])])] : owned;
+  return { owned, waiting, extras, paid, free: ADDONS.filter((a) => !owned.includes(a.id) && !waiting.includes(a.id)) };
 }
 
 const startMsg = (inv, title, ids) => wa(t(`أهلًا، اشتريت ${addonNames(ids)} لدعوة ${title}${inv.sid ? ' (' + inv.sid + ')' : ''}، عايز نبدأ.`, `Hi, I bought the ${addonNames(ids)} for my invitation${inv.sid ? ' (' + inv.sid + ')' : ''}. Let's get started.`));
 
-/* the panel in the overview: what's on, what's being checked, what was refused, and what can be added */
+/* the panel in the overview: what's on and how far our team got with it, what's being checked, what was refused, and
+   what can be added */
 export function ExtrasPanel({ inv, host, title, onOpen, waitingGuests = 0, over = false }) {
   const [cur] = useCur();
   const m = money(cur);
-  const { owned, waiting, extras, free } = addonState(inv, host);
+  const { owned, waiting, extras, paid, free } = addonState(inv, host);
   const pend = extras.filter((x) => x.st === 'pending' && !x.auto);
   const rej = extras.filter((x) => x.st === 'no' && (x.ids || []).some((id) => !owned.includes(id) && !waiting.includes(id)) && Date.now() - (x.done || x.at) < 30 * 864e5);
-  const fresh = extras.filter((x) => extraOn(x) && Date.now() - (x.done || x.at) < 30 * 864e5);
-  // after the event there's nothing left to add; what's being checked or just switched on still shows
+  // every add-on they have, at checkout or later: being worked on until it's delivered, delivered for 30 days more, and not
+  // started yet for its first 30 days and only until the event is over (it says what happens next, which is moot then)
+  const work = (host && host.work) || inv.work || {};
+  const onAt = (id) => { const x = extras.find((e) => extraOn(e) && (e.ids || []).includes(id)); return x ? x.done || x.at : (host && host.paidAt) || inv.paidAt || 0; };
+  const mine = ADDONS.filter((a) => paid.includes(a.id)).map((a) => ({ id: a.id, w: work[a.id] || {} }))
+    .filter(({ id, w }) => (w.st === 'done' ? Date.now() - (w.at || 0) < 30 * 864e5 : w.st === 'doing' || (!over && Date.now() - onAt(id) < 30 * 864e5)));
+  // after the event there's nothing left to add; what's being checked or worked on still shows
   const offer = over ? [] : free;
   const vip = waitingGuests >= 3 && offer.some((a) => a.id === 'vip');
-  if (!offer.length && !pend.length && !rej.length && !fresh.length) return null;
+  if (!offer.length && !pend.length && !rej.length && !mine.length) return null;
+  const name = (id) => t(SHORT[id][0], SHORT[id][1]);
+  const said = (w) => (w.note ? <>{' '}<bdi className="notr">{w.note}</bdi></> : null); // the team's own words, as written
   return (
     <div className="panel xs-panel" style={{ marginTop: 20 }}>
       <div className="xs-panel__head">
         <div>
-          <h3 style={{ margin: '0 0 4px', fontSize: 18 }}>خدمات تقدر تزوّدها</h3>
-          <p className="dim" style={{ margin: 0, fontSize: 14 }}>حتى بعد ما الدعوة اشتغلت: اختار، حوّل، وارفع صورة التحويل.</p>
+          <h3 style={{ margin: '0 0 4px', fontSize: 18 }}>{offer.length ? 'خدمات تقدر تزوّدها' : 'خدماتكم'}</h3>
+          <p className="dim" style={{ margin: 0, fontSize: 14 }}>{offer.length ? 'حتى بعد ما الدعوة اشتغلت: اختار، حوّل، وارفع صورة التحويل.' : 'هنا بتتابعوا كل خدمة لحد ما تتسلّم.'}</p>
         </div>
         {offer.length > 0 && <button type="button" className="btn btn--gold btn--sm" onClick={() => onOpen([])}><Icon n="plus" size={16} />زوّد دعوتك</button>}
       </div>
@@ -55,7 +65,11 @@ export function ExtrasPanel({ inv, host, title, onOpen, waitingGuests = 0, over 
       )}
       {pend.map((x) => <p key={x.n} className="xs-line"><Icon n="clock" size={16} /><span>{t(`استلمنا تحويل ${addonNames(x.ids)}، وبنراجعه. أول ما نتأكد هتتفعّل هنا.`, `We got the transfer for the ${addonNames(x.ids)} and we're checking it. It switches on here once confirmed.`)}</span></p>)}
       {rej.map((x) => <p key={x.n} className="xs-line xs-line--bad"><Icon n="bell" size={16} /><span>{t(`تحويل ${addonNames(x.ids)} محتاج مراجعة: ${x.note}`, `The transfer for the ${addonNames(x.ids)} needs another look: ${x.note}`)}</span>{!over && <button type="button" className="xs-link" onClick={() => onOpen(x.ids.filter((id) => !owned.includes(id)))}>ابعت صورة تانية</button>}</p>)}
-      {fresh.map((x) => <p key={x.n} className="xs-line xs-line--ok"><Icon n="check" size={16} /><span>{t(`اتفعّلت: ${addonNames(x.ids)}. ${(x.ids || []).map((id) => (NEXT[id] ? NEXT[id][0] : '')).join(' ')}`, `Switched on: ${addonNames(x.ids)}. ${(x.ids || []).map((id) => (NEXT[id] ? NEXT[id][1] : '')).join(' ')}`)}</span><a className="xs-link" href={startMsg(inv, title, x.ids)} target="_blank" rel="noopener">كلّمنا نبدأ</a></p>)}
+      {mine.map(({ id, w }) => (w.st === 'done'
+        ? <p key={id} className="xs-line xs-line--ok"><Icon n="check" size={16} /><span>{t(`اتسلّمت: ${name(id)}.`, `Delivered: ${name(id)}.`)}{said(w)}</span></p>
+        : w.st === 'doing'
+          ? <p key={id} className="xs-line"><Icon n="clock" size={16} /><span>{t(`بنشتغل على ${name(id)} دلوقتي.`, `We're working on it now: ${name(id)}.`)}{said(w)}</span></p>
+          : <p key={id} className="xs-line xs-line--ok"><Icon n="check" size={16} /><span>{t(`اتفعّلت: ${name(id)}. ${NEXT[id][0]}`, `Switched on: ${name(id)}. ${NEXT[id][1]}`)}</span><a className="xs-link" href={startMsg(inv, title, [id])} target="_blank" rel="noopener">كلّمنا نبدأ</a></p>))}
       {offer.length > 0 && (
         <div className="chips xs-chips">
           {offer.map((a) => <button key={a.id} type="button" className="chip" onClick={() => onOpen([a.id])}><Icon n={a.icon} size={14} />{t(SHORT[a.id][0], SHORT[a.id][1])} · {m.str(m.val(a.p))}</button>)}

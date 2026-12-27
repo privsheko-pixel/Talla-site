@@ -115,5 +115,8 @@ export const PALETTE = {
   "mahd": ["white", "beige"],
   "tawq": ["blue", "dark"],
   "anwar": ["beige", "blue", "dark"],
-  "quill": ["white", "beige"]
+  "quill": ["white", "beige"],
+  "jacaranda": ["white", "purple"],
+  "rumman": ["white", "beige", "red"],
+  "marakeb": ["white", "beige", "blue"]
 };

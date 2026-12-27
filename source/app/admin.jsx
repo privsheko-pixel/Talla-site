@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Icon, Mark, useToast, Invitation, copyText } from './components.jsx';
-import { occById, fmtDate, DESIGNS, OCCASIONS, OPENERS, loadDesigns } from './designs.js';
+import { occById, fmtDate, arNum, DESIGNS, OCCASIONS, OPENERS, loadDesigns } from './designs.js';
 import { errText, shrinkImage } from './api.js';
 import { ls } from './store.js';
 import { call, getToken, setToken, SignIn, useMe, Kpi, Bars, TopList, sorted, Modal, money, moneyMap, num, day, when, flag, country, source } from './adminkit.jsx';
@@ -24,12 +24,40 @@ const addNames = (ids) => (ids || []).map((x) => ADD_AR[x] || x).join('، ');
 const PLAN_AR = { moved: 'الميعاد أو المكان اتغيّر', wait: 'متأجلة', off: 'ملغية' };
 const extraOn = (x) => x.st === 'ok' || (x.st === 'pending' && x.auto);
 const extrasWaiting = (o) => (o.extras || []).filter((x) => x.st === 'pending');
+// the hand work behind each paid add-on: one item per live invitation and add-on it has (at checkout, or bought later and
+// switched on), with where the team stands (o.work[k].st: todo, doing, done; no entry yet = todo)
+const WST = [['todo', 'لسه'], ['doing', 'شغالين عليها'], ['done', 'اتسلّمت']];
+const ADD_IDS = Object.keys(ADD_AR);
+// days to the event in Cairo: 0 today, 1 tomorrow, below 0 passed; null with no date, or postponed or cancelled
+const daysTo = (o) => ((o.news && o.news.k !== 'moved') || !/^\d{4}-\d{2}-\d{2}$/.test(o.date || '') ? null : Math.round((Date.parse(o.date) - Date.parse(cairoDay(Date.now()))) / 864e5));
+const countdown = (n) => (n < 0 ? 'عدّت' : n === 0 ? 'النهارده' : n === 1 ? 'بكرة' : n === 2 ? 'بعد يومين' : `بعد ${arNum(n)} ${n <= 10 ? 'أيام' : 'يوم'}`);
+function workItems(orders) {
+  const out = [];
+  orders.filter((o) => o.status === 'live').forEach((o) => {
+    const p = o.pay || {};
+    const later = (o.extras || []).filter(extraOn);
+    ADD_IDS.forEach((k) => {
+      const atPay = (p.addons || []).includes(k);
+      const x = atPay ? null : later.find((e) => (e.ids || []).includes(k));
+      if (!atPay && !x) return;
+      const w = (o.work || {})[k] || null;
+      out.push({ o, k, x, w, st: (w && w.st) || 'todo', days: daysTo(o) });
+    });
+  });
+  return out;
+}
+const workOpen = (it) => it.st !== 'done';
+const workLate = (it) => workOpen(it) && it.days !== null && it.days <= 3;
+// what's still to do goes by the event, soonest first (so the passed ones lead); no date or on hold, last
+const evAt = (it) => { const t = it.days === null ? NaN : Date.parse(`${it.o.date}T${/^\d\d:\d\d$/.test(it.o.time || '') ? it.o.time : '20:00'}:00+02:00`); return Number.isNaN(t) ? 1e15 : t; };
+const byEvent = (a, b) => evAt(a) - evAt(b) || ADD_IDS.indexOf(a.k) - ADD_IDS.indexOf(b.k);
+const openWork = (orders) => workItems(orders).filter(workOpen).sort(byEvent);
 // money from add-ons bought later, by the day they were bought
 function extraRev(orders, from, to = Infinity, into = {}) {
   orders.forEach((o) => (o.extras || []).forEach((x) => { if (extraOn(x) && x.at >= from && x.at < to) into[x.cur || 'EGP'] = (into[x.cur || 'EGP'] || 0) + (x.amount || 0); }));
   return into;
 }
-const NAV = [['home', 'الرئيسية', 'chart'], ['orders', 'الطلبات', 'card'], ['sites', 'المواقع', 'globe'], ['customers', 'العملاء', 'users'], ['partners', 'الشركاء', 'share'], ['promos', 'أكواد الخصم', 'gift'], ['designs', 'التصاميم', 'photo'], ['team', 'الفريق', 'user'], ['settings', 'الإعدادات', 'lock']];
+const NAV = [['home', 'الرئيسية', 'chart'], ['orders', 'الطلبات', 'card'], ['work', 'الخدمات', 'spark'], ['sites', 'المواقع', 'globe'], ['customers', 'العملاء', 'users'], ['partners', 'الشركاء', 'share'], ['promos', 'أكواد الخصم', 'gift'], ['designs', 'التصاميم', 'photo'], ['team', 'الفريق', 'user'], ['settings', 'الإعدادات', 'lock']];
 const EMPTY_AN = { series: [], uniq: 0, countries: {}, sources: {}, pages: {}, refs: {} };
 
 /* ================================================================== overview */
@@ -42,6 +70,8 @@ function Overview({ orders, an, days, setDays, go, nudge }) {
   extraRev(orders, start, Infinity, rev);
   const xWait = orders.reduce((t, o) => t + extrasWaiting(o).filter((x) => !x.auto).length, 0);
   const xAuto = orders.reduce((t, o) => t + extrasWaiting(o).filter((x) => x.auto).length, 0);
+  const work = openWork(orders);
+  const soon = work.find((it) => it.days !== null);
   const byDay = {};
   inRange.forEach((o) => { const d = cairoDay(o.created); byDay[d] = (byDay[d] || 0) + 1; });
   const a = an || EMPTY_AN;
@@ -60,12 +90,13 @@ function Overview({ orders, an, days, setDays, go, nudge }) {
         <div><h1>أهلًا بيك في طلّة</h1><p className="dim">عدّاد الزيارات شغال من 29 نوفمبر 2026، فالأيام اللي قبله هتبان صفر.</p></div>
         <div className="chips" role="group" aria-label="المدة">{[[1, 'النهارده'], [7, '7 أيام'], [30, '30 يوم'], [90, '90 يوم']].map(([d, l]) => <button key={d} type="button" className="chip" aria-pressed={days === d} onClick={() => setDays(d)}>{l}</button>)}</div>
       </div>
-      {(pending > 0 || autoCheck > 0 || xWait > 0 || xAuto > 0) && (
+      {(pending > 0 || autoCheck > 0 || xWait > 0 || xAuto > 0 || work.length > 0) && (
         <div className="ak-alert">
           {pending > 0 && <button type="button" onClick={() => go('orders', 'pending')}><b>{num(pending)}</b> طلب مستني تراجع التحويل</button>}
           {autoCheck > 0 && <button type="button" onClick={() => go('orders', 'auto')}><b>{num(autoCheck)}</b> دعوة اتفعّلت تلقائي ومحتاجة تبص على تحويلها</button>}
           {xWait > 0 && <button type="button" onClick={() => go('orders', 'extras')}><b>{num(xWait)}</b> طلب خدمة زيادة مستني تراجع التحويل</button>}
           {xAuto > 0 && <button type="button" onClick={() => go('orders', 'extras')}><b>{num(xAuto)}</b> خدمة زيادة اتفعّلت تلقائي ومحتاجة تبص على تحويلها</button>}
+          {work.length > 0 && <button type="button" onClick={() => go('work')}><b>{num(work.length)}</b> خدمة مدفوعة لسه محتاجة شغل{soon && <em className={'ak-st' + (workLate(soon) ? ' ak-st--rejected' : '')}>{soon.days < 0 ? 'فيه مناسبة عدّت' : 'أقربها ' + countdown(soon.days)}</em>}</button>}
         </div>
       )}
       {nudge}
@@ -119,9 +150,10 @@ function DailySummary({ orders, an }) {
   const row = an.series.find((x) => x.d === today) || { views: 0, uniq: 0, start: 0 };
   const pending = orders.filter((o) => o.status === 'pending').length;
   const xWait = orders.reduce((t, o) => t + extrasWaiting(o).filter((x) => !x.auto).length, 0);
+  const work = openWork(orders).length;
   const byC = {};
   todays.forEach((o) => { const c = (o.pay && o.pay.country) || 'XX'; byC[c] = (byC[c] || 0) + 1; });
-  const text = ['ملخص طلّة النهارده (' + today + ')', 'زيارات: ' + num(row.views) + ' (' + num(row.uniq) + ' زائر)', 'بدأوا يعملوا دعوة: ' + num(row.start), 'طلبات جديدة: ' + num(todays.length) + '، اتفعّل منها ' + num(live.length), 'الإيرادات: ' + moneyMap(rev), 'مستني مراجعة: ' + num(pending)].concat(xWait ? ['خدمات زيادة مستنية مراجعة: ' + num(xWait)] : []).concat(Object.keys(byC).length ? ['من: ' + Object.entries(byC).map(([c, n]) => country(c) + ' ' + n).join('، ')] : []).join('\n');
+  const text = ['ملخص طلّة النهارده (' + today + ')', 'زيارات: ' + num(row.views) + ' (' + num(row.uniq) + ' زائر)', 'بدأوا يعملوا دعوة: ' + num(row.start), 'طلبات جديدة: ' + num(todays.length) + '، اتفعّل منها ' + num(live.length), 'الإيرادات: ' + moneyMap(rev), 'مستني مراجعة: ' + num(pending)].concat(xWait ? ['خدمات زيادة مستنية مراجعة: ' + num(xWait)] : []).concat(work ? ['خدمات محتاجة شغل: ' + num(work)] : []).concat(Object.keys(byC).length ? ['من: ' + Object.entries(byC).map(([c, n]) => country(c) + ' ' + n).join('، ')] : []).join('\n');
   return (
     <section className="ak-card ak-today">
       <div><h3>النهارده</h3><p className="dim">{num(row.views)} زيارة · {num(todays.length)} طلب · {moneyMap(rev)}</p></div>
@@ -299,6 +331,83 @@ function Orders({ orders, setOrders, filter, setFilter, show, owner, reload }) {
         {!shown.length && <p className="dim">{t ? 'مفيش طلب بالكلام ده.' : filter === 'pending' ? 'مفيش طلبات مستنية. كله متراجع.' : 'مفيش طلبات هنا.'}</p>}
         {shown.slice(0, 120).map((o) => <OrderCard key={o.id} o={o} onChange={change} show={show} owner={owner} />)}
       </div>
+    </>
+  );
+}
+
+/* ================================================================== the work behind paid add-ons */
+// a ready WhatsApp message for where it stands: starting, in progress, delivered
+const WORK_ASK = { vip: 'هنكلّم الضيوف اللي لسه مردّوش، والتقرير هيوصلك هنا.', custom: 'ابعتلنا ذوقكم والألوان اللي بتحبوها، والمصمم هيبعتلكم أول شكل.', video: 'الفيديو هيوصلك هنا أول ما يجهز.', domain: 'ابعتلنا الاسم اللي تحبوه للينك.' };
+const WORK_WHAT = { vip: (t) => 'مكالمات ضيوف ' + t, custom: (t) => 'التصميم المخصوص لـ' + t, video: (t) => 'فيديو الستوري لـ' + t, domain: (t) => 'اللينك اللي باسمكم لـ' + t };
+function workMsg(o, k, st, payer) {
+  const hi = `أهلًا${payer ? ' ' + payer : ''}، معاك طلّة. `;
+  if (st === 'done') return `${hi}خلّصنا ${WORK_WHAT[k](title(o))}. لو محتاجين أي حاجة إحنا معاكم.`;
+  if (st === 'doing') return `${hi}بنشتغل دلوقتي على ${WORK_WHAT[k](title(o))}، وهنبلّغك أول ما نخلّص.`;
+  return `${hi}خدمة ${ADD_AR[k]} اتفعّلت على ${title(o)}، وهنبدأ فيها على طول. ${WORK_ASK[k]}`;
+}
+
+function WorkCard({ it, onChange, show }) {
+  const { o, k, x, w, st, days } = it;
+  const p = o.pay || {};
+  const saved = (w && w.note) || '';
+  const [note, setNote] = useState(saved);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setNote(saved); }, [w && w.at]);
+  const payer = (x ? x.payer : p.payer) || '';
+  const phone = (x ? x.phone : p.phone) || p.phone || '';
+  const late = workLate(it);
+  const save = async (s) => {
+    // a note written while it was being worked on («هيوصلك بكرة») would reach the customer, and their phone, as delivered
+    if (s === 'done' && st !== 'done' && saved && note.trim() === saved && !confirm(`هتبعت للعميل مع «اتسلّمت» نفس الملحوظة: «${saved}». تمام كده؟`)) return;
+    setBusy(true);
+    try {
+      const r = await call('work', { body: { id: o.id, k, st: s, note: note.trim() } });
+      onChange(r);
+      show(s !== st ? { todo: 'رجعت «لسه»', doing: 'اتحفظت: شغالين عليها', done: 'اتسلّمت. العميل هيشوفها في «دعواتي»' }[s] : note.trim() !== saved ? 'اتحفظت الملحوظة' : 'اتحفظ');
+    } catch (e) { show(e.status === 409 ? 'الدعوة دي مش شغالة دلوقتي.' : errText(e)); }
+    setBusy(false);
+  };
+  return (
+    <article className={'ak-card ak-work' + (late ? ' ak-work--late' : '')}>
+      <header>
+        <h3>{ADD_AR[k]}</h3>
+        {days !== null && <em className={'ak-st' + (late ? ' ak-st--rejected' : '')}>{countdown(days)}</em>}
+        {o.news && <em className={'ak-st ak-st--' + (o.news.k === 'moved' ? 'pending' : 'rejected')}>{PLAN_AR[o.news.k]}</em>}
+      </header>
+      <p className="ak-work__inv"><b>{title(o)}</b><span className="dim">{o.date ? (o.news && o.news.k !== 'moved' ? 'كانت ' : '') + fmtDate(o.date) : 'من غير تاريخ'}</span></p>
+      <ul className="ak-kv">
+        <li><span>اللي دفع</span><b>{payer || '—'}</b></li>
+        <li><span>رقمه</span><b dir="ltr">{phone ? <a href={wa(phone)} target="_blank" rel="noopener">{phone}</a> : '—'}</b></li>
+        <li className="ak-kv__wide"><span>اتشرت</span><b>{when(x ? x.at : p.at || o.created)} · {x ? 'بعد ما الدعوة اشتغلت' : 'مع الدعوة'}</b></li>
+      </ul>
+      <div className="chips" role="group" aria-label={'حالة ' + ADD_AR[k]}>
+        {WST.map(([s, l]) => <button key={s} type="button" className="chip chip--sm" aria-pressed={st === s} disabled={busy} onClick={() => save(s)}>{l}</button>)}
+      </div>
+      <label className="field">ملحوظة للعميل (اختياري)<input className="input" value={note} maxLength={240} placeholder="مثلًا: الفيديو اتبعتلك على الواتساب" onChange={(e) => setNote(e.target.value)} /></label>
+      {w && <p className="dim ak-work__at">آخر تحديث {when(w.at)}{w.by ? ' · ' + w.by : ''}</p>}
+      <div className="chips">
+        {note.trim() !== saved && <button type="button" className="btn btn--gold btn--sm" disabled={busy} onClick={() => save(st)}><Icon n="check" size={16} />احفظ الملحوظة</button>}
+        {phone && <a className="btn btn--ghost btn--sm" href={wa(phone) + '?text=' + encodeURIComponent(workMsg(o, k, st, payer))} target="_blank" rel="noopener"><Icon n="chat" size={16} />كلّمه</a>}
+        <a className="btn btn--ghost btn--sm" href={`/i/${o.id}?p=1`} target="_blank" rel="noopener"><Icon n="eye" size={16} />افتح الدعوة</a>
+      </div>
+    </article>
+  );
+}
+
+function Services({ orders, setOrders, show }) {
+  const [f, setF] = useState('open');
+  const all = workItems(orders);
+  const open = all.filter(workOpen).sort(byEvent);
+  const done = all.filter((it) => !workOpen(it)).sort((a, b) => (b.w.at || 0) - (a.w.at || 0));
+  const lists = { open, done, all: [...open, ...done] };
+  const shown = lists[f];
+  const change = (r) => setOrders((list) => list.map((o) => (o.id === r.id ? { ...o, ...r } : o)));
+  return (
+    <>
+      <div className="ak-head"><div><h1>الخدمات</h1><p className="dim">كل خدمة مدفوعة على دعوة شغالة، من وقت الدفع أو بعده. العميل بيشوف الحالة والملحوظة في «دعواتي»، ولما تبقى «اتسلّمت» قبل ما المناسبة تخلص بيوصله تنبيه لو مفعّل التنبيهات.</p></div></div>
+      <div className="chips" role="group" aria-label="حالة الخدمات">{[['open', 'محتاجة شغل'], ['done', 'اتسلّمت'], ['all', 'الكل']].map(([s, l]) => <button key={s} type="button" className="chip" aria-pressed={f === s} onClick={() => setF(s)}>{l} ({lists[s].length})</button>)}</div>
+      {shown.length > 0 && <div className="ak-cards">{shown.map((it) => <WorkCard key={it.o.id + '.' + it.k} it={it} onChange={change} show={show} />)}</div>}
+      {!shown.length && <p className="dim">{f === 'open' ? 'مفيش خدمات مستنية شغل. كله اتسلّم.' : f === 'done' ? 'لسه مفيش خدمات اتسلّمت.' : 'لسه مفيش خدمات مدفوعة على دعوات شغالة.'}</p>}
     </>
   );
 }
@@ -1026,6 +1135,7 @@ function App() {
           <>
             {tab === 'home' && <Overview orders={orders} an={an} days={days} setDays={setDays} go={go} nudge={<PushNudge me={me} show={show} go={go} />} />}
             {tab === 'orders' && <Orders orders={orders} setOrders={setOrders} filter={filter} setFilter={setFilter} show={show} owner={owner} reload={load} />}
+            {tab === 'work' && <Services orders={orders} setOrders={setOrders} show={show} />}
             {tab === 'sites' && <Sites show={show} />}
             {tab === 'customers' && <Customers orders={orders} />}
             {tab === 'partners' && <Partners cfg={cfg} setCfg={setCfg} orders={orders} an={an} show={show} />}

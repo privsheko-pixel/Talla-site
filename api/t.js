@@ -8,7 +8,7 @@
 // Host:    submit, host, save, news (a new date, a postponement or a cancellation), mdel, giftrel (free a reserved gift),
 //          checkin (host key or door key), door,
 //          hpushq, hpush, hpushdel, hpushtest (alerts on the hosts' own devices), hman (their home-screen app)
-// Admin:   orders, proof, decide, stats, analytics, ainv, aedit, adel, users, useradd, userdel,
+// Admin:   orders, proof, decide, work (where the team stands on each paid add-on), stats, analytics, ainv, aedit, adel, users, useradd, userdel,
 //          partnerput, partnerdel, payout, dzput, dzdel, setconfig, adminconfig,
 //          pushkey, pushsub, pushdel, pushtest (order alerts on the team's own devices)
 //          (Authorization: Bearer <session token from login/setup, or the admin key>)
@@ -202,7 +202,7 @@ function trackMove(inv, next) {
 }
 function summary(inv) {
   const d = inv.data || {};
-  return { id: inv.id, status: inv.st, note: inv.note || '', created: inv.created, paidAt: inv.paidAt || null, auto: !!inv.auto, occ: d.occ, n1: d.n1, n2: d.n2, date: d.date, time: d.time, venue: d.venue, lang: d.lang, design: d.design, pay: inv.pay || null, extras: inv.extras || [], news: inv.news || null };
+  return { id: inv.id, status: inv.st, note: inv.note || '', created: inv.created, paidAt: inv.paidAt || null, auto: !!inv.auto, occ: d.occ, n1: d.n1, n2: d.n2, date: d.date, time: d.time, venue: d.venue, lang: d.lang, design: d.design, pay: inv.pay || null, extras: inv.extras || [], news: inv.news || null, work: inv.work || {} };
 }
 // add-ons: chosen at checkout (pay.addons) or bought later from «دعواتي» (extras). A later purchase counts once it's
 // approved, or right away when automatic activation is on (the admin can still refuse it after checking the transfer).
@@ -210,6 +210,24 @@ const ADDON_IDS = ['vip', 'custom', 'video', 'domain'];
 const ADDON_AR = { vip: 'فريق VIP', custom: 'تصميم مخصوص', video: 'فيديو الستوري', domain: 'لينك باسمكم' };
 const extraOn = (x) => x.st === 'ok' || (x.st === 'pending' && x.auto);
 const ownedAddons = (inv) => [...new Set([...(((inv.pay || {}).addons) || []), ...(inv.extras || []).filter(extraOn).flatMap((x) => x.ids || [])])];
+// the hand work behind each add-on they own (the calls, the design, the video, the link):
+// inv.work = { <add-on>: { st: todo | doing | done, at, by, note } }, no entry = not started yet. The hosts see it without
+// who on the team updated it.
+const WORK_ST = ['todo', 'doing', 'done'];
+// 8 hours after the last party started (Cairo time), like «دعواتي»: news that an add-on is ready comes too late to matter
+function eventOver(inv) {
+  const d = inv.data || {};
+  if (!d.date || (inv.news && inv.news.k !== 'moved')) return false;
+  const parts = [[d.date, d.time], ...(d.split && d.split.date ? [[d.split.date, d.split.time || d.time]] : [])];
+  const t = parts.map(([dt, tm]) => Date.parse(`${dt}T${/^\d\d:\d\d$/.test(tm || '') ? tm : '20:00'}:00+02:00`)).filter((n) => !Number.isNaN(n));
+  return t.length > 0 && Date.now() > Math.max(...t) + 8 * 36e5;
+}
+function hostWork(inv) {
+  const owned = ownedAddons(inv);
+  const out = {};
+  for (const k of ADDON_IDS) { const w = (inv.work || {})[k]; if (w && owned.includes(k)) out[k] = { st: w.st, at: w.at, note: w.note || '' }; }
+  return out;
+}
 function whoOf(inv) {
   const d0 = inv.data || {};
   const two = ['wedding', 'engage', 'katb'].includes(d0.occ) && d0.n2 && !d0.hideBride;
@@ -326,7 +344,7 @@ A.more = async (req, q, b) => {
     body: `${whoOf(inv)} · ${ids.map((i) => ADDON_AR[i]).join(' و')} · ${moneyAr(x.amount, x.cur)} ${PAY_AR[x.method] || ''}`.trim(),
     url: '/admin#orders', tag: 'm-' + inv.id + '-' + n
   });
-  return summary(inv);
+  return { ...summary(inv), work: hostWork(inv) };
 };
 
 // public invitation for guests
@@ -666,7 +684,7 @@ A.host = async (req, q) => {
   for (const [k, v] of Object.entries(asObj(ci))) checkins[k] = Number(v) || 0;
   const openAt = {};
   for (const [k, v] of Object.entries(asObj(oa))) openAt[k] = Number(v) || 0;
-  return { ...summary(inv), data: inv.data, prev: inv.prev || null, guests: jparse(hd, null), seating: inv.seating || null, rsvps, opens, openAt, checkins, gifts, albumCount: Number(al) || 0, gallery: gal || [] };
+  return { ...summary(inv), work: hostWork(inv), data: inv.data, prev: inv.prev || null, guests: jparse(hd, null), seating: inv.seating || null, rsvps, opens, openAt, checkins, gifts, albumCount: Number(al) || 0, gallery: gal || [] };
 };
 
 // the hosts tell their guests about a change of plans. k: moved (with the new date or place in `to`, or the edit already saved),
@@ -829,6 +847,23 @@ A.mdecide = async (req, q, b) => {
   x.done = Date.now();
   await saveInv(inv);
   if (!(b.action === 'approve' && wasOn)) await hostsHear(inv, { kind: 'extra', ok: b.action === 'approve', ids: x.ids || [], note: x.note });
+  return summary(inv);
+};
+
+// the team moves a paid add-on along: not started, being worked on, delivered. The note is for the hosts (left out, the
+// last one stays); the hosts' phones hear when it's delivered, unless the event is already over.
+A.work = async (req, q, b) => {
+  const me = await adminOk(req);
+  const inv = await loadInv(b.id);
+  const k = str(b.k, 20);
+  if (!ADDON_IDS.includes(k) || !ownedAddons(inv).includes(k)) fail(400, 'addon');
+  if (!WORK_ST.includes(b.st)) fail(400, 'status');
+  if (inv.st !== 'live') fail(409, 'not live');
+  const was = (inv.work || {})[k] || null;
+  const note = b.note == null ? (was && was.note) || '' : str(b.note, 2000).trim().slice(0, 240);
+  inv.work = { ...(inv.work || {}), [k]: { st: b.st, at: Date.now(), by: str(me.name, 60) || (me.role === 'owner' ? 'المالك' : 'الفريق'), note } };
+  await saveInv(inv);
+  if (b.st === 'done' && !(was && was.st === 'done') && !eventOver(inv)) await hostsHear(inv, { kind: 'work', k, note });
   return summary(inv);
 };
 
@@ -1525,6 +1560,7 @@ A.pushtest = async (req) => {
 const arN = (n) => String(n).replace(/\d/g, (c) => '٠١٢٣٤٥٦٧٨٩'[+c]);
 const peopleAr = (n) => (n === 1 ? 'فرد واحد' : n === 2 ? 'فردين' : arN(n) + (n % 100 >= 3 && n % 100 <= 10 ? ' أفراد' : ' فرد'));
 const ADDON_EN = { vip: 'VIP team', custom: 'Custom design', video: 'Story video', domain: 'Your own link' };
+const WORK_DONE = { vip: ['فريقنا خلّص مكالمات ضيوفكم', 'Our team has finished calling your guests'], custom: ['تصميمكم المخصوص جاهز', 'Your custom design is ready'], video: ['فيديو الستوري جاهز', 'Your story video is ready'], domain: ['لينك باسمكم جاهز', 'Your own link is ready'] };
 function hostText(inv, e, en, total) {
   const at = (tab) => `/dashboard?id=${inv.id}${tab ? '&tab=' + tab : ''}`;
   const who = str(e.who, 60) || (en ? 'A guest' : 'ضيف');
@@ -1560,6 +1596,10 @@ function hostText(inv, e, en, total) {
     const names = e.ids.map((i) => (en ? ADDON_EN[i] : ADDON_AR[i]) || i).join(en ? ', ' : ' و');
     m.title = e.ok ? (en ? `Switched on: ${names}` : `الخدمة اتفعّلت: ${names}`) : en ? 'Your add-on transfer needs another look' : 'تحويل الخدمة محتاج مراجعة';
     m.body = e.ok ? (en ? 'Open your invitation to see what happens next.' : 'افتح دعوتك تشوف الخطوة الجاية.') : `${names}: ${e.note || ''}`; m.url = at('ov'); m.tag = 's-' + inv.id;
+  } else if (e.kind === 'work') {
+    m.title = WORK_DONE[e.k][en ? 1 : 0];
+    m.body = str(e.note, 200) || (en ? 'Open your invitation to see the details.' : 'افتح دعوتك تشوف التفاصيل.');
+    m.url = at('ov'); m.tag = 'w-' + inv.id + '-' + e.k;
   } else {
     const d = inv.data || {};
     const live = inv.st === 'live';
@@ -1653,7 +1693,7 @@ A.hman = async (req, q, b, res) => {
   return undefined;
 };
 
-const WRITE = new Set(['news', 'hpushq', 'hpush', 'hpushdel', 'hpushtest', 'pushsub', 'pushdel', 'pushtest','submit', 'more', 'mdecide', 'rsvp', 'gift', 'giftoff', 'giftrel', 'media', 'save', 'mdel', 'checkin', 'decide', 'setconfig', 'songput', 'wasend', 'setup', 'login', 'logout', 'passwd', 'useradd', 'userdel', 'partnerput', 'partnerdel', 'payout', 'hit', 'aedit', 'adel', 'dzput', 'dzdel', 'gput', 'gdel', 'signup', 'ssave', 'sphoto', 'sphdel', 'spay', 'smsg', 'sdecide']);
+const WRITE = new Set(['news', 'hpushq', 'hpush', 'hpushdel', 'hpushtest', 'pushsub', 'pushdel', 'pushtest','submit', 'more', 'mdecide', 'work', 'rsvp', 'gift', 'giftoff', 'giftrel', 'media', 'save', 'mdel', 'checkin', 'decide', 'setconfig', 'songput', 'wasend', 'setup', 'login', 'logout', 'passwd', 'useradd', 'userdel', 'partnerput', 'partnerdel', 'payout', 'hit', 'aedit', 'adel', 'dzput', 'dzdel', 'gput', 'gdel', 'signup', 'ssave', 'sphoto', 'sphdel', 'spay', 'smsg', 'sdecide']);
 
 module.exports = async function handler(req, res) {
   const q = req.query || {};
