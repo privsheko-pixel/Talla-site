@@ -118,5 +118,8 @@ export const PALETTE = {
   "quill": ["white", "beige"],
   "jacaranda": ["white", "purple"],
   "rumman": ["white", "beige", "red"],
-  "marakeb": ["white", "beige", "blue"]
+  "marakeb": ["white", "beige", "blue"],
+  "ebru": ["white", "blue"],
+  "disco": ["beige", "pink", "purple"],
+  "kadi": ["blue"]
 };

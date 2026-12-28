@@ -20,6 +20,7 @@ import { newsOf, onHold, newsMsg, newsVals } from './news.js';
 import { NewsForm, NewsPanel, NewsNudge, toldOf, knowsOf } from './newskit.jsx';
 import { KeepPanel, KeepBook } from './keepkit.jsx';
 import { PhotoFrame } from './framekit.jsx';
+import { NextForm, NextNudge, NEXT } from './nextkit.jsx';
 
 const ST = { pending: ['لسه ماتبعتش', '#8F80BF'], sent: ['اتبعت', '#7FB2FF'], opened: ['فتح الدعوة', '#B79CFF'], yes: ['جاي', '#FFC53D'], maybe: ['يمكن', '#FF9AC4'], no: ['مش جاي', '#8E8AA8'] };
 const SRC = [['wa', 'واتساب'], ['ig', 'إنستجرام'], ['tt', 'تيك توك'], ['fb', 'فيسبوك'], ['sms', 'رسالة SMS'], ['qr', 'QR مطبوع'], ['link', 'لينك مباشر']];
@@ -633,7 +634,7 @@ function GiftBoard({ inv, host, live, show, onGifts, print }) {
   );
 }
 
-function Overview({ inv, setInv, gs, host, live, show, onPic, onCards, onShop, onAnswers, onPlan, plan, onAlbum, onGifts }) {
+function Overview({ inv, setInv, gs, host, live, show, onPic, onCards, onShop, onAnswers, onPlan, plan, onAlbum, onGifts, onNext }) {
   const now = useNow(60000);
   const yes = gs.filter((g) => g.status === 'yes');
   const extra = host ? Object.entries(host.rsvps || {}).filter(([k]) => k.startsWith('x:')).map(([, r]) => r) : [];
@@ -672,6 +673,7 @@ function Overview({ inv, setInv, gs, host, live, show, onPic, onCards, onShop, o
         <span style={{ flex: c('yes') / total, background: 'var(--gold)' }} /><span style={{ flex: c('maybe') / total, background: '#FF9AC4' }} /><span style={{ flex: c('no') / total, background: '#6C6690' }} /><span style={{ flex: waiting / total, background: 'rgba(255,244,230,.15)' }} />
       </div>
       {!news && !over && real && !(inv.prev && seen) && <p className="nw-start"><Icon n="cal" size={18} /><span>الميعاد أو المكان اتغيّر؟ أو المناسبة اتأجلت؟</span><button type="button" className="xs-link" onClick={onPlan}>عدّلهم وبلّغ ضيوفك</button></p>}
+      {onNext && <NextNudge inv={inv} onOpen={onNext} />}
 
       {live && (
         <div className="panel" style={{ marginTop: 20 }}>
@@ -1061,6 +1063,8 @@ function App() {
   const [pic, setPic] = useState(false);
   const [cards, setCards] = useState(false);
   const [shop, setShop] = useState(null);
+  // «مناسبة تانية»: the occasion the new draft starts on
+  const [next, setNext] = useState(null);
   const invRef = useRef(inv);
   invRef.current = inv;
   const alerts = useHostAlerts(inv);
@@ -1200,6 +1204,7 @@ function App() {
               {(live || inv.demo) && !hold && <button type="button" className="btn btn--ghost btn--sm" onClick={() => setCards(true)}><Icon n="print" size={16} />كروت ورق</button>}
               <a className="btn btn--ghost btn--sm" href={live ? inviteUrl(inv, null, 'link') + '&p=1' : '/i?demo=' + inv.design + '&occ=' + inv.occ} target="_blank" rel="noopener"><Icon n="eye" size={16} />افتحها</a>
               {!inv.demo && <a className="btn btn--ghost btn--sm" href={'/create?id=' + inv.id}><Icon n="edit" size={16} />عدّل</a>}
+              {!inv.demo && <button type="button" className="btn btn--ghost btn--sm" onClick={() => setNext(NEXT[inv.occ] || inv.occ)}><Icon n="plus" size={16} />مناسبة تانية</button>}
               {!inv.demo && inv.sid && <button type="button" className={'btn btn--ghost btn--sm ha-btn' + (alerts.s === 'on' ? ' is-on' : '')} onClick={() => setAlOpen(true)}><Icon n="bell" size={16} />التنبيهات{alerts.s === 'on' && <i className="ha-dot" role="img" aria-label="شغالة" />}</button>}
               {live && <button type="button" className="btn btn--ghost btn--sm" onClick={async () => { await copyText(`${location.origin}/dashboard#k=${inv.sid}.${inv.key}`); show('اتنسخ لينك الإدارة. افتحه على أي جهاز تاني.'); }}><Icon n="lock" size={16} />لينك الإدارة</button>}
               {!inv.demo && <button type="button" className="btn btn--ghost btn--sm" aria-label="امسح الدعوة من الجهاز" onClick={async () => { if (confirm('تمسح الدعوة دي من الجهاز ده؟')) { if (alerts.s === 'on') await alerts.disable().catch(() => {}); deleteInvite(inv.id); location.href = '/dashboard'; } }}><Icon n="trash" size={16} /></button>}
@@ -1208,7 +1213,7 @@ function App() {
           <div className="chips db-tabs" role="tablist">
             {[['ov', 'نظرة عامة'], ['gs', `الضيوف (${arNum(inv.guests.length)})`], ['tb', 'الترابيزات'], ['rp', 'الردود'], ['al', 'الألبوم'], ['door', 'وضع الباب'], ['rep', 'التقرير']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className="chip" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
           </div>
-          {tab === 'ov' && <Overview inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live} show={show} onPic={hold ? null : () => setPic(true)} onCards={hold ? null : () => setCards(true)} onPlan={() => setPlanOpen(true)} plan={plan} onShop={(ids) => setShop(ids)} onAnswers={asks.length ? () => setTab('rp') : null} onAlbum={() => setTab('al')} onGifts={(g) => setHost((h) => (h ? { ...h, gifts: g } : h))} />}
+          {tab === 'ov' && <Overview inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live} show={show} onPic={hold ? null : () => setPic(true)} onCards={hold ? null : () => setCards(true)} onPlan={() => setPlanOpen(true)} plan={plan} onShop={(ids) => setShop(ids)} onAnswers={asks.length ? () => setTab('rp') : null} onAlbum={() => setTab('al')} onGifts={(g) => setHost((h) => (h ? { ...h, gifts: g } : h))} onNext={inv.demo ? null : (o) => setNext(o)} />}
           {tab === 'gs' && <Guests inv={inv} setInv={setInv} gs={gs} live={live || inv.demo} show={show} asks={asks} onCards={(live || inv.demo) && !hold ? () => setCards(true) : null} />}
           {tab === 'tb' && <Seating key={inv.id} inv={inv} setInv={setInv} gs={gs} show={show} />}
           {tab === 'rp' && <Replies key={inv.id} inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live || !!inv.demo} show={show} asks={asks} />}
@@ -1221,6 +1226,7 @@ function App() {
       {alOpen && <Modal label="التنبيهات" onClose={() => setAlOpen(false)} size={460}><AlertsBox inv={inv} al={alerts} show={show} /></Modal>}
       {cards && <Modal label="كروت ورق للطباعة" onClose={() => setCards(false)} size={880}><PrintCards inv={inv} gs={gs} show={show} /></Modal>}
       {pic && <Modal label="صورة للستوري" onClose={() => setPic(false)} size={880}><StoryKit inv={inv} title={title(inv)} show={show} video={vstate} onVideo={live ? () => { setPic(false); setShop(['video']); } : null} /></Modal>}
+      {next && <Modal label="دعوة لمناسبة تانية" onClose={() => setNext(null)} size={600}><NextForm key={inv.id + next} inv={inv} occ0={next} onMake={(x) => { saveInvite(x); location.href = '/create?id=' + x.id + '&step=1'; }} /></Modal>}
       {shop && <Modal label="زوّد دعوتك" onClose={() => setShop(null)} size={640}><ExtrasShop key={shop.join()} inv={inv} host={inv.demo ? null : host} title={title(inv)} pre={shop} show={show} onDone={(r) => { setHost((h) => (h ? { ...h, extras: r.extras } : h)); refresh(); }} /></Modal>}
       {toast}
     </Page>

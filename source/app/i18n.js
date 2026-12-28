@@ -4,6 +4,7 @@
    and the admin and partner pages never change language here. Arabic text in the page is swapped for English from
    the dictionary as React renders it. */
 import DICT from './en.js';
+import { DESIGNS } from './designs.js';
 
 const TZ = {
   'Africa/Cairo': 'EG', 'Asia/Riyadh': 'SA', 'Asia/Dubai': 'AE', 'Asia/Kuwait': 'KW', 'Asia/Qatar': 'QA', 'Asia/Muscat': 'OM',
@@ -62,7 +63,11 @@ const WORDS = {
   'الساعة': '', 'بالليل': 'PM', 'الصبح': 'AM', 'الضهر': 'PM', 'العصر': 'PM', '·': '·'
 };
 const names = (s) => s.replace(/ و(?=\S)/g, ' & ');
-const tr1 = (s) => DICT[s] || s;
+// a design's Arabic name reads as its own English name, so a new design needs no dictionary entry (rebuilt when designs
+// added from /admin arrive)
+let DN = null;
+const designEn = (k) => { if (!DN || DN.n !== DESIGNS.length) { DN = new Map(DESIGNS.filter((d) => d.ar && d.en).map((d) => [d.ar, d.en])); DN.n = DESIGNS.length; } return DN.get(k); };
+const tr1 = (s) => DICT[s] || designEn(s) || s;
 const PATTERNS = [
   [/^ترابيزة (.+) \(فاضي (\d+)\)$/, (m) => `Table ${m[1]} (${m[2]} free)`],
   [/^اتوزّع (\d+) ضيف على (\d+) ترابيزة$/, (m) => `Seated ${m[1]} guest${m[1] === '1' ? '' : 's'} at ${m[2]} table${m[2] === '1' ? '' : 's'}`],
@@ -119,6 +124,7 @@ export function trText(raw) {
   const k = s.replace(/\s+/g, ' ').trim();
   let v = DICT[s.trim()];
   if (v === undefined) v = DICT[k];
+  if (v === undefined) v = designEn(k);
   if (v === undefined) {
     for (const [re, fn] of PATTERNS) { const m = k.match(re); if (m) { v = fn(m); break; } }
   }

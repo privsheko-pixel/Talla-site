@@ -1745,3 +1745,25 @@ html[lang=en] .h1,html[lang=en] .h2,html[lang=en] .h3{letter-spacing:-.01em}
 .db-frame b{display:block;font-size:15px}
 .db-frame p{margin:2px 0 0;font-size:13px;color:var(--muted);line-height:1.6}
 @media (max-width:560px){.db-frame{flex-wrap:wrap}.db-frame .btn{width:100%}}
+/* «مناسبة تانية»: a new draft for another occasion, made from this invitation */
+.nx{text-align:start}
+.nx-h{margin:0 0 6px;font-size:22px}
+.nx-lead{margin:0;font-size:14px;line-height:1.7}
+.nx .cr-label{margin:18px 0 8px;font-size:15px}
+.nx-occ{gap:6px}
+.nx-sum{display:flex;gap:14px;align-items:center;margin-top:14px;padding:12px;border-radius:16px;border:1px solid var(--line2);background:rgba(255,244,230,.04)}
+.nx-card{flex:none;width:92px;border-radius:10px;overflow:hidden;box-shadow:0 8px 20px rgba(0,0,0,.35)}
+.nx-what{min-width:0;display:grid;gap:8px}
+.nx-what p{margin:0;font-size:15px;line-height:1.6;overflow-wrap:anywhere}
+.nx-what small{display:block;font-size:13px}
+.nx-opt{margin-top:10px}
+.nx-opt>span{display:grid;gap:2px;min-width:0}
+.nx-opt small{font-size:13px;line-height:1.6}
+.nx-opt.is-off{opacity:.6;cursor:default}
+.nx-tags{color:var(--muted)}
+.nx-tags em{font-style:normal}
+.nx-tags i{font-style:normal}
+.nx-note{font-size:13px;line-height:1.7;margin:16px 0 0}
+.nx-go{margin-top:14px;width:100%;justify-content:center}
+.nx-nudge{display:flex;align-items:flex-start;gap:8px;margin:14px 0 0;font-size:14px;line-height:1.7;color:var(--dim)}
+.nx-nudge svg{flex:none;margin-top:3px;color:var(--gold)}
