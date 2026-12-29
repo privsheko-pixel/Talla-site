@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Invitation, PhoneScreen, Icon, Mark, HelpButton, HELP_URL, useToast, copyText, ADDONS, INCLUDED, PRICES, money, useCur, saleOn, FULL, ColorChips } from './components.jsx';
 import { LINES, MESSAGES, TAGS } from './wording.js';
 import { OCCASIONS, DESIGNS, OPENERS, MUSIC, FAQ_IDEAS, HIDDEN, designsFor, stylesFor, colorsFor, designCount, occById, designById, musicFor, musicForDesign, musicUrl, loadDesigns, homeStyle, styleOf, artOf } from './designs.js';
-import { blankInvite, getInvite, saveInvite, submitInvite, pushContent, setPreview, newId, streamOk, fixStream, platformOf } from './store.js';
+import { blankInvite, getInvite, saveInvite, submitInvite, pushContent, setPreview, newId, streamOk, fixStream, platformOf, STAY_MAX, telOf } from './store.js';
 import { api, getConfig, initPixels, track, shrinkImage, errText, savedRef, saveRef, clearRef, hit } from './api.js';
 import { t, EN } from './i18n.js';
 import { FAV_MAX, voteLink, voteTitle } from './votelink.js';
@@ -155,6 +155,59 @@ function AskRows({ inv, upd }) {
         </div>
       ))}
       {list.length < ASK_MAX ? <button type="button" className="btn btn--ghost btn--sm" onClick={() => add('', ['', ''])}><Icon n="plus" size={16} />اكتبوا سؤال تاني</button> : <p className="dim cr-hint" style={{ margin: '10px 0 0' }}>أربع أسئلة كفاية عشان الضيف يرد بسرعة.</p>}
+    </div>
+  );
+}
+
+/* «جايين من بعيد؟»: where guests from another city or country can stay (up to STAY_MAX places: a name, a short note, a
+   booking or map link, a phone) and how they get there. One folded line until the hosts open it or fill something in. */
+const NO_STAY = { name: '', note: '', link: '', phone: '' };
+const stayFilled = (x) => !!x && ['name', 'note', 'link', 'phone'].some((k) => String(x[k] || '').trim());
+// a Gulf mobile typed without its country code still calls, but WhatsApp needs the code
+const gulfLocal = (p) => /^(05\d{8}|[3569]\d{7})$/.test(telOf(p));
+function FarRows({ inv, upd }) {
+  const list = inv.stay || [];
+  const has = list.some(stayFilled) || !!String(inv.ride || '').trim();
+  const [open, setOpen] = useState(has);
+  const set = (stay) => upd({ stay });
+  const edit = (i, p) => set(list.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  if (!open && !has) {
+    return (
+      <button type="button" className="cr-far__open cr-wide" aria-expanded="false" onClick={() => { setOpen(true); if (!list.length) set([{ ...NO_STAY }]); }}>
+        <Icon n="bed" size={20} />
+        <span><b>جايين من بعيد؟ أماكن الإقامة والمواصلات (اختياري)</b><small>لو المناسبة في مدينة تانية: فنادق قريبة، وأوتوبيس أو باركينج.</small></span>
+        <Icon n="plus" size={18} />
+      </button>
+    );
+  }
+  return (
+    <div className="cr-far cr-wide" id="stay">
+      <p className="cr-far__h"><Icon n="bed" size={18} /><span>جايين من بعيد؟ أماكن الإقامة والمواصلات (اختياري)</span></p>
+      <p className="dim cr-hint">للضيوف اللي جايين من مدينة أو بلد تانية. بيظهروا في الدعوة تحت المكان، والمساعد بيرد بيهم لو حد سأل «فين نبات؟».</p>
+      {list.map((x, i) => {
+        const badLink = !!String(x.link || '').trim() && !streamOk(fixStream(x.link));
+        const badTel = !!String(x.phone || '').trim() && !telOf(x.phone);
+        const noName = !String(x.name || '').trim() && stayFilled(x);
+        return (
+          <div className="cr-far__i" key={i}>
+            <div className="cr-row">
+              <input className="input" value={x.name || ''} maxLength={80} placeholder="اسم الفندق أو المكان" aria-label="اسم المكان" onChange={(e) => edit(i, { name: e.target.value })} />
+              <button type="button" className="cr-x" aria-label="شيل المكان" onClick={() => set(list.filter((_, j) => j !== i))}><Icon n="trash" size={18} /></button>
+            </div>
+            <input className="input" value={x.note || ''} maxLength={160} placeholder="المسافة، السعر، نصيحة للحجز" aria-label="ملاحظة للضيوف" onChange={(e) => edit(i, { note: e.target.value })} />
+            <div className="cr-far__two">
+              <input className="input" dir="ltr" inputMode="url" value={x.link || ''} placeholder="لينك الحجز أو الخريطة" aria-label="لينك الحجز أو الخريطة" onChange={(e) => edit(i, { link: e.target.value })} onBlur={(e) => { const v = fixStream(e.target.value); if (v !== (x.link || '')) edit(i, { link: v }); }} />
+              <input className="input" dir="ltr" inputMode="tel" value={x.phone || ''} placeholder="رقم التليفون" aria-label="رقم التليفون" onChange={(e) => edit(i, { phone: e.target.value })} />
+            </div>
+            {noName ? <small className="cr-far__err">اكتبوا اسم المكان عشان يظهر للضيوف.</small>
+              : badLink ? <small className="cr-far__err">اكتبوا اللينك كامل، بيبدأ بـ https://</small>
+                : badTel ? <small className="cr-far__err">الرقم مش مظبوط. اكتبوه بالأرقام.</small>
+                  : gulfLocal(x.phone) ? <small className="dim">موبايل من الخليج؟ اكتبوه بكود البلد (زي +966) عشان يظهر زرار واتساب.</small> : null}
+          </div>
+        );
+      })}
+      {list.length < STAY_MAX ? <button type="button" className="btn btn--ghost btn--sm" onClick={() => set([...list, { ...NO_STAY }])}><Icon n="plus" size={16} />ضيف مكان</button> : <p className="dim cr-hint" style={{ margin: 0 }}>أربع أماكن كفاية للضيوف يختاروا منها.</p>}
+      <label className="field cr-far__ride"><span><Icon n="bus" size={15} /> المواصلات (اختياري)</span><textarea className="textarea" value={inv.ride || ''} maxLength={500} placeholder="الأوتوبيس بيتحرك من قدام النادي الساعة ٤ العصر ويرجع بعد العشا. فيه باركينج ببلاش في الفندق، وأقرب محطة قطر …" onChange={(e) => upd({ ride: e.target.value })} /></label>
     </div>
   );
 }
@@ -525,6 +578,7 @@ function App() {
                 <label className="field">المكان<input className="input" value={inv.venue} placeholder="قاعة النيل" onChange={(e) => upd({ venue: e.target.value })} /></label>
                 <label className="field">العنوان<input className="input" value={inv.address} placeholder="كورنيش المعادي، القاهرة" onChange={(e) => upd({ address: e.target.value })} /></label>
                 <label className="field cr-wide">لينك الخريطة (اختياري)<input className="input" dir="ltr" value={inv.map} placeholder="https://maps.app.goo.gl/…" onChange={(e) => upd({ map: e.target.value })} /></label>
+                <FarRows inv={inv} upd={upd} />
                 <label className="field cr-wide cr-stream"><span><Icon n="video" size={15} /> لينك البث المباشر (اختياري)</span><input className="input" dir="ltr" inputMode="url" value={inv.stream || ''} placeholder="https://youtube.com/live/…" onChange={(e) => upd({ stream: e.target.value })} onBlur={(e) => { const v = fixStream(e.target.value); if (v !== (inv.stream || '')) upd({ stream: v }); }} />
                   {inv.stream && !streamOk(fixStream(inv.stream)) ? <small className="cr-stream__err">اكتبوا اللينك كامل، بيبدأ بـ https://</small> : <small>{inv.stream && platformOf(inv.stream) ? <>بث على {platformOf(inv.stream, t('ar', 'en'))}. </> : null}للي مش هيقدروا ييجوا: لينك بث من يوتيوب أو فيسبوك أو إنستجرام أو زووم. بيظهر للضيوف جوه الدعوة، ووقت الحفلة بيتعلّم «مباشر دلوقتي».</small>}
                 </label>

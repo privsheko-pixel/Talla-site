@@ -159,14 +159,39 @@ function cleanAnswers(inv, a, s) {
   return out;
 }
 
+// a link guests open from the invitation: a plain web link only (no javascript:, data: or markup)
+const webLink = (v) => { const s = typeof v === 'string' ? v.trim() : ''; return s.length <= 400 && /^https?:\/\/[^\s<>"'`]+\.[^\s<>"'`]+$/i.test(s) ? s : ''; };
+// a phone guests call: + (first only) and digits, Arabic digits read as digits, 5 to 15 of them (+20 010… is +20 10…)
+function telOf(v) {
+  const s = (typeof v === 'string' || typeof v === 'number' ? String(v) : '').replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x6f0)).trim();
+  const d = s.replace(/\D/g, '');
+  return d.length >= 5 && d.length <= 15 ? ((/^\(?\+/.test(s) ? '+' : '') + d).replace(/^(\+|00)200(?=1[0125]\d{8}$)/, (m, a) => a + '20') : '';
+}
+// «جايين من بعيد؟»: up to 4 places to stay for guests from out of town (a name, a short note, a booking or map link, a
+// phone; a place with no name is dropped) and a few lines on getting there (the bus, parking, the nearest station)
+function cleanStay(list) {
+  const out = [];
+  for (const x of Array.isArray(list) ? list.slice(0, 20) : []) {
+    const name = line1(x && x.name, 80);
+    if (!name) continue;
+    out.push({ name, note: line1(x.note, 160), link: webLink(x.link), phone: telOf(x.phone) });
+    if (out.length >= 4) break;
+  }
+  return out;
+}
+const cleanRide = (v) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 500) : '');
+
 function cleanData(d) {
   if (!d || typeof d !== 'object') fail(400, 'no data');
-  const keep = ['occ', 'n1', 'n2', 'design', 'opener', 'still', 'music', 'songV', 'font', 'hijri', 'hideBride', 'date', 'time', 'venue', 'address', 'map', 'stream', 'message', 'hosts', 'program', 'story', 'lang', 'faq', 'asks', 'gifts', 'cash', 'contact', 'dress', 'album', 'rsvpBy', 'line', 'lineEn', 'split'];
+  const keep = ['occ', 'n1', 'n2', 'design', 'opener', 'still', 'music', 'songV', 'font', 'hijri', 'hideBride', 'date', 'time', 'venue', 'address', 'map', 'stream', 'stay', 'ride', 'message', 'hosts', 'program', 'story', 'lang', 'faq', 'asks', 'gifts', 'cash', 'contact', 'dress', 'album', 'rsvpBy', 'line', 'lineEn', 'split'];
   const out = {};
   for (const k of keep) if (d[k] !== undefined) out[k] = d[k];
   if (out.asks !== undefined) out.asks = cleanAsks(out.asks);
   // guests open the live stream link, so only a plain web link is kept
-  if (out.stream !== undefined) { const v = String(out.stream || '').trim(); out.stream = v.length <= 400 && /^https?:\/\/[^\s<>"'`]+\.[^\s<>"'`]+$/i.test(v) ? v : ''; }
+  if (out.stream !== undefined) out.stream = webLink(String(out.stream || ''));
+  // and they open the places' links and call their numbers
+  if (out.stay !== undefined) out.stay = cleanStay(out.stay);
+  if (out.ride !== undefined) out.ride = cleanRide(out.ride);
   const s = JSON.stringify(out);
   if (s.length > MAX_DATA) fail(413, 'too big');
   return out;

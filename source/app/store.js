@@ -33,13 +33,13 @@ export function defaultDate() {
 export function blankInvite(occ = 'wedding') {
   return {
     id: newId(), occ, n1: '', n2: '', design: 'velvet', opener: 'curtain', still: false, music: musicFor(occ), font: '', hijri: !EN, hideBride: false,
-    date: defaultDate(), time: '20:00', venue: '', address: '', map: '', stream: '', message: '', hosts: '', dress: '', contact: '',
+    date: defaultDate(), time: '20:00', venue: '', address: '', map: '', stream: '', stay: [], ride: '', message: '', hosts: '', dress: '', contact: '',
     program: [], story: [], faq: [], asks: [], gifts: [], cash: '', album: true, rsvpBy: '', lang: EN ? 'en' : 'ar', addons: [],
     status: 'draft', guests: [], createdAt: Date.now()
   };
 }
 
-export const CONTENT = ['occ', 'n1', 'n2', 'design', 'opener', 'still', 'music', 'songV', 'font', 'hijri', 'hideBride', 'date', 'time', 'venue', 'address', 'map', 'stream', 'message', 'hosts', 'program', 'story', 'lang', 'faq', 'asks', 'gifts', 'cash', 'contact', 'dress', 'album', 'rsvpBy', 'line', 'lineEn', 'split'];
+export const CONTENT = ['occ', 'n1', 'n2', 'design', 'opener', 'still', 'music', 'songV', 'font', 'hijri', 'hideBride', 'date', 'time', 'venue', 'address', 'map', 'stream', 'stay', 'ride', 'message', 'hosts', 'program', 'story', 'lang', 'faq', 'asks', 'gifts', 'cash', 'contact', 'dress', 'album', 'rsvpBy', 'line', 'lineEn', 'split'];
 export const content = (inv) => {
   const o = {};
   for (const k of CONTENT) if (inv[k] !== undefined) o[k] = inv[k];
@@ -48,6 +48,8 @@ export const content = (inv) => {
   o.faq = (o.faq || []).filter((p) => p && p.q && p.a);
   o.asks = cleanAsks(o.asks);
   o.gifts = (o.gifts || []).filter((g) => g && g.name);
+  o.stay = cleanStay(o.stay);
+  if (o.ride !== undefined) o.ride = cleanRide(o.ride);
   return o;
 };
 
@@ -187,6 +189,41 @@ export function platformOf(u, lang = 'ar') {
 }
 // a link typed without https:// (youtube.com/live/...) gets it added
 export const fixStream = (u) => { const v = String(u || '').trim(); return v && !/^[a-z]+:/i.test(v) && /^[\w-]+(\.[\w-]+)+(\/|$)/.test(v) ? 'https://' + v : v; };
+
+/* ---------- «جايين من بعيد؟»: places to stay and getting there, for guests coming from another city or country ---------- */
+// inv.stay = [{ name, note, link, phone }], up to STAY_MAX places; inv.ride = a few lines on the bus, parking or the nearest
+// station. What guests see (and the server keeps) is a named place, a plain web link and a phone of + and digits.
+export const STAY_MAX = 4;
+const one = (v, max) => (typeof v === 'string' || typeof v === 'number' ? String(v).replace(/\s+/g, ' ').trim().slice(0, max) : '');
+// + and digits (Arabic digits typed on an Arabic keyboard count); too short or too long is no number. +20 010… is +20 10…
+export function telOf(p) {
+  const s = String(p == null ? '' : p).replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x6f0)).trim();
+  const d = s.replace(/\D/g, '');
+  if (d.length < 5 || d.length > 15) return '';
+  return ((/^\(?\+/.test(s) ? '+' : '') + d).replace(/^(\+|00)200(?=1[0125]\d{8}$)/, (m, a) => a + '20');
+}
+// the number for wa.me when it's a mobile WhatsApp can reach: an Egyptian one (010, 011, 012, 015, with or without +20),
+// or one written with its country code in the Gulf and around; '' for a landline, a hotline or a local number from abroad
+const MOBILE = /^(?:201[0125]\d{8}|9665\d{8}|9715\d{8}|965[569]\d{7}|974[3567]\d{7}|973[36]\d{7}|968[79]\d{7}|9627[789]\d{7}|961(?:3\d{6}|7[01689]\d{6}|81\d{6})|905\d{9}|212[67]\d{8}|447\d{9})$/;
+export function waMobile(p) {
+  let x = telOf(p);
+  if (x.startsWith('+')) x = x.slice(1); else if (x.startsWith('00')) x = x.slice(2); else if (x.startsWith('0')) x = '20' + x.slice(1);
+  return MOBILE.test(x) ? x : '';
+}
+export function cleanStay(list) {
+  const out = [];
+  for (const x of Array.isArray(list) ? list.slice(0, 20) : []) {
+    const name = one(x && x.name, 80);
+    if (!name) continue;
+    const link = fixStream(typeof x.link === 'string' ? x.link : '');
+    out.push({ name, note: one(x.note, 160), link: streamOk(link) ? link : '', phone: telOf(x.phone) });
+    if (out.length >= STAY_MAX) break;
+  }
+  return out;
+}
+export const cleanRide = (v) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 500) : '');
+// what an invitation has for guests from out of town, or null
+export const farOf = (d) => { const stay = cleanStay(d && d.stay); const ride = cleanRide(d && d.ride); return stay.length || ride ? { stay, ride } : null; };
 
 export const inviteUrl = (inv, g, src) => {
   if (!inv || !inv.sid) return '';

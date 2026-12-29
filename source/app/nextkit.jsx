@@ -36,7 +36,7 @@ function detailTags(inv, same) {
   return [['hosts', 'بدعوة من'], ['contact', 'رقم الاستفسار'], ['message', 'كلمة لضيوفكم'], ['faq', 'أسئلة المساعد'], ['asks', 'أسئلة تأكيد الحضور'], ['cash', 'الهدية النقدي'], ...(same ? [['story', 'حكايتكم']] : [])].filter(([k]) => filled(inv[k]));
 }
 function placeTags(inv) {
-  return [['venue', 'المكان'], ['address', 'العنوان'], ['map', 'لينك الخريطة'], ['dress', 'الدريس كود'], ['split', 'الحفلتين (رجال ونساء)']].filter(([k]) => (k === 'split' ? !!inv.split : filled(inv[k])));
+  return [['venue', 'المكان'], ['address', 'العنوان'], ['map', 'لينك الخريطة'], ['dress', 'الدريس كود'], ['split', 'الحفلتين (رجال ونساء)'], ['stay', 'أماكن الإقامة'], ['ride', 'المواصلات']].filter(([k]) => (k === 'split' ? !!inv.split : filled(inv[k])));
 }
 
 // the new draft; only what's asked for comes along, and nothing that belongs to the first invitation's own day
@@ -59,7 +59,8 @@ export function copyFor(inv, occ, { guests = true, details = true, place = false
   }
   const split = place && inv.split ? { ...inv.split, date: x.date, time: x.time } : null;
   if (place) {
-    for (const [k] of placeTags(inv)) if (k !== 'split') x[k] = inv[k];
+    // «جايين من بعيد؟» comes too: the same hotels (without rows left empty) and the same way there
+    for (const [k] of placeTags(inv)) if (k === 'stay') x.stay = inv.stay.filter((s) => filled([s])).map((s) => ({ ...s })); else if (k !== 'split') x[k] = inv[k];
     if (split) x.split = split;
   }
   if (guests) {

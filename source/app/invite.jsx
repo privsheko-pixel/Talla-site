@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Invitation, Opener, Icon, useNow, Mark, copyText } from './components.jsx';
 import { designById, occById, fmtDate, fmtTime, arNum, musicUrl, artOf, loadDesigns, eventOver } from './designs.js';
 import { api, initPixels, track, shrinkImage, blobToB64, errText } from './api.js';
-import { getMyRsvp, saveMyRsvp, getPreview, demoContent, ls, streamOk, platformOf } from './store.js';
+import { getMyRsvp, saveMyRsvp, getPreview, demoContent, ls, streamOk, platformOf, farOf, telOf, waMobile } from './store.js';
 import { qrPath } from './qr.js';
 import { VotePage } from './vote.jsx';
 import { asksOf, unanswered } from './asks.js';
@@ -34,7 +34,9 @@ const T = {
     askLeft: (n) => (n === 1 ? 'فاضل سؤال من أصحاب الدعوة' : 'فاضل أسئلة من أصحاب الدعوة'), askGo: 'جاوب دلوقتي', askPh2: 'اكتب إجابتك…',
     newsK: 'تغيير مهم', newsAsk: 'ردّك كان قبل التغيير. لسه هتشرّفنا؟', newsYes: 'أيوه، لسه جاي', newsNo: 'مش هقدر', newsEdit: 'غيّر ردّي', newsWasNo: 'لو التغيير ده يناسبك، تقدر تغيّر ردّك.', newsOk: 'اتسجّل ردّك على الميعاد الجديد، شكرًا!', newsOkP: 'اتسجّل ردّك بعد التغيير، شكرًا!',
     newsCal: 'ضيف الميعاد الجديد للتقويم', newsWait: 'هنبلّغكم بالميعاد الجديد أول ما يتحدد. اللينك ده هيفضل شغال، وهتلاقوا فيه كل جديد.', newsSoon: 'الميعاد الجديد هيتبلّغ قريب', newsOff: 'بنعتذرلكم، اضطرينا نلغي المناسبة. شكرًا على محبتكم ووقوفكم جنبنا.',
-    newsReload: 'حصل تغيير في المناسبة. بنحدّث الصفحة…', newsTalk: 'كلّمنا على واتساب', newsOld: 'رديت قبل التغيير'
+    newsReload: 'حصل تغيير في المناسبة. بنحدّث الصفحة…', newsTalk: 'كلّمنا على واتساب', newsOld: 'رديت قبل التغيير',
+    farH: 'جايين من بعيد؟', farStay: 'أماكن للإقامة', farRide: 'المواصلات', farMap: 'الخريطة', farBook: 'احجز', farWeb: 'شوف المكان', farCall: 'اتصل', farWa: 'واتساب',
+    farAskStay: 'أصحاب الدعوة مرشّحين الأماكن دي للإقامة:', farAskRide: 'المواصلات:', farSee: 'شوف الأرقام واللينكات'
   },
   en: {
     days: 'Days', hours: 'Hours', mins: 'Minutes', secs: 'Seconds', until: 'Until the big day', story: 'Our story', program: 'Schedule', place: 'Venue',
@@ -56,7 +58,9 @@ const T = {
     askLeft: (n) => (n === 1 ? 'One question left from the hosts' : 'A few questions left from the hosts'), askGo: 'Answer now', askPh2: 'Write your answer…',
     newsK: 'Important update', newsAsk: 'You replied before the change. Can you still come?', newsYes: 'Yes, I\'ll still be there', newsNo: 'I can\'t make it', newsEdit: 'Change my reply', newsWasNo: 'If the new plan works for you, you can change your reply.', newsOk: 'Your reply for the new date is saved. Thank you!', newsOkP: 'Your reply after the change is saved. Thank you!',
     newsCal: 'Add the new date to your calendar', newsWait: 'We\'ll share the new date as soon as it\'s set. This link stays the same and will always have the latest.', newsSoon: 'New date coming soon', newsOff: 'We\'re sorry, we had to cancel. Thank you for your love and understanding.',
-    newsReload: 'The plan has just changed. Refreshing the page…', newsTalk: 'Message us on WhatsApp', newsOld: 'You replied before the change'
+    newsReload: 'The plan has just changed. Refreshing the page…', newsTalk: 'Message us on WhatsApp', newsOld: 'You replied before the change',
+    farH: 'Coming from out of town?', farStay: 'Places to stay', farRide: 'Getting there', farMap: 'Map', farBook: 'Book', farWeb: 'See the place', farCall: 'Call', farWa: 'WhatsApp',
+    farAskStay: 'The hosts suggest these places to stay:', farAskRide: 'Getting there:', farSee: 'See the numbers and links'
   }
 };
 
@@ -147,6 +151,52 @@ function LiveStream({ d, t, lang, demo }) {
       {phase === 'soon' && d.date && <p className="ig-dim">{t.liveSoon} {fmtDate(d.date, lang)}{d.time ? (lang === 'en' ? ' at ' : '، ') + fmtTime(d.time, lang) : ''}</p>}
       <a className={'ig-btn' + (phase === 'soon' ? ' ig-btn--ghost' : '')} href={demo ? '#live' : d.stream} target={demo ? undefined : '_blank'} rel="noopener noreferrer" onClick={demo ? (e) => { e.preventDefault(); setNote(true); } : undefined}><Icon n="video" size={18} />{label}</a>
       {note && <p className="ig-small" role="status">{t.liveDemo}</p>}
+    </section>
+  );
+}
+
+// «جايين من بعيد؟»: the places the hosts suggest to guests from out of town, each with its link (named for what it opens),
+// a call and, for a mobile, WhatsApp; then the note on getting there (the bus, parking, the nearest station)
+function linkKind(u) {
+  let h = ''; let p = '';
+  try { const x = new URL(u); h = x.hostname.toLowerCase().replace(/^www\./, ''); p = x.pathname.toLowerCase(); } catch (e) { return 'web'; }
+  if (/^(maps\.app\.goo\.gl|maps\.google\.[a-z.]+|maps\.apple\.com|(ul\.)?waze\.com)$/.test(h) || (/^(goo\.gl|google\.[a-z.]+)$/.test(h) && p.startsWith('/maps'))) return 'map';
+  return /(^|\.)(booking\.com|airbnb\.[a-z.]+|agoda\.com|expedia\.[a-z.]+|hotels\.com|trip\.com|almosafer\.com|gathern\.co|vrbo\.com)$/.test(h) ? 'book' : 'web';
+}
+function FarCard({ far, t }) {
+  const go = { map: [t.farMap, 'pin'], book: [t.farBook, 'cal'], web: [t.farWeb, 'globe'] };
+  return (
+    <section className="ig-card ig-far" id="stay" aria-label={t.farH}>
+      <h3 className="ig-h">{t.farH}</h3>
+      {far.stay.length > 0 && <p className="ig-far__k"><Icon n="bed" size={17} />{t.farStay}</p>}
+      {far.stay.length > 0 && (
+        <ul className="ig-far__list">
+          {far.stay.map((p, i) => {
+            const tel = telOf(p.phone);
+            const wa = waMobile(p.phone);
+            const [label, ic] = go[linkKind(p.link)];
+            return (
+              <li key={i}>
+                <b className="ig-far__n" dir="auto">{p.name}</b>
+                {p.note && <p className="ig-far__note" dir="auto">{p.note}</p>}
+                {(p.link || tel) && (
+                  <div className="ig-far__btns">
+                    {p.link && <a className="ig-btn ig-btn--sm" href={p.link} target="_blank" rel="noopener noreferrer nofollow"><Icon n={ic} size={16} />{label}</a>}
+                    {tel && <a className="ig-btn ig-btn--ghost ig-btn--sm" href={'tel:' + tel} title={tel} aria-label={`${t.farCall} ${tel}`}><Icon n="phone" size={16} />{t.farCall}</a>}
+                    {wa && <a className="ig-btn ig-btn--ghost ig-btn--sm" href={'https://wa.me/' + wa} target="_blank" rel="noopener"><Icon n="chat" size={16} />{t.farWa}</a>}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {far.ride && (
+        <div className="ig-far__ride">
+          <p className="ig-far__k"><Icon n="bus" size={17} />{t.farRide}</p>
+          <p className="ig-far__txt" dir="auto">{far.ride}</p>
+        </div>
+      )}
     </section>
   );
 }
@@ -414,26 +464,64 @@ function CashGift({ text, t }) {
 const norm = (s) => String(s || '').toLowerCase().replace(/[أإآا]/g, 'ا').replace(/[ىي]/g, 'ي').replace(/ة/g, 'ه').replace(/[؟?!.,،]/g, ' ');
 const SYN = [['ركن', 'نركن', 'اركن', 'باركنج', 'باركينج', 'جراج', 'عربيه', 'عربيات', 'العربيات', 'parking', 'car'], ['اطفال', 'الاطفال', 'ولاد', 'عيال', 'kids', 'children'], ['لبس', 'البس', 'دريس', 'سواريه', 'كود', 'dress'], ['ساعه', 'امتي', 'ميعاد', 'الدخول', 'بيبدا', 'time'], ['فين', 'مكان', 'عنوان', 'اوصل', 'لوكيشن', 'خريطه', 'where', 'location'], ['هديه', 'هدايا', 'gift']];
 const expand = (w) => { const g = SYN.find((x) => x.some((y) => w.includes(y) || y.includes(w))); return g ? g : [w]; };
-function Faq({ d, t }) {
+// two more groups for guests from out of town: where to stay, and getting there. Stricter than SYN: a word counts once it
+// loses a leading و ف ب ل ك ه or ال / لل (هنبات، بالفندق، للمطار); a stem ending in $ is the whole word (نبات, not نباتي;
+// bus, not business) and one starting with ال keeps it (القطر is the train, قطر is Qatar)
+const STAY_W = ['فندق', 'فنادق', 'اوتيل', 'هوتيل', 'لوكاند', 'مبيت', 'بيات$', 'نبات$', 'نبيت', 'ننام', 'نسكن', 'السكن', 'اقام', 'شاليه', 'شقق', 'شقه$', 'منتجع',
+  'hotel', 'motel', 'hostel', 'stay', 'sleep', 'accommodation', 'lodg', 'resort', 'airbnb', 'chalet'];
+const RIDE_W = ['مواصل', 'اوتوبيس', 'اتوبيس', 'باص', 'شاتل', 'توصيل', 'نوصل', 'محطه', 'محطات', 'القطر', 'قطار', 'مطار', 'طياره', 'طيران', 'تاكسي', 'اوبر$', 'ميكروباص', 'مترو', 'لنش', 'مركب',
+  'transport', 'shuttle', 'bus$', 'buses', 'coach', 'train', 'station', 'airport', 'flight', 'fly', 'taxi', 'uber', 'careem', 'pickup', 'transfer', 'metro', 'ferry', 'boat', 'driv'];
+const RIDE_ASK = /(^| )(get|getting) (there|to)( |$)|ازاي (نيجي|نروح)|(نيجي|نروح) ازاي|كيف (نجي|نروح)/;
+const unPrefix = (w) => w.replace(/^(?:[وفبكه]?(?:ال|لل)|[وفبلكه])/, '');
+const hits = (w, stems) => stems.some((s) => {
+  const whole = s.endsWith('$');
+  const k = whole ? s.slice(0, -1) : s;
+  if (k.startsWith('ال')) return w === k || w.replace(/^[وفب]/, '') === k;
+  return [w, unPrefix(w)].some((x) => (whole ? x === k : x.startsWith(k)));
+});
+const topicOf = (w) => (hits(w, STAY_W) ? 'stay' : hits(w, RIDE_W) ? 'ride' : '');
+function Faq({ d, t, far, farShown }) {
   const list = d.faq || [];
   const [open, setOpen] = useState(null);
   const [q, setQ] = useState('');
   const [ans, setAns] = useState(null);
-  if (!list.length) return null;
+  if (!list.length && !far) return null;
   const ask = (e) => {
     e.preventDefault();
-    const words = norm(q).split(/\s+/).filter((w) => w.length > 2);
+    const nq = norm(q);
+    const all = nq.split(/\s+/).filter(Boolean);
+    // where to stay, or getting there: answered from «جايين من بعيد؟» when the hosts filled it in
+    const stay = !!far && far.stay.length > 0 && all.some((w) => hits(w, STAY_W));
+    const ride = !!far && !!far.ride && (all.some((w) => hits(w, RIDE_W)) || RIDE_ASK.test(nq));
+    if (stay || ride) { setAns({ stay, ride }); return; }
+    const words = all.filter((w) => w.length > 2);
     let best = null; let score = 0;
-    list.forEach((f, i) => { const hay = norm(f.q + ' ' + f.a); const s = words.filter((w) => expand(w).some((x) => hay.includes(x)) || hay.includes(w.slice(0, -1))).length; if (s > score) { score = s; best = i; } });
-    setAns(best === null ? { none: true } : { i: best });
+    list.forEach((f, i) => {
+      const hay = norm(f.q + ' ' + f.a);
+      const tops = new Set(hay.split(/\s+/).map(topicOf).filter(Boolean));
+      const s = words.filter((w) => expand(w).some((x) => hay.includes(x)) || hay.includes(w.slice(0, -1)) || tops.has(topicOf(w))).length;
+      if (s > score) { score = s; best = i; }
+    });
+    if (best !== null) setAns({ i: best });
+    // parking: no answer has it, but the note on getting there does
+    else if (far && far.ride && words.some((w) => expand(w) === SYN[0]) && SYN[0].some((x) => norm(far.ride).includes(x))) setAns({ ride: true });
+    else setAns({ none: true });
   };
+  const toCard = (e) => { const el = document.getElementById('stay'); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
   return (
     <section className="ig-card ig-faq" aria-label={t.ask}>
       <h3 className="ig-h">{t.ask}</h3>
-      <div className="ig-chips">{list.map((f, i) => <button key={i} type="button" className={'ig-chip' + (open === i ? ' on' : '')} aria-expanded={open === i} onClick={() => { setOpen(open === i ? null : i); setAns(null); }}>{f.q}</button>)}</div>
+      {list.length > 0 && <div className="ig-chips">{list.map((f, i) => <button key={i} type="button" className={'ig-chip' + (open === i ? ' on' : '')} aria-expanded={open === i} onClick={() => { setOpen(open === i ? null : i); setAns(null); }}>{f.q}</button>)}</div>}
       {open !== null && <p className="ig-bubble" role="status">{list[open].a}</p>}
       <form className="ig-ask" onSubmit={ask}><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.askPh} aria-label={t.askPh} /><button type="submit" className="ig-btn ig-btn--sm">{t.askBtn}</button></form>
-      {ans && (ans.none ? <p className="ig-bubble" role="status">{t.noAns}{d.contact && <> <a className="ig-link" href={`https://wa.me/${waNum(d.contact)}?text=${encodeURIComponent(q)}`} target="_blank" rel="noopener">{t.askHost}</a></>}</p> : <p className="ig-bubble" role="status"><b>{list[ans.i].q}</b><br />{list[ans.i].a}</p>)}
+      {ans && (ans.none ? <p className="ig-bubble" role="status">{t.noAns}{d.contact && <> <a className="ig-link" href={`https://wa.me/${waNum(d.contact)}?text=${encodeURIComponent(q)}`} target="_blank" rel="noopener">{t.askHost}</a></>}</p>
+        : ans.stay || ans.ride ? (
+          <div className="ig-bubble ig-bubble--far" role="status">
+            {ans.stay && <><b>{t.farAskStay}</b><ul>{far.stay.map((p, i) => <li key={i}><b dir="auto">{p.name}</b>{p.note && <span dir="auto"> · {p.note}</span>}</li>)}</ul></>}
+            {ans.ride && <><b>{t.farAskRide}</b><p dir="auto">{far.ride}</p></>}
+            {ans.stay && farShown && <a className="ig-link" href="#stay" onClick={toCard}>{t.farSee}</a>}
+          </div>
+        ) : <p className="ig-bubble" role="status"><b>{list[ans.i].q}</b><br />{list[ans.i].a}</p>)}
     </section>
   );
 }
@@ -664,6 +752,9 @@ function App() {
   const o = occById(d.occ);
   const mono = o.two && !d.hideBride ? `${(d.n1 || o.d1).trim()[0] || ''} ${(d.n2 || o.d2).trim()[0] || ''}` : (d.hideBride ? (d.n2 || o.d2) : (d.n1 || o.d1)).trim()[0] || '';
   const over = eventOver(d);
+  // «جايين من بعيد؟» shows with the place, until the day is over; the assistant answers from it either way
+  const far = farOf(d);
+  const farShown = !!far && !hold && !over;
   const ctxL = { ...ctx, lang, over, setReply: (reply) => setCtx((c) => ({ ...c, reply, formN: 0 })), formN: ctx.formN || 0, openForm: () => setCtx((c) => ({ ...c, formN: (c.formN || 0) + 1 })) };
   const onOpen = () => {
     startMusic();
@@ -729,6 +820,7 @@ function App() {
                 </div>
               </section>
             )}
+            {farShown && <FarCard far={far} t={t} />}
             {d.story && d.story.length > 0 && (
               <section className="ig-card"><h3 className="ig-h">{t.story}</h3>
                 <ol className="ig-story">{d.story.map((s, i) => <li key={i}><b>{num(s.year, lang)}</b><span>{s.text}</span></li>)}</ol>
@@ -736,7 +828,7 @@ function App() {
             )}
             {!over && !hold && <Rsvp ctx={ctxL} t={t} lang={lang} />}
             <Gifts ctx={ctxL} t={t} lang={lang} />
-            <Faq d={d} t={t} />
+            <Faq d={d} t={t} far={far} farShown={farShown} />
             <Social ctx={ctxL} t={t} />
             <a className="ig-made" href="/"><Mark size={22} />{mode === 'demo' ? t.demo : t.made}</a>
             {mode === 'live' && <button type="button" className="ig-link" style={{ alignSelf: 'center' }} onClick={() => { ls.write('talla.opened.' + sid, false); location.reload(); }}><Icon n="repeat" size={14} /> {t.replay}</button>}

@@ -772,6 +772,45 @@ button,input,select,textarea{font:inherit;color:inherit}
 .cr-stream span{display:inline-flex;align-items:center;gap:6px}
 .cr-stream small{font-size:12.5px;line-height:1.7}
 .cr-stream__err{color:#FF9AC4}
+/* «جايين من بعيد؟»: places to stay and getting there. On the create page one folded line until it's opened or filled */
+.cr-far__open{display:flex;align-items:center;gap:12px;width:100%;padding:13px 16px;border-radius:16px;border:1.5px dashed var(--line2);background:transparent;color:var(--text);font:inherit;text-align:start;cursor:pointer;transition:border-color .2s,background .2s}
+.cr-far__open:hover{border-color:var(--gold);background:rgba(255,197,61,.05)}
+.cr-far__open>svg{flex:none;color:var(--gold)}
+.cr-far__open>span{flex:1;min-width:0;display:grid;gap:2px}
+.cr-far__open b{font-size:15px;font-weight:600;line-height:1.6}
+.cr-far__open small{font-size:13px;color:var(--dim);line-height:1.6}
+.cr-far{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:18px;background:rgba(255,244,230,.04);border:1px solid var(--line2);scroll-margin-top:90px}
+.cr-far__h{display:flex;align-items:center;gap:8px;margin:0;font-weight:700;font-size:15px;line-height:1.6}
+.cr-far__h svg{flex:none;color:var(--gold)}
+.cr-far .cr-hint{margin:-4px 0 0;font-size:13px;line-height:1.7}
+.cr-far__i{display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:14px;border:1px solid var(--line2);background:rgba(255,244,230,.03)}
+.cr-far__i .input{min-height:46px;font-size:15px;padding-inline:14px}
+.cr-far__two{display:flex;flex-wrap:wrap;gap:8px}
+.cr-far__two .input{flex:1 1 170px;min-width:0}
+.cr-far__two .input:first-child{flex-grow:1.5}
+html[dir=rtl] .cr-far__two .input:placeholder-shown{direction:rtl}
+.cr-far__i small{font-size:12.5px;line-height:1.6}
+.cr-far__err{color:#FF9AC4}
+.cr-far>.btn{align-self:flex-start}
+.cr-far__ride{margin-top:4px}
+.cr-far__ride>span{display:inline-flex;align-items:center;gap:6px}
+.cr-far__ride .textarea{min-height:96px;font-size:15px}
+/* and on the guest page, after the place */
+.ig-far .ig-h{margin:0 0 4px}
+.ig-far__k{display:flex;align-items:center;justify-content:center;gap:6px;margin:10px 0;font-size:14px;font-weight:700;opacity:.85}
+.ig-far__list{list-style:none;margin:0;padding:0;display:grid;gap:10px;text-align:start}
+.ig-far__list li{min-width:0;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.06);border:1px solid rgba(128,128,128,.2)}
+.ig--light .ig-far__list li{background:rgba(120,80,40,.05)}
+.ig-far__n{display:block;font-size:17px;line-height:1.55;overflow-wrap:anywhere}
+.ig-far__note{margin:3px 0 0;font-size:14.5px;line-height:1.75;opacity:.85;overflow-wrap:anywhere}
+.ig-far__btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.ig-far__btns .ig-btn{gap:5px;padding:0 12px}
+.ig-far__list+.ig-far__ride{margin-top:16px}
+.ig-far__txt{margin:0;padding:12px 14px;border-radius:16px;border:1.5px dashed rgba(128,128,128,.4);text-align:start;font-size:15px;line-height:1.85;white-space:pre-line;overflow-wrap:anywhere}
+.ig-bubble--far ul{margin:4px 0 6px;padding-inline-start:20px}
+.ig-bubble--far li{margin:2px 0}
+.ig-bubble--far p{margin:2px 0 6px;white-space:pre-line}
+.ig-bubble--far .ig-link{display:inline-block;margin:2px 0 0;font-size:13.5px}
 .db-live__url{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:8px 12px;border-radius:12px;background:rgba(255,244,230,.05);border:1px solid var(--line2);font-size:13px;min-width:0}
 .db-live__url span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .db-live__url small{flex:none}

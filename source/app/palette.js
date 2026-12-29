@@ -121,5 +121,8 @@ export const PALETTE = {
   "marakeb": ["white", "beige", "blue"],
   "ebru": ["white", "blue"],
   "disco": ["beige", "pink", "purple"],
-  "kadi": ["blue"]
+  "kadi": ["blue"],
+  "saif": ["white", "beige"],
+  "oud": ["red", "dark"],
+  "badges": ["blue", "multi"]
 };

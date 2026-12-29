@@ -1702,5 +1702,25 @@ export default {
 "جاي بعدها الفرح؟ اعملوا دعوته من دي، بنفس الأسامي والضيوف.": "The wedding coming up next? Make its invitation from this one, with the same names and guests.",
 "دعوة الفرح": "Wedding invitation",
 "عاملين حنّة قبل الفرح؟ اعملوا دعوتها من دي، بنفس الاسم والضيوف.": "Having a henna night before the wedding? Make its invitation from this one, with the same name and guests.",
-"دعوة الحنّة": "Henna night invitation"
+"دعوة الحنّة": "Henna night invitation",
+
+"جايين من بعيد؟ أماكن الإقامة والمواصلات (اختياري)": "Coming from out of town? Places to stay and getting there (optional)",
+"لو المناسبة في مدينة تانية: فنادق قريبة، وأوتوبيس أو باركينج.": "If it's in another city: hotels nearby, and a bus or parking.",
+"للضيوف اللي جايين من مدينة أو بلد تانية. بيظهروا في الدعوة تحت المكان، والمساعد بيرد بيهم لو حد سأل «فين نبات؟».": "For guests coming from another city or country. They show in the invitation under the venue, and the assistant answers with them when someone asks \"Where do we stay?\"",
+"اسم الفندق أو المكان": "Hotel or place name",
+"اسم المكان": "Place name",
+"شيل المكان": "Remove this place",
+"المسافة، السعر، نصيحة للحجز": "Distance, price, booking tip",
+"ملاحظة للضيوف": "Note for guests",
+"لينك الحجز أو الخريطة": "Booking or map link",
+"رقم التليفون": "Phone number",
+"اكتبوا اسم المكان عشان يظهر للضيوف.": "Add the place's name so guests can see it.",
+"الرقم مش مظبوط. اكتبوه بالأرقام.": "That number doesn't look right. Use digits.",
+"موبايل من الخليج؟ اكتبوه بكود البلد (زي +966) عشان يظهر زرار واتساب.": "A Gulf mobile? Add the country code (like +966) so the WhatsApp button shows.",
+"ضيف مكان": "Add a place",
+"أربع أماكن كفاية للضيوف يختاروا منها.": "Four places are plenty for guests to choose from.",
+"المواصلات (اختياري)": "Getting there (optional)",
+"الأوتوبيس بيتحرك من قدام النادي الساعة 4 العصر ويرجع بعد العشا. فيه باركينج ببلاش في الفندق، وأقرب محطة قطر …": "The bus leaves from the club at 4 pm and comes back after dinner. Free parking at the hotel; the nearest train station is …",
+"أماكن الإقامة": "Places to stay",
+"المواصلات": "Getting there"
 };
