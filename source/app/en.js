@@ -1722,5 +1722,22 @@ export default {
 "المواصلات (اختياري)": "Getting there (optional)",
 "الأوتوبيس بيتحرك من قدام النادي الساعة 4 العصر ويرجع بعد العشا. فيه باركينج ببلاش في الفندق، وأقرب محطة قطر …": "The bus leaves from the club at 4 pm and comes back after dinner. Free parking at the hotel; the nearest train station is …",
 "أماكن الإقامة": "Places to stay",
-"المواصلات": "Getting there"
+"المواصلات": "Getting there",
+
+"ألوان الحفلة (اختياري)": "Party colours (optional)",
+"لو عايزين الضيوف يلبسوا ألوان معيّنة، أو في لون محدش يلبسه (زي الأبيض للعروسة). بيظهروا في الدعوة تحت الدريس كود.": "If you'd like guests to wear certain colours, or there's a colour nobody should wear (like white, for the bride). They show in the invitation under the dress code.",
+"ألوان الحفلة": "Party colours",
+"ياريت محدش يلبس": "Please avoid",
+"ألوان الحفلة:": "Party colours:",
+"ياريت محدش يلبس:": "Please avoid:",
+"لون تاني": "Another colour",
+"اختاروا اللون": "Pick the colour",
+"اسم اللون (اختياري)": "Colour name (optional)",
+"ضيف اللون": "Add the colour",
+"أربع ألوان كفاية. شيلوا لون عشان تختاروا غيره.": "Four colours are plenty. Remove one to pick another.",
+"لونين كفاية. شيلوا لون عشان تختاروا غيره.": "Two colours are plenty. Remove one to pick another.",
+"الدريس كود والألوان،": "the dress code and colours,",
+"المواصلات،": "getting there,",
+"ضيف سطر الدريس كود والألوان": "Add the dress code and colours line",
+"ضيف سطر المواصلات": "Add the getting-there line"
 };

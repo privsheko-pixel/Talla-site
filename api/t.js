@@ -180,10 +180,30 @@ function cleanStay(list) {
   return out;
 }
 const cleanRide = (v) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 500) : '');
+// «ألوان الحفلة»: up to 4 colours guests are asked to wear and up to 2 nobody should, each a #RRGGBB colour with a short
+// Arabic and English name ({ c, n, e }); a colour counts once (the wear list wins), and nothing is kept when both are empty
+function cleanColors(v) {
+  if (!v || typeof v !== 'object') return null;
+  const seen = new Set();
+  const list = (a, max) => {
+    const out = [];
+    for (const x of Array.isArray(a) ? a.slice(0, 20) : []) {
+      const c = x && typeof x.c === 'string' && /^#[0-9A-Fa-f]{6}$/.test(x.c.trim()) ? x.c.trim().toUpperCase() : '';
+      if (!c || seen.has(c)) continue;
+      seen.add(c);
+      out.push({ c, n: line1(x.n, 24), e: line1(x.e, 24) });
+      if (out.length >= max) break;
+    }
+    return out;
+  };
+  const wear = list(v.wear, 4);
+  const avoid = list(v.avoid, 2);
+  return wear.length || avoid.length ? { wear, avoid } : null;
+}
 
 function cleanData(d) {
   if (!d || typeof d !== 'object') fail(400, 'no data');
-  const keep = ['occ', 'n1', 'n2', 'design', 'opener', 'still', 'music', 'songV', 'font', 'hijri', 'hideBride', 'date', 'time', 'venue', 'address', 'map', 'stream', 'stay', 'ride', 'message', 'hosts', 'program', 'story', 'lang', 'faq', 'asks', 'gifts', 'cash', 'contact', 'dress', 'album', 'rsvpBy', 'line', 'lineEn', 'split'];
+  const keep = ['occ', 'n1', 'n2', 'design', 'opener', 'still', 'music', 'songV', 'font', 'hijri', 'hideBride', 'date', 'time', 'venue', 'address', 'map', 'stream', 'stay', 'ride', 'message', 'hosts', 'program', 'story', 'lang', 'faq', 'asks', 'gifts', 'cash', 'contact', 'dress', 'colors', 'album', 'rsvpBy', 'line', 'lineEn', 'split'];
   const out = {};
   for (const k of keep) if (d[k] !== undefined) out[k] = d[k];
   if (out.asks !== undefined) out.asks = cleanAsks(out.asks);
@@ -192,6 +212,7 @@ function cleanData(d) {
   // and they open the places' links and call their numbers
   if (out.stay !== undefined) out.stay = cleanStay(out.stay);
   if (out.ride !== undefined) out.ride = cleanRide(out.ride);
+  if (out.colors !== undefined) { const c = cleanColors(out.colors); if (c) out.colors = c; else delete out.colors; }
   const s = JSON.stringify(out);
   if (s.length > MAX_DATA) fail(413, 'too big');
   return out;

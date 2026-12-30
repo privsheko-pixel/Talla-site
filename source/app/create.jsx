@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Invitation, PhoneScreen, Icon, Mark, HelpButton, HELP_URL, useToast, copyText, ADDONS, INCLUDED, PRICES, money, useCur, saleOn, FULL, ColorChips } from './components.jsx';
 import { LINES, MESSAGES, TAGS } from './wording.js';
-import { OCCASIONS, DESIGNS, OPENERS, MUSIC, FAQ_IDEAS, HIDDEN, designsFor, stylesFor, colorsFor, designCount, occById, designById, musicFor, musicForDesign, musicUrl, loadDesigns, homeStyle, styleOf, artOf } from './designs.js';
+import { OCCASIONS, DESIGNS, OPENERS, MUSIC, FAQ_IDEAS, HIDDEN, designsFor, stylesFor, colorsFor, designCount, occById, designById, musicFor, musicForDesign, musicUrl, loadDesigns, homeStyle, styleOf, artOf, arNum } from './designs.js';
 import { blankInvite, getInvite, saveInvite, submitInvite, pushContent, setPreview, newId, streamOk, fixStream, platformOf, STAY_MAX, telOf } from './store.js';
 import { api, getConfig, initPixels, track, shrinkImage, errText, savedRef, saveRef, clearRef, hit } from './api.js';
 import { t, EN } from './i18n.js';
@@ -11,6 +11,7 @@ import { AlertsAfterPay } from './hostalerts.jsx';
 import { ASK_IDEAS, ASK_MAX, OPT_MAX, YES_NO } from './asks.js';
 import { Moves } from './newskit.jsx';
 import { newsOf, onHold } from './news.js';
+import { PARTY_COLORS, WEAR_MAX, AVOID_MAX, NAME_MAX, colorsOf, colorName, autoName } from './partycolors.js';
 
 const STEPS = ['المناسبة', 'الأسامي', 'التصميم', 'التفاصيل', 'الدفع والنشر'];
 const OCC_ICON = { wedding: 'heart', engage: 'spark', katb: 'edit', henna: 'spark', sebou: 'gift', bday: 'gift', grad: 'user', gather: 'users' };
@@ -208,6 +209,85 @@ function FarRows({ inv, upd }) {
       })}
       {list.length < STAY_MAX ? <button type="button" className="btn btn--ghost btn--sm" onClick={() => set([...list, { ...NO_STAY }])}><Icon n="plus" size={16} />ضيف مكان</button> : <p className="dim cr-hint" style={{ margin: 0 }}>أربع أماكن كفاية للضيوف يختاروا منها.</p>}
       <label className="field cr-far__ride"><span><Icon n="bus" size={15} /> المواصلات (اختياري)</span><textarea className="textarea" value={inv.ride || ''} maxLength={500} placeholder="الأوتوبيس بيتحرك من قدام النادي الساعة ٤ العصر ويرجع بعد العشا. فيه باركينج ببلاش في الفندق، وأقرب محطة قطر …" onChange={(e) => upd({ ride: e.target.value })} /></label>
+    </div>
+  );
+}
+
+/* «ألوان الحفلة»: colours the hosts ask guests to wear (up to WEAR_MAX) and ones nobody should wear (up to AVOID_MAX, like
+   the bride's white). One set of swatches: the two buttons above it choose which list a tap adds to, a colour sits in one
+   list at most, and «لون تاني» adds a colour of their own, named as they type it or after the nearest colour. */
+const AR_LETTERS = /[\u0600-\u06FF]/;
+function PartyColors({ inv, upd }) {
+  const cols = colorsOf(inv.colors);
+  const [mode, setMode] = useState('wear');
+  const [own, setOwn] = useState(null);
+  const voice = EN ? 'en' : GULF_ST.includes(homeStyle()) || GULF_ST.includes(styleOf(designById(inv.design))) ? 'gulf' : 'eg';
+  const nameOf = (x) => colorName(x, voice);
+  const max = mode === 'wear' ? WEAR_MAX : AVOID_MAX;
+  const list = cols[mode];
+  const full = list.length >= max;
+  const other = mode === 'wear' ? 'avoid' : 'wear';
+  const set = (next) => upd({ colors: next.wear.length || next.avoid.length ? next : null });
+  const add = (x) => set({ ...cols, [mode]: [...list.filter((y) => y.c !== x.c), x].slice(0, max), [other]: cols[other].filter((y) => y.c !== x.c) });
+  const drop = (k, c) => set({ ...cols, [k]: cols[k].filter((y) => y.c !== c) });
+  const tap = (p) => { if (list.some((y) => y.c === p.c)) drop(mode, p.c); else if (!full) add({ c: p.c, n: p.n, e: p.e }); };
+  const auto = own ? autoName(own.c) : null;
+  const addOwn = () => {
+    const typed = own.name.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
+    // a name typed in Arabic gets its English from the colour; one in Latin letters reads the same in both
+    add({ c: own.c.toUpperCase(), n: typed || auto.n, e: typed && !AR_LETTERS.test(typed) ? typed : auto.e });
+    setOwn(null);
+  };
+  return (
+    <div className="cr-cols cr-wide" id="colors">
+      <p className="cr-cols__h">ألوان الحفلة (اختياري)</p>
+      <p className="dim cr-hint">لو عايزين الضيوف يلبسوا ألوان معيّنة، أو في لون محدش يلبسه (زي الأبيض للعروسة). بيظهروا في الدعوة تحت الدريس كود.</p>
+      <div className="cr-cols__modes" role="group" aria-label="ألوان الحفلة (اختياري)">
+        <button type="button" className="chip chip--sm" aria-pressed={mode === 'wear'} onClick={() => setMode('wear')}>ألوان الحفلة <small>{arNum(cols.wear.length)}/{arNum(WEAR_MAX)}</small></button>
+        <button type="button" className="chip chip--sm" aria-pressed={mode === 'avoid'} onClick={() => setMode('avoid')}>ياريت محدش يلبس <small>{arNum(cols.avoid.length)}/{arNum(AVOID_MAX)}</small></button>
+      </div>
+      <div className="cr-cols__grid">
+        {PARTY_COLORS.map((p) => {
+          const w = cols.wear.some((y) => y.c === p.c);
+          const a = cols.avoid.some((y) => y.c === p.c);
+          const on = mode === 'wear' ? w : a;
+          return (
+            <button key={p.c} type="button" className={'cr-sw' + (w ? ' is-wear' : '') + (a ? ' is-avoid' : '')} aria-pressed={on} disabled={full && !on} onClick={() => tap(p)}>
+              <i style={{ background: p.c }} aria-hidden="true" />
+              <span className="notr">{nameOf(p)}</span>
+            </button>
+          );
+        })}
+        <button type="button" className="cr-sw cr-sw--own" aria-expanded={!!own} disabled={full && !own} onClick={() => setOwn(own ? null : { c: '#D98BA8', name: '' })}>
+          <i aria-hidden="true"><Icon n="plus" size={16} sw={2.6} /></i>
+          <span>لون تاني</span>
+        </button>
+      </div>
+      {own && (
+        <div className="cr-cols__own">
+          <input type="color" value={own.c} aria-label="اختاروا اللون" onChange={(e) => setOwn({ ...own, c: e.target.value })} />
+          <input className="input" value={own.name} maxLength={NAME_MAX} placeholder={nameOf(auto)} aria-label="اسم اللون (اختياري)" onChange={(e) => setOwn({ ...own, name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (!full) addOwn(); } }} />
+          <button type="button" className="btn btn--gold btn--sm" disabled={full} onClick={addOwn}>ضيف اللون</button>
+          <small className="dim notr">{t(`اكتبوا اسمه، أو هيظهر للضيوف «${nameOf(auto)}».`, `Name it, or guests will see “${nameOf(auto)}”.`)}</small>
+        </div>
+      )}
+      {full && <p className="dim cr-hint cr-cols__full">{mode === 'wear' ? 'أربع ألوان كفاية. شيلوا لون عشان تختاروا غيره.' : 'لونين كفاية. شيلوا لون عشان تختاروا غيره.'}</p>}
+      {(cols.wear.length > 0 || cols.avoid.length > 0) && (
+        <div className="cr-cols__picked">
+          {[['wear', 'ألوان الحفلة:'], ['avoid', 'ياريت محدش يلبس:']].filter(([k]) => cols[k].length).map(([k, l]) => (
+            <div className={'cr-cols__line cr-cols__line--' + k} key={k}>
+              <span className="dim">{l}</span>
+              {cols[k].map((x) => (
+                <span className="cr-colchip notr" key={x.c}>
+                  <i className={k === 'avoid' ? 'is-no' : ''} style={{ background: x.c }} aria-hidden="true" />
+                  <span dir="auto">{nameOf(x)}</span>
+                  <button type="button" aria-label={t('شيل ' + nameOf(x), 'Remove ' + nameOf(x))} title={t('شيل ' + nameOf(x), 'Remove ' + nameOf(x))} onClick={() => drop(k, x.c)}><Icon n="close" size={13} sw={2.6} /></button>
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -584,6 +664,7 @@ function App() {
                 </label>
                 <label className="field">بدعوة من (اختياري)<input className="input" value={inv.hosts} placeholder="عائلتي الشافعي والمصري" onChange={(e) => upd({ hosts: e.target.value })} /></label>
                 <label className="field">الدريس كود (اختياري)<input className="input" value={inv.dress || ''} placeholder="سواريه" onChange={(e) => upd({ dress: e.target.value })} /></label>
+                <PartyColors inv={inv} upd={upd} />
                 <label className="field">آخر ميعاد للرد (اختياري)<input className="input" type="date" value={inv.rsvpBy || ''} onChange={(e) => upd({ rsvpBy: e.target.value })} /></label>
                 <label className="field">رقم للاستفسار (اختياري)<input className="input" dir="ltr" inputMode="tel" value={inv.contact || ''} placeholder="01xxxxxxxxx" onChange={(e) => upd({ contact: e.target.value })} /></label>
                 <label className="field cr-wide">كلمة لضيوفكم (اختياري)<textarea className="textarea" value={inv.message} placeholder="بكل الحب، بندعوكم تشاركونا فرحتنا." onChange={(e) => upd({ message: e.target.value })} /></label>

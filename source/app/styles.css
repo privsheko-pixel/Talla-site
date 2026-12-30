@@ -811,6 +811,57 @@ html[dir=rtl] .cr-far__two .input:placeholder-shown{direction:rtl}
 .ig-bubble--far li{margin:2px 0}
 .ig-bubble--far p{margin:2px 0 6px;white-space:pre-line}
 .ig-bubble--far .ig-link{display:inline-block;margin:2px 0 0;font-size:13.5px}
+/* «ألوان الحفلة»: on the create page, two lists over one set of swatches; the chosen colours as chips with × */
+.cr-cols{display:flex;flex-direction:column;gap:10px;min-width:0;padding:14px;border-radius:18px;background:rgba(255,244,230,.04);border:1px solid var(--line2);scroll-margin-top:90px}
+.cr-cols__h{margin:0;font-weight:700;font-size:15px;line-height:1.6;color:var(--text)}
+.cr-cols .cr-hint{margin:-6px 0 0;font-size:13px;line-height:1.7}
+.cr-cols__modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cr-cols__modes .chip{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:2px 6px;min-width:0;min-height:40px;padding:4px 8px;font-size:13.5px;line-height:1.35;text-align:center}
+.cr-cols__modes small{font-size:12px;font-weight:600;opacity:.8}
+.cr-cols__grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:4px}
+.cr-sw{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0;padding:6px 1px 4px;border:0;border-radius:12px;background:transparent;color:var(--text);font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.cr-sw:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.cr-sw>i{position:relative;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;box-shadow:0 0 0 1.5px rgba(255,244,230,.45),inset 0 0 0 1px rgba(0,0,0,.18);transition:box-shadow .15s,transform .15s}
+.cr-sw>span{max-width:100%;font-size:11px;line-height:1.3;text-align:center;color:var(--muted);overflow-wrap:break-word;hyphens:auto}
+.cr-sw[aria-pressed=true]>i{box-shadow:0 0 0 2px var(--night),0 0 0 4px var(--gold);transform:scale(1.06)}
+.cr-sw[aria-pressed=true]>span{color:var(--text);font-weight:700}
+.cr-sw.is-wear:not([aria-pressed=true])>i::after{content:'';position:absolute;top:-3px;inset-inline-end:-3px;width:11px;height:11px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 2px var(--night)}
+.cr-sw.is-avoid>i::before,.cr-colchip>i.is-no::before{content:'';position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;margin-left:-1px;border-radius:2px;background:#FF9AC4;box-shadow:0 0 0 1px var(--night);transform:rotate(-45deg)}
+.cr-sw:disabled{opacity:.4;cursor:not-allowed}
+.cr-sw--own>i{background:conic-gradient(#E2483D,#F9CF3E,#67B95E,#369FDB,#9B6BD3,#F2A2BC,#E2483D);color:#fff}
+.cr-sw--own>i svg{filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
+.cr-sw--own[aria-expanded=true]>i{box-shadow:0 0 0 2px var(--night),0 0 0 4px var(--gold)}
+.cr-cols__own{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.cr-cols__own input[type=color]{flex:none;width:52px;height:46px;padding:3px;border-radius:12px;border:1.5px solid var(--line2);background:rgba(255,244,230,.06);cursor:pointer}
+.cr-cols__own .input{flex:1 1 100px;width:auto;min-width:0;min-height:46px;font-size:15px;padding-inline:14px}
+.cr-cols__own small{flex-basis:100%;font-size:12.5px;line-height:1.6}
+.cr-cols__full{margin:0!important}
+.cr-cols__picked{display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
+.cr-cols__line{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+.cr-cols__line>.dim{font-size:13px;margin-inline-end:2px}
+.cr-colchip{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:36px;padding-inline:10px 2px;border-radius:999px;border:1.5px solid var(--line2);background:rgba(255,244,230,.05);color:var(--text);font-size:14px;font-weight:600}
+.cr-colchip>i{position:relative;flex:none;width:18px;height:18px;border-radius:50%;box-shadow:0 0 0 1.5px rgba(255,244,230,.5),inset 0 0 0 1px rgba(0,0,0,.18)}
+.cr-colchip>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cr-colchip button{flex:none;display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;border:0;background:transparent;color:var(--dim);cursor:pointer}
+.cr-colchip button:hover{color:var(--text);background:rgba(255,244,230,.08)}
+/* and on the guest page, under the dress code: round swatches with a subtle ring (white shows on light cards, black on
+   dark ones); the ones to avoid crossed by a thin line */
+.ig-cols{display:flex;flex-wrap:wrap;justify-content:center;gap:14px 30px;margin:14px 0 0}
+.ig-cols__k{margin:0 0 8px;font-size:14px;font-weight:700;opacity:.85}
+.ig-cols__list{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:10px 12px}
+.ig-cols__list li{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:48px;max-width:88px;font-size:13.5px;line-height:1.35;text-align:center;overflow-wrap:anywhere}
+.ig-sw{position:relative;display:block;flex:none;width:32px;height:32px;border-radius:50%;box-shadow:0 0 0 1.5px rgba(255,244,230,.55),inset 0 0 0 1px rgba(0,0,0,.15)}
+.ig--light .ig-sw{box-shadow:0 0 0 1.5px rgba(58,44,34,.3),inset 0 0 0 1px rgba(0,0,0,.06)}
+.ig-sw--no::after{content:'';position:absolute;left:50%;top:-4px;bottom:-4px;width:2px;margin-left:-1px;border-radius:2px;background:#FFF4E6;box-shadow:0 0 0 1px rgba(20,10,51,.85);transform:rotate(-45deg)}
+.ig--light .ig-sw--no::after{background:#3A2C22;box-shadow:0 0 0 1px rgba(255,251,244,.95)}
+.ig-cols--sm{display:grid;gap:4px;justify-content:stretch;margin:8px 0 0}
+.ig-cols--sm .ig-cols__g{display:block;line-height:1.9}
+.ig-cols--sm .ig-cols__k{display:inline;margin:0;margin-inline-end:8px;font-size:14px;opacity:1}
+.ig-cols--sm .ig-cols__list{display:inline}
+.ig-cols--sm .ig-cols__list li{display:inline-flex;flex-direction:row;align-items:center;gap:5px;min-width:0;max-width:none;margin-inline-end:12px;font-size:14.5px;vertical-align:middle}
+.ig-cols--sm .ig-sw{width:16px;height:16px}
+.ig-cols--sm .ig-sw--no::after{top:-2px;bottom:-2px;width:1.5px;margin-left:-.75px}
+.ig-bubble--dress p{margin:0}
 .db-live__url{display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:8px 12px;border-radius:12px;background:rgba(255,244,230,.05);border:1px solid var(--line2);font-size:13px;min-width:0}
 .db-live__url span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .db-live__url small{flex:none}

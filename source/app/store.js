@@ -4,6 +4,7 @@ import { api } from './api.js';
 import { musicFor, musicForDesign, DESIGNS } from './designs.js';
 import { EN } from './i18n.js';
 import { cleanAsks } from './asks.js';
+import { cleanColors } from './partycolors.js';
 
 const KEY = 'talla.invites.v1';
 const ABC = 'abcdefghijkmnpqrstuvwxyz23456789';
@@ -39,7 +40,7 @@ export function blankInvite(occ = 'wedding') {
   };
 }
 
-export const CONTENT = ['occ', 'n1', 'n2', 'design', 'opener', 'still', 'music', 'songV', 'font', 'hijri', 'hideBride', 'date', 'time', 'venue', 'address', 'map', 'stream', 'stay', 'ride', 'message', 'hosts', 'program', 'story', 'lang', 'faq', 'asks', 'gifts', 'cash', 'contact', 'dress', 'album', 'rsvpBy', 'line', 'lineEn', 'split'];
+export const CONTENT = ['occ', 'n1', 'n2', 'design', 'opener', 'still', 'music', 'songV', 'font', 'hijri', 'hideBride', 'date', 'time', 'venue', 'address', 'map', 'stream', 'stay', 'ride', 'message', 'hosts', 'program', 'story', 'lang', 'faq', 'asks', 'gifts', 'cash', 'contact', 'dress', 'colors', 'album', 'rsvpBy', 'line', 'lineEn', 'split'];
 export const content = (inv) => {
   const o = {};
   for (const k of CONTENT) if (inv[k] !== undefined) o[k] = inv[k];
@@ -50,6 +51,8 @@ export const content = (inv) => {
   o.gifts = (o.gifts || []).filter((g) => g && g.name);
   o.stay = cleanStay(o.stay);
   if (o.ride !== undefined) o.ride = cleanRide(o.ride);
+  // «ألوان الحفلة»: nothing when no colour is picked
+  if (o.colors !== undefined) { const c = cleanColors(o.colors); if (c) o.colors = c; else delete o.colors; }
   return o;
 };
 

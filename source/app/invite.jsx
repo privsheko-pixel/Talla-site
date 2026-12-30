@@ -8,6 +8,7 @@ import { qrPath } from './qr.js';
 import { VotePage } from './vote.jsx';
 import { asksOf, unanswered } from './asks.js';
 import { newsOf, onHold, movesOf, newsHead, dateOf, placeOf } from './news.js';
+import { cleanColors, colorName, voiceOf, COLOR_WORDS } from './partycolors.js';
 
 // «صوّر بكادر الفرح»: the occasion's word for the photo frame button
 const FRAME_OCC = { wedding: 'الفرح', engage: 'الخطوبة', katb: 'كتب الكتاب', henna: 'الحنّة', sebou: 'السبوع', bday: 'عيد الميلاد', grad: 'التخرّج', gather: 'اللمّة' };
@@ -152,6 +153,24 @@ function LiveStream({ d, t, lang, demo }) {
       <a className={'ig-btn' + (phase === 'soon' ? ' ig-btn--ghost' : '')} href={demo ? '#live' : d.stream} target={demo ? undefined : '_blank'} rel="noopener noreferrer" onClick={demo ? (e) => { e.preventDefault(); setNote(true); } : undefined}><Icon n="video" size={18} />{label}</a>
       {note && <p className="ig-small" role="status">{t.liveDemo}</p>}
     </section>
+  );
+}
+
+// «ألوان الحفلة»: the colours the hosts ask guests to wear, as round swatches with their names, and the ones nobody should
+// wear crossed out; in the invitation's voice (Egyptian, Gulf, English). Small, inline, in the assistant's answer.
+function Colors({ cols, voice, small }) {
+  const W = COLOR_WORDS[voice] || COLOR_WORDS.eg;
+  return (
+    <div className={'ig-cols' + (small ? ' ig-cols--sm' : '')}>
+      {[['wear', W.wear], ['avoid', W.avoid]].filter(([k]) => cols[k].length > 0).map(([k, label]) => (
+        <div className={'ig-cols__g ig-cols__g--' + k} key={k}>
+          <p className="ig-cols__k">{small ? label + ':' : label}</p>
+          <ul className="ig-cols__list" aria-label={label}>
+            {cols[k].map((x) => <li key={x.c}><i className={'ig-sw' + (k === 'avoid' ? ' ig-sw--no' : '')} style={{ background: x.c }} aria-hidden="true" /><span dir="auto">{colorName(x, voice)}</span></li>)}
+          </ul>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -480,12 +499,18 @@ const hits = (w, stems) => stems.some((s) => {
   return [w, unPrefix(w)].some((x) => (whole ? x === k : x.startsWith(k)));
 });
 const topicOf = (w) => (hits(w, STAY_W) ? 'stay' : hits(w, RIDE_W) ? 'ride' : '');
-function Faq({ d, t, far, farShown }) {
+// what to wear, and which colour: the dress code's own words, and colour words (a colour named in the invitation too)
+const DRESS_W = ['لبس', 'نلبس', 'يلبس', 'تلبس', 'البس', 'دريس', 'سواريه', 'فستان', 'فساتين', 'هدوم', 'ملابس', 'dress', 'wear', 'outfit', 'attire'];
+const COLOR_W = ['لون', 'الوان', 'الالوان', 'ابيض$', 'اسود$', 'colour', 'color', 'white$', 'black$'];
+const aboutDress = (f) => norm(f.q + ' ' + f.a).split(/\s+/).some((w) => hits(w, DRESS_W) || hits(w, COLOR_W));
+function Faq({ d, t, far, farShown, cols, voice }) {
   const list = d.faq || [];
   const [open, setOpen] = useState(null);
   const [q, setQ] = useState('');
   const [ans, setAns] = useState(null);
   if (!list.length && !far) return null;
+  // the colours go with any answer about what to wear
+  const withCols = (i) => !!cols && i !== null && i !== undefined && i >= 0 && aboutDress(list[i]);
   const ask = (e) => {
     e.preventDefault();
     const nq = norm(q);
@@ -494,6 +519,9 @@ function Faq({ d, t, far, farShown }) {
     const stay = !!far && far.stay.length > 0 && all.some((w) => hits(w, STAY_W));
     const ride = !!far && !!far.ride && (all.some((w) => hits(w, RIDE_W)) || RIDE_ASK.test(nq));
     if (stay || ride) { setAns({ stay, ride }); return; }
+    // a colour («ألبس أبيض؟», «الألوان إيه؟»): the party's colours, with the hosts' own dress code answer if there is one
+    const named = cols ? [...cols.wear, ...cols.avoid].flatMap((x) => ['eg', 'gulf', 'en'].map((v) => norm(colorName(x, v)).split(/\s+/)[0] + '$')) : [];
+    if (cols && all.some((w) => hits(w, COLOR_W) || hits(w, named))) { const i = list.findIndex(aboutDress); setAns({ dress: true, i: i >= 0 ? i : null }); return; }
     const words = all.filter((w) => w.length > 2);
     let best = null; let score = 0;
     list.forEach((f, i) => {
@@ -503,6 +531,8 @@ function Faq({ d, t, far, farShown }) {
       if (s > score) { score = s; best = i; }
     });
     if (best !== null) setAns({ i: best });
+    // what to wear, with no answer of the hosts' own: the dress code and the colours from the invitation
+    else if ((d.dress || cols) && all.some((w) => hits(w, DRESS_W))) setAns({ dress: true, i: null });
     // parking: no answer has it, but the note on getting there does
     else if (far && far.ride && words.some((w) => expand(w) === SYN[0]) && SYN[0].some((x) => norm(far.ride).includes(x))) setAns({ ride: true });
     else setAns({ none: true });
@@ -512,7 +542,7 @@ function Faq({ d, t, far, farShown }) {
     <section className="ig-card ig-faq" aria-label={t.ask}>
       <h3 className="ig-h">{t.ask}</h3>
       {list.length > 0 && <div className="ig-chips">{list.map((f, i) => <button key={i} type="button" className={'ig-chip' + (open === i ? ' on' : '')} aria-expanded={open === i} onClick={() => { setOpen(open === i ? null : i); setAns(null); }}>{f.q}</button>)}</div>}
-      {open !== null && <p className="ig-bubble" role="status">{list[open].a}</p>}
+      {open !== null && (withCols(open) ? <div className="ig-bubble ig-bubble--dress" role="status"><p>{list[open].a}</p><Colors cols={cols} voice={voice} small /></div> : <p className="ig-bubble" role="status">{list[open].a}</p>)}
       <form className="ig-ask" onSubmit={ask}><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.askPh} aria-label={t.askPh} /><button type="submit" className="ig-btn ig-btn--sm">{t.askBtn}</button></form>
       {ans && (ans.none ? <p className="ig-bubble" role="status">{t.noAns}{d.contact && <> <a className="ig-link" href={`https://wa.me/${waNum(d.contact)}?text=${encodeURIComponent(q)}`} target="_blank" rel="noopener">{t.askHost}</a></>}</p>
         : ans.stay || ans.ride ? (
@@ -521,6 +551,13 @@ function Faq({ d, t, far, farShown }) {
             {ans.ride && <><b>{t.farAskRide}</b><p dir="auto">{far.ride}</p></>}
             {ans.stay && farShown && <a className="ig-link" href="#stay" onClick={toCard}>{t.farSee}</a>}
           </div>
+        ) : ans.dress ? (
+          <div className="ig-bubble ig-bubble--dress" role="status">
+            {ans.i !== null ? <p><b>{list[ans.i].q}</b><br />{list[ans.i].a}</p> : d.dress ? <p><b>{t.dress}:</b> {d.dress}</p> : null}
+            {cols && <Colors cols={cols} voice={voice} small />}
+          </div>
+        ) : withCols(ans.i) ? (
+          <div className="ig-bubble ig-bubble--dress" role="status"><p><b>{list[ans.i].q}</b><br />{list[ans.i].a}</p><Colors cols={cols} voice={voice} small /></div>
         ) : <p className="ig-bubble" role="status"><b>{list[ans.i].q}</b><br />{list[ans.i].a}</p>)}
     </section>
   );
@@ -755,6 +792,9 @@ function App() {
   // «جايين من بعيد؟» shows with the place, until the day is over; the assistant answers from it either way
   const far = farOf(d);
   const farShown = !!far && !hold && !over;
+  // «ألوان الحفلة»: under the dress code, in the invitation's voice
+  const cols = cleanColors(d.colors);
+  const voice = voiceOf(design, lang);
   const ctxL = { ...ctx, lang, over, setReply: (reply) => setCtx((c) => ({ ...c, reply, formN: 0 })), formN: ctx.formN || 0, openForm: () => setCtx((c) => ({ ...c, formN: (c.formN || 0) + 1 })) };
   const onOpen = () => {
     startMusic();
@@ -808,6 +848,13 @@ function App() {
                   {!over && <a className="ig-btn ig-btn--ghost" href={icsUrl(d, sid)} download="invitation.ics"><Icon n="cal" size={18} />{t.cal}</a>}
                 </div>
                 {d.dress && <p className="ig-dress"><b>{t.dress}:</b> {d.dress}</p>}
+                {cols && <Colors cols={cols} voice={voice} />}
+              </section>
+            )}
+            {!hold && !(d.venue || d.address) && (d.dress || cols) && (
+              <section className="ig-card"><h3 className="ig-h">{t.dress}</h3>
+                {d.dress && <p className="ig-dress" style={{ marginTop: 0 }}>{d.dress}</p>}
+                {cols && <Colors cols={cols} voice={voice} />}
               </section>
             )}
             {!hold && d.split && !d.party && (d.split.venue || d.split.address) && (
@@ -828,7 +875,7 @@ function App() {
             )}
             {!over && !hold && <Rsvp ctx={ctxL} t={t} lang={lang} />}
             <Gifts ctx={ctxL} t={t} lang={lang} />
-            <Faq d={d} t={t} far={far} farShown={farShown} />
+            <Faq d={d} t={t} far={far} farShown={farShown} cols={cols} voice={voice} />
             <Social ctx={ctxL} t={t} />
             <a className="ig-made" href="/"><Mark size={22} />{mode === 'demo' ? t.demo : t.made}</a>
             {mode === 'live' && <button type="button" className="ig-link" style={{ alignSelf: 'center' }} onClick={() => { ls.write('talla.opened.' + sid, false); location.reload(); }}><Icon n="repeat" size={14} /> {t.replay}</button>}

@@ -124,5 +124,8 @@ export const PALETTE = {
   "kadi": ["blue"],
   "saif": ["white", "beige"],
   "oud": ["red", "dark"],
-  "badges": ["blue", "multi"]
+  "badges": ["blue", "multi"],
+  "nol": ["white", "beige"],
+  "duff": ["beige", "purple", "dark"],
+  "dhikra": ["white", "beige"]
 };

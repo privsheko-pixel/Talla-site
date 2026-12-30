@@ -1,0 +1,1 @@
+import{h as a,i as b,j as c,k as d,l as e}from"./c-S3VQ46SO.js";import"./c-FWZDZYAZ.js";import"./c-T7OF2EPF.js";import"./c-63WH5ZEK.js";export{e as PhotoFrame,a as frameTitle,d as paintFrame,c as placePhoto,b as windowOf};

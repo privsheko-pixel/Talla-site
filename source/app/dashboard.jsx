@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import { Page, Invitation, Icon, useToast, copyText, useNow, HELP_URL } from './components.jsx';
 import { occById, fmtDate, fmtTime, arNum, MUSIC, loadDesigns, eventOver, designById, styleOf } from './designs.js';
-import { listInvites, saveInvite, deleteInvite, addGuests, mergeGuests, canPickContacts, pickContacts, parseVcf, isVcf, guestListsBesides, inviteUrl, entryUrl, doorUrl, wallUrl, pullHost, pushGuests, pushContent, newId, streamOk, platformOf } from './store.js';
+import { listInvites, saveInvite, deleteInvite, addGuests, mergeGuests, canPickContacts, pickContacts, parseVcf, isVcf, guestListsBesides, inviteUrl, entryUrl, doorUrl, wallUrl, pullHost, pushGuests, pushContent, newId, streamOk, platformOf, cleanRide } from './store.js';
 import { api, errText, blobToB64, getConfig, shrinkImage } from './api.js';
 import { qrPath } from './qr.js';
 import { EN, LANG, t } from './i18n.js';
@@ -21,6 +21,7 @@ import { NewsForm, NewsPanel, NewsNudge, toldOf, knowsOf } from './newskit.jsx';
 import { KeepPanel, KeepBook } from './keepkit.jsx';
 import { PhotoFrame } from './framekit.jsx';
 import { NextForm, NextNudge, NEXT } from './nextkit.jsx';
+import { dressLine } from './partycolors.js';
 
 const ST = { pending: ['لسه ماتبعتش', '#8F80BF'], sent: ['اتبعت', '#7FB2FF'], opened: ['فتح الدعوة', '#B79CFF'], yes: ['جاي', '#FFC53D'], maybe: ['يمكن', '#FF9AC4'], no: ['مش جاي', '#8E8AA8'] };
 const SRC = [['wa', 'واتساب'], ['ig', 'إنستجرام'], ['tt', 'تيك توك'], ['fb', 'فيسبوك'], ['sms', 'رسالة SMS'], ['qr', 'QR مطبوع'], ['link', 'لينك مباشر']];
@@ -49,10 +50,11 @@ const defThanks = (inv) => {
 };
 const isGulf = (inv) => ['sa', 'kw', 'ae', 'gulf'].includes(styleOf(designById(inv.design)));
 // reminder of the date for guests who said yes, sent in the last days before the event: the day, time and place are worked out when it goes out
+// (with the dress code and the party's colours, and the way there from «جايين من بعيد؟», each line left out when empty)
 const EVE = {
-  eg: 'أهلًا {name} 🤍\nبنفكّرك إن {title} {when}، ومستنيينك.\n📍 {place}\n{map}\nترابيزتك رقم {table}.\nكود دخولك وكل التفاصيل في لينكك:\n{link}',
-  gulf: 'هلا {name} 🤍\nنذكّرك بموعد {title} {when}، وننتظرك.\n📍 {place}\n{map}\nطاولتك رقم {table}.\nبطاقة دخولك وتفاصيل الحفل في رابطك:\n{link}',
-  en: 'Hello {name} 🤍\nJust a reminder: {title} is {when}, and we look forward to seeing you.\n📍 {place}\n{map}\nYour table: {table}.\nYour entry pass and all the details are in your invitation:\n{link}'
+  eg: 'أهلًا {name} 🤍\nبنفكّرك إن {title} {when}، ومستنيينك.\n📍 {place}\n{map}\n👗 {dress}\n🚌 المواصلات: {ride}\nترابيزتك رقم {table}.\nكود دخولك وكل التفاصيل في لينكك:\n{link}',
+  gulf: 'هلا {name} 🤍\nنذكّرك بموعد {title} {when}، وننتظرك.\n📍 {place}\n{map}\n👗 {dress}\n🚌 المواصلات: {ride}\nطاولتك رقم {table}.\nبطاقة دخولك وتفاصيل الحفل في رابطك:\n{link}',
+  en: 'Hello {name} 🤍\nJust a reminder: {title} is {when}, and we look forward to seeing you.\n📍 {place}\n{map}\n👗 {dress}\n🚌 Getting there: {ride}\nYour table: {table}.\nYour entry pass and all the details are in your invitation:\n{link}'
 };
 const defEve = (inv) => EVE[msgLang(inv) === 'en' ? 'en' : isGulf(inv) ? 'gulf' : 'eg'];
 // the live stream link for guests who can't come: when it starts and the link itself
@@ -89,8 +91,29 @@ function eveVals(inv, g, now = Date.now()) {
     when: ps.map((p) => (many && p.label ? p.label + ' ' : '') + whenOf(p, lang, gulf, now)).join(sep),
     place: ps.filter(where).map((p) => (many && p.label ? p.label + ': ' : '') + where(p)).join(lang === 'en' ? ' · ' : ' · '),
     map: ps.map(mapOf).filter(Boolean).join('\n'),
-    table: g.table ? (lang === 'en' ? String(g.table) : arNum(g.table)) : ''
+    table: g.table ? (lang === 'en' ? String(g.table) : arNum(g.table)) : '',
+    dress: eveDress(inv),
+    ride: eveRide(inv)
   };
+}
+// «👗 الدريس كود: سواريه · الألوان: بينك ودهبي · ياريت محدش يلبس أبيض», in the message's voice
+const eveDress = (inv) => dressLine(inv.dress, inv.colors, msgLang(inv) === 'en' ? 'en' : isGulf(inv) ? 'gulf' : 'eg');
+// the hosts' note on getting there (the bus and when it leaves, parking), its lines kept and blank ones dropped
+const eveRide = (inv) => cleanRide(inv.ride).replace(/\n{2,}/g, '\n');
+// the ready text gained these lines; a host's own text without them adds one with a tap (after the place, or the dress code)
+const EVE_ADD = [['dress', 'ضيف سطر الدريس كود والألوان', ['when', 'place', 'map'], eveDress], ['ride', 'ضيف سطر المواصلات', ['when', 'place', 'map', 'dress'], eveRide]];
+function EveMore({ inv, setInv }) {
+  const own = inv.waEve || '';
+  const add = EVE_ADD.filter(([k, , , has]) => own && has(inv) && !own.includes('{' + k + '}'));
+  if (!add.length) return null;
+  const put = (k, after) => {
+    const line = defEve(inv).split('\n').find((l) => l.includes('{' + k + '}'));
+    const ls = own.split('\n');
+    const at = Math.max(...after.map((x) => ls.findIndex((l) => l.includes('{' + x + '}'))));
+    ls.splice(at < 0 ? Math.min(1, ls.length) : at + 1, 0, line);
+    setInv({ ...inv, waEve: ls.join('\n') });
+  };
+  return <div className="chips db-eve__add">{add.map(([k, l, after]) => <button key={k} type="button" className="chip chip--sm" onClick={() => put(k, after)}><Icon n="plus" size={14} />{l}</button>)}</div>;
 }
 // fill {placeholders}; a line that needs a value this guest doesn't have (no table, no place) is left out
 const fillMsg = (tpl, vals) => tpl.split('\n').filter((ln) => !Object.keys(vals).some((k) => !vals[k] && ln.includes('{' + k + '}'))).join('\n').replace(/\{(\w+)\}/g, (m, k) => (k in vals ? vals[k] : m));
@@ -281,7 +304,8 @@ function Guests({ inv, setInv, gs, live, show, asks, onCards }) {
           <label className="field" style={{ marginTop: 10 }}>رسالة التذكير<textarea className="textarea" rows="3" value={inv.waRemind || defRemind(inv)} onChange={(e) => setInv({ ...inv, waRemind: e.target.value })} /></label>
           <p className="dim" style={{ fontSize: 13, margin: '8px 0 0' }}>{'{name}'} اسم الضيف، {'{link}'} لينكه الشخصي، {'{title}'} اسم المناسبة.</p>
           <label className="field" style={{ marginTop: 14 }}>رسالة التفكير بالميعاد<textarea className="textarea" rows="6" value={inv.waEve || defEve(inv)} onChange={(e) => setInv({ ...inv, waEve: e.target.value })} /></label>
-          <p className="dim" style={{ fontSize: 13, margin: '8px 0 0' }}>بتتبعت للي أكدوا في آخر ٣ أيام قبل المناسبة، من «نظرة عامة». {'{when}'} اليوم والساعة، {'{place}'} المكان، {'{map}'} لينك الخريطة اللي حطيته، {'{table}'} الترابيزة.</p>
+          <p className="dim" style={{ fontSize: 13, margin: '8px 0 0' }}>بتتبعت للي أكدوا في آخر ٣ أيام قبل المناسبة، من «نظرة عامة». {'{when}'} اليوم والساعة، {'{place}'} المكان، {'{map}'} لينك الخريطة اللي حطيته، {'{dress}'} الدريس كود والألوان، {'{ride}'} المواصلات، {'{table}'} الترابيزة.</p>
+          <EveMore inv={inv} setInv={setInv} />
         </div>
       )}
 
@@ -501,7 +525,8 @@ function Eve({ inv, setInv, gs, live, show }) {
       {edit && (
         <div style={{ marginTop: 12 }}>
           <label className="field">رسالة التفكير بالميعاد<textarea className="textarea" rows="7" value={inv.waEve || defEve(inv)} onChange={(e) => setInv({ ...inv, waEve: e.target.value })} /></label>
-          <p className="dim" style={{ fontSize: 13, margin: '8px 0 0' }}>{'{when}'} اليوم والساعة، {'{place}'} المكان، {'{map}'} لينك الخريطة اللي حطيته، {'{table}'} الترابيزة، {'{name}'} اسم الضيف، {'{link}'} لينكه الشخصي. السطر اللي معلومته مش متسجّلة بيتشال لوحده.</p>
+          <p className="dim" style={{ fontSize: 13, margin: '8px 0 0' }}>{'{when}'} اليوم والساعة، {'{place}'} المكان، {'{map}'} لينك الخريطة اللي حطيته، {'{dress}'} الدريس كود والألوان، {'{ride}'} المواصلات، {'{table}'} الترابيزة، {'{name}'} اسم الضيف، {'{link}'} لينكه الشخصي. السطر اللي معلومته مش متسجّلة بيتشال لوحده.</p>
+          <EveMore inv={inv} setInv={setInv} />
           {first && <><p className="dim" style={{ fontSize: 13, margin: '12px 0 6px' }}>كده هتوصل لـ{first.name}:</p><pre className="db-eve__pv notr" dir={msgLang(inv) === 'en' ? 'ltr' : 'rtl'}>{msgFor(first, 'eve')}</pre></>}
         </div>
       )}
@@ -1237,7 +1262,8 @@ function App() {
 async function importHost(sid, key) {
   const h = await api('host', { q: { id: sid, key } });
   const exists = listInvites().find((x) => x.sid === sid);
-  return saveInvite({ ...(exists || { id: newId(), createdAt: Date.now(), addons: [] }), ...h.data, sid, key, status: h.status, note: h.note, guests: h.guests || (exists && exists.guests) || [], ...(h.seating ? { seating: h.seating } : null), news: h.news || null, prev: h.prev || null });
+  // the server keeps no «ألوان الحفلة» once they're all removed, so colours left on this device from before go too
+  return saveInvite({ ...(exists || { id: newId(), createdAt: Date.now(), addons: [] }), ...h.data, colors: (h.data && h.data.colors) || null, sid, key, status: h.status, note: h.note, guests: h.guests || (exists && exists.guests) || [], ...(h.seating ? { seating: h.seating } : null), news: h.news || null, prev: h.prev || null });
 }
 
 // "management link" from another device: /dashboard#k=<sid>.<key>

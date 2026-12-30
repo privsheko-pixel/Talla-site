@@ -75,6 +75,7 @@ OVERRIDES = {
     'qazayez': ['white', 'beige', 'multi'],         # a cream wall with a row of jewel-coloured bottles
     'saif': ['white', 'beige'],                     # pale wet sand; the sea glass is only a small accent
     'badges': ['blue', 'multi'],                    # indigo denim under bright patches in green, gold, pink and sunset
+    'duff': ['beige', 'purple', 'dark'],            # an aubergine night over drum heads glowing gold; the wine rug is only the dark floor
 }
 
 
