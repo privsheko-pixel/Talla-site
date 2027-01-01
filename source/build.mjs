@@ -29,6 +29,7 @@ const PAGES = [
   { file: 'partner.html', entry: 'partner', title: 'لوحة الشريك | طلّة', desc: 'تابع زيارات لينكك وطلباتك وعمولتك من طلّة.', noindex: true },
   { file: 'wall.html', entry: 'wall', title: 'شاشة الصور | طلّة', desc: 'صور الضيوف لايف.', noindex: true },
   { file: 'door.html', entry: 'door', title: 'الباب | طلّة', desc: 'تسجيل وصول الضيوف.', noindex: true },
+  { file: 'add.html', entry: 'add', title: 'ضيفوا ضيوفكم | طلّة', desc: 'ضيفوا أسامي ضيوفكم للمناسبة من موبايلكم.', noindex: true },
   { file: 'sites.html', entry: 'sites', title: 'موقعك بصورك وفيديوهاتك في دقايق | طلّة', desc: 'موقع شخصي أو موقع لشغلك بصورك وفيديوهاتك من تيك توك وإنستجرام، بزرار واتساب ونموذج استفسارات ولينك باسمك.' },
   { file: 'mysite.html', entry: 'mysite', title: 'موقعي | طلّة', desc: 'ابني موقعك على طلّة وعدّله من أي موبايل.', noindex: true },
   { file: 'site.html', entry: 'site', title: 'طلّة', desc: 'موقع على طلّة.', noindex: true },
@@ -109,6 +110,7 @@ fs.writeFileSync(path.join(root, 'vercel.json'), JSON.stringify({
     { source: '/s/:h', destination: '/site.html' },
     { source: '/w/:id', destination: '/wall.html' },
     { source: '/q/:id/:gid', destination: '/door.html' },
+    { source: '/add/:id', destination: '/add.html' },
     { source: '/health', destination: '/api/t?a=health' }
   ],
   headers: [
@@ -131,6 +133,6 @@ fs.writeFileSync(path.join(root, 'admin.webmanifest'), JSON.stringify({
 }, null, 2) + '\n');
 fs.copyFileSync(path.join(here, 'app', 'sw.js'), path.join(root, 'sw.js'));
 
-fs.writeFileSync(path.join(root, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /i\nDisallow: /dashboard\nDisallow: /admin\nDisallow: /door\nDisallow: /w/\nDisallow: /q/\nDisallow: /api/\nSitemap: ${SITE}/sitemap.xml\n`);
+fs.writeFileSync(path.join(root, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /i\nDisallow: /dashboard\nDisallow: /admin\nDisallow: /door\nDisallow: /w/\nDisallow: /q/\nDisallow: /add\nDisallow: /api/\nSitemap: ${SITE}/sitemap.xml\n`);
 fs.writeFileSync(path.join(root, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${PAGES.filter((p) => !p.noindex).map((p) => `  <url><loc>${SITE}/${p.file === 'index.html' ? '' : p.file.replace('.html', '')}</loc></url>`).join('\n')}\n</urlset>\n`);
 console.log('built', Object.keys(entryFile).length, 'entries', cssName);

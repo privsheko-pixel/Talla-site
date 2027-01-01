@@ -22,6 +22,7 @@ import { KeepPanel, KeepBook } from './keepkit.jsx';
 import { PhotoFrame } from './framekit.jsx';
 import { NextForm, NextNudge, NEXT } from './nextkit.jsx';
 import { dressLine } from './partycolors.js';
+import { FamPanel, FamReview, FamLine, famOk } from './famkit.jsx';
 
 const ST = { pending: ['لسه ماتبعتش', '#8F80BF'], sent: ['اتبعت', '#7FB2FF'], opened: ['فتح الدعوة', '#B79CFF'], yes: ['جاي', '#FFC53D'], maybe: ['يمكن', '#FF9AC4'], no: ['مش جاي', '#8E8AA8'] };
 const SRC = [['wa', 'واتساب'], ['ig', 'إنستجرام'], ['tt', 'تيك توك'], ['fb', 'فيسبوك'], ['sms', 'رسالة SMS'], ['qr', 'QR مطبوع'], ['link', 'لينك مباشر']];
@@ -200,8 +201,9 @@ function Queue({ inv, list, kind, onSent, onClose }) {
   );
 }
 
-function Guests({ inv, setInv, gs, live, show, asks, onCards }) {
+function Guests({ inv, setInv, gs, live, show, asks, onCards, host, onFam }) {
   const [waOn, setWaOn] = useState(false);
+  const [famOpen, setFamOpen] = useState(false);
   const [auto, setAuto] = useState('');
   useEffect(() => { getConfig().then((c) => setWaOn(!!c.wa)); }, []);
   const [txt, setTxt] = useState('');
@@ -252,8 +254,12 @@ function Guests({ inv, setInv, gs, live, show, asks, onCards }) {
     const csv = '﻿' + rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = `ضيوف-${title(inv)}.csv`; a.click();
   };
+  // «أسامي من أهلكم»: an invitation on the server (not the sample) can send relatives a link, until the event is over
+  const famOn = famOk(inv) && !!onFam;
+  const famClosed = over || !!(news && news.k === 'off');
   return (
     <div>
+      {famOn && <FamReview inv={inv} setInv={setInv} host={host} onFam={onFam} show={show} />}
       {!live && <div className="db-note"><Icon n="clock" size={18} />تقدر تجهّز قايمتك دلوقتي. الإرسال واللينكات الشخصية بتشتغل أول ما الدعوة تتفعّل.</div>}
       <div className="panel">
         <label className="field" style={{ color: 'var(--text)', fontSize: 15, fontWeight: 700 }}>ضيف ضيوفك
@@ -270,7 +276,16 @@ function Guests({ inv, setInv, gs, live, show, asks, onCards }) {
           {gs.length > 0 && onCards && <button type="button" className="btn btn--ghost btn--sm" onClick={onCards}><Icon n="print" size={16} />اطبع كروت ورق</button>}
         </div>
         {!canPick && <p className="dim db-hint">{ios ? 'على الآيفون: من «جهات الاتصال» افتح «القوائم»، ودوس مطوّل على القايمة واختار «تصدير»، وارفع الملف من «من ملف».' : 'تقدر كمان ترفع ملف جهات الاتصال (vcf) اللي بيطلع من «تصدير» في جهات اتصال موبايلك.'}</p>}
+        {famOn && !famClosed && (
+          <div className="fm-ask">
+            <Icon n="users" size={18} />
+            <span>كل عيلة عندها ضيوفها؟ ابعتوا لينك لماما أو خالتو، ويضيفوا أسامي ضيوفهم بنفسهم من موبايلهم.</span>
+            <button type="button" className="btn btn--ghost btn--sm fm-ask__btn" onClick={() => setFamOpen(true)}><Icon n="link" size={16} />اطلبوا أسامي من أهلكم</button>
+          </div>
+        )}
+        {famOn && famClosed && (host && host.fam && host.fam.links.length > 0) && <button type="button" className="xs-link fm-ask__old" onClick={() => setFamOpen(true)}>لينكات «أسامي من أهلكم»</button>}
       </div>
+      {famOpen && <Modal label="أسامي من أهلكم" onClose={() => setFamOpen(false)} size={560}><FamPanel inv={inv} host={host} onFam={onFam} show={show} voice={voice(inv)} title={msgLang(inv) === 'en' ? titleEn(inv) : title(inv)} closed={famClosed} /></Modal>}
       {copyFrom && (
         <Modal label="انقل ضيوف من دعوة تانية" onClose={() => setCopyFrom(false)}>
           <h3 style={{ margin: '0 0 6px', fontSize: 22 }}>ضيوف من دعوة تانية</h3>
@@ -659,7 +674,7 @@ function GiftBoard({ inv, host, live, show, onGifts, print }) {
   );
 }
 
-function Overview({ inv, setInv, gs, host, live, show, onPic, onCards, onShop, onAnswers, onPlan, plan, onAlbum, onGifts, onNext }) {
+function Overview({ inv, setInv, gs, host, live, show, onPic, onCards, onShop, onAnswers, onPlan, plan, onAlbum, onGifts, onNext, onGuests }) {
   const now = useNow(60000);
   const yes = gs.filter((g) => g.status === 'yes');
   const extra = host ? Object.entries(host.rsvps || {}).filter(([k]) => k.startsWith('x:')).map(([, r]) => r) : [];
@@ -697,6 +712,7 @@ function Overview({ inv, setInv, gs, host, live, show, onPic, onCards, onShop, o
       <div className="db-seg" aria-hidden="true">
         <span style={{ flex: c('yes') / total, background: 'var(--gold)' }} /><span style={{ flex: c('maybe') / total, background: '#FF9AC4' }} /><span style={{ flex: c('no') / total, background: '#6C6690' }} /><span style={{ flex: waiting / total, background: 'rgba(255,244,230,.15)' }} />
       </div>
+      {onGuests && <FamLine inv={inv} host={host} onGo={onGuests} />}
       {!news && !over && real && !(inv.prev && seen) && <p className="nw-start"><Icon n="cal" size={18} /><span>الميعاد أو المكان اتغيّر؟ أو المناسبة اتأجلت؟</span><button type="button" className="xs-link" onClick={onPlan}>عدّلهم وبلّغ ضيوفك</button></p>}
       {onNext && <NextNudge inv={inv} onOpen={onNext} />}
 
@@ -1238,8 +1254,8 @@ function App() {
           <div className="chips db-tabs" role="tablist">
             {[['ov', 'نظرة عامة'], ['gs', `الضيوف (${arNum(inv.guests.length)})`], ['tb', 'الترابيزات'], ['rp', 'الردود'], ['al', 'الألبوم'], ['door', 'وضع الباب'], ['rep', 'التقرير']].map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} className="chip" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}</button>)}
           </div>
-          {tab === 'ov' && <Overview inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live} show={show} onPic={hold ? null : () => setPic(true)} onCards={hold ? null : () => setCards(true)} onPlan={() => setPlanOpen(true)} plan={plan} onShop={(ids) => setShop(ids)} onAnswers={asks.length ? () => setTab('rp') : null} onAlbum={() => setTab('al')} onGifts={(g) => setHost((h) => (h ? { ...h, gifts: g } : h))} onNext={inv.demo ? null : (o) => setNext(o)} />}
-          {tab === 'gs' && <Guests inv={inv} setInv={setInv} gs={gs} live={live || inv.demo} show={show} asks={asks} onCards={(live || inv.demo) && !hold ? () => setCards(true) : null} />}
+          {tab === 'ov' && <Overview inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live} show={show} onPic={hold ? null : () => setPic(true)} onCards={hold ? null : () => setCards(true)} onPlan={() => setPlanOpen(true)} plan={plan} onShop={(ids) => setShop(ids)} onAnswers={asks.length ? () => setTab('rp') : null} onAlbum={() => setTab('al')} onGifts={(g) => setHost((h) => (h ? { ...h, gifts: g } : h))} onNext={inv.demo ? null : (o) => setNext(o)} onGuests={inv.demo ? null : () => setTab('gs')} />}
+          {tab === 'gs' && <Guests inv={inv} setInv={setInv} gs={gs} live={live || inv.demo} show={show} asks={asks} onCards={(live || inv.demo) && !hold ? () => setCards(true) : null} host={inv.demo ? null : host} onFam={inv.demo ? null : (f) => setHost((h) => (h ? { ...h, fam: f } : h))} />}
           {tab === 'tb' && <Seating key={inv.id} inv={inv} setInv={setInv} gs={gs} show={show} />}
           {tab === 'rp' && <Replies key={inv.id} inv={inv} setInv={setInv} gs={gs} host={inv.demo ? null : host} live={live || !!inv.demo} show={show} asks={asks} />}
           {tab === 'al' && <AlbumTab inv={inv} live={live} show={show} />}

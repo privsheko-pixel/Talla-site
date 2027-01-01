@@ -127,5 +127,8 @@ export const PALETTE = {
   "badges": ["blue", "multi"],
   "nol": ["white", "beige"],
   "duff": ["beige", "purple", "dark"],
-  "dhikra": ["white", "beige"]
+  "dhikra": ["white", "beige"],
+  "siwa": ["white", "pink", "blue"],
+  "raml": ["beige"],
+  "bahr": ["blue", "dark"]
 };

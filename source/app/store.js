@@ -89,9 +89,9 @@ export function addGuests(inv, text) {
 /* ---------- guests straight from the phone: the contact picker, a contacts file (vCard), or another invitation ---------- */
 export const MAX_GUESTS = 3000;
 // the same number written differently (+20 10…, 010…, 0020 10…) counts as one guest
-const phoneKey = (p) => { const d = String(p || '').replace(/\D/g, ''); return d.length > 9 ? d.slice(-9) : d; };
+export const phoneKey = (p) => { const d = String(p || '').replace(/\D/g, ''); return d.length > 9 ? d.slice(-9) : d; };
 const cleanPhone = (p) => String(p || '').trim().replace(/[\s().\-\u200e\u200f\u202a-\u202e]/g, '').slice(0, 20);
-// add {name, phone, group} people to the list, skipping anyone already on it (same number, or same name when there's no number)
+// add {name, phone, group, max} people to the list, skipping anyone already on it (same number, or same name when there's no number)
 export function mergeGuests(inv, people, group = '') {
   const have = inv.guests || [];
   const phones = new Set(have.map((g) => phoneKey(g.phone)).filter(Boolean));
@@ -106,7 +106,7 @@ export function mergeGuests(inv, people, group = '') {
     if (k ? phones.has(k) : names.has(name)) continue;
     if (k) phones.add(k);
     names.add(name);
-    add.push({ id: newId(6), name, phone, group: String(x.group || group || '').trim().slice(0, 40), table: '', max: 0, status: 'pending', count: 0 });
+    add.push({ id: newId(6), name, phone, group: String(x.group || group || '').trim().slice(0, 40), table: '', max: Math.min(20, Math.max(0, parseInt(x.max, 10) || 0)), status: 'pending', count: 0 });
   }
   return { ...inv, guests: [...have, ...add] };
 }

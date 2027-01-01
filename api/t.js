@@ -7,7 +7,9 @@
 // Public:  health, inv, rsvp, gift, giftoff (a guest takes back their own gift reservation), media, album, m, gate
 // Host:    submit, host, save, news (a new date, a postponement or a cancellation), mdel, giftrel (free a reserved gift),
 //          checkin (host key or door key), door,
-//          hpushq, hpush, hpushdel, hpushtest (alerts on the hosts' own devices), hman (their home-screen app)
+//          hpushq, hpush, hpushdel, hpushtest (alerts on the hosts' own devices), hman (their home-screen app),
+//          famnew, famoff, famset («أسامي من أهلكم»: links for relatives to add their own guests, and the names they sent)
+// Family:  famget, famadd, famdel (a relative with a link from the hosts: their own names only)
 // Admin:   orders, proof, decide, work (where the team stands on each paid add-on), stats, analytics, ainv, aedit, adel, users, useradd, userdel,
 //          partnerput, partnerdel, payout, dzput, dzdel, setconfig, adminconfig,
 //          pushkey, pushsub, pushdel, pushtest (order alerts on the team's own devices)
@@ -90,6 +92,7 @@ const K = {
   albumMeta: (id) => 't:mm:' + id,
   media: (mid) => 't:m:' + mid,
   gifts: (id) => 't:gf:' + id,
+  fam: (id) => 't:hx:' + id, // «أسامي من أهلكم»: names the hosts' relatives sent from their links, waiting to be added
   song: (id, i) => 't:song:' + id + ':' + i,
   songMeta: (id) => 't:songm:' + id,
   orders: 't:orders',
@@ -730,7 +733,8 @@ A.host = async (req, q) => {
   for (const [k, v] of Object.entries(asObj(ci))) checkins[k] = Number(v) || 0;
   const openAt = {};
   for (const [k, v] of Object.entries(asObj(oa))) openAt[k] = Number(v) || 0;
-  return { ...summary(inv), work: hostWork(inv), data: inv.data, prev: inv.prev || null, guests: jparse(hd, null), seating: inv.seating || null, rsvps, opens, openAt, checkins, gifts, albumCount: Number(al) || 0, gallery: gal || [] };
+  const fam = famHost(inv, (inv.helpers || []).length ? await db(['HGETALL', K.fam(id)]) : []);
+  return { ...summary(inv), work: hostWork(inv), data: inv.data, prev: inv.prev || null, guests: jparse(hd, null), seating: inv.seating || null, rsvps, opens, openAt, checkins, gifts, albumCount: Number(al) || 0, gallery: gal || [], fam };
 };
 
 // the hosts tell their guests about a change of plans. k: moved (with the new date or place in `to`, or the edit already saved),
@@ -1173,7 +1177,7 @@ A.adel = async (req, q, b) => {
   await adminOk(req, true);
   const id = str(b.id, 16);
   const gone = await loadInv(id);
-  await dbp([...(gone.extras || []).map((x) => ['DEL', K.mproof(id, x.n)]), ['DEL', K.inv(id)], ['DEL', K.proof(id)], ['ZREM', K.orders, id], ['DEL', K.guests(id)], ['DEL', K.hostGuests(id)], ['DEL', K.rsvp(id)], ['DEL', K.opens(id)], ['DEL', K.openAt(id)], ['DEL', K.checkin(id)], ['DEL', K.album(id)], ['DEL', K.albumMeta(id)], ['DEL', K.gifts(id)], ['DEL', K.gallery(id)], ['DEL', K.hpush(id)]]);
+  await dbp([...(gone.extras || []).map((x) => ['DEL', K.mproof(id, x.n)]), ['DEL', K.inv(id)], ['DEL', K.proof(id)], ['ZREM', K.orders, id], ['DEL', K.guests(id)], ['DEL', K.hostGuests(id)], ['DEL', K.rsvp(id)], ['DEL', K.opens(id)], ['DEL', K.openAt(id)], ['DEL', K.checkin(id)], ['DEL', K.album(id)], ['DEL', K.albumMeta(id)], ['DEL', K.gifts(id)], ['DEL', K.gallery(id)], ['DEL', K.hpush(id)], ['DEL', K.fam(id)]]);
   return { ok: true };
 };
 
@@ -1605,6 +1609,7 @@ A.pushtest = async (req) => {
 // al = also tell this device about wishes, photos and voice notes; en = its messages are in English.
 const arN = (n) => String(n).replace(/\d/g, (c) => '٠١٢٣٤٥٦٧٨٩'[+c]);
 const peopleAr = (n) => (n === 1 ? 'فرد واحد' : n === 2 ? 'فردين' : arN(n) + (n % 100 >= 3 && n % 100 <= 10 ? ' أفراد' : ' فرد'));
+const namesAr = (n) => (n === 1 ? 'اسم واحد' : n === 2 ? 'اسمين' : arN(n) + (n % 100 >= 3 && n % 100 <= 10 ? ' أسامي' : ' اسم'));
 const ADDON_EN = { vip: 'VIP team', custom: 'Custom design', video: 'Story video', domain: 'Your own link' };
 const WORK_DONE = { vip: ['فريقنا خلّص مكالمات ضيوفكم', 'Our team has finished calling your guests'], custom: ['تصميمكم المخصوص جاهز', 'Your custom design is ready'], video: ['فيديو الستوري جاهز', 'Your story video is ready'], domain: ['لينك باسمكم جاهز', 'Your own link is ready'] };
 function hostText(inv, e, en, total) {
@@ -1642,6 +1647,12 @@ function hostText(inv, e, en, total) {
     const names = e.ids.map((i) => (en ? ADDON_EN[i] : ADDON_AR[i]) || i).join(en ? ', ' : ' و');
     m.title = e.ok ? (en ? `Switched on: ${names}` : `الخدمة اتفعّلت: ${names}`) : en ? 'Your add-on transfer needs another look' : 'تحويل الخدمة محتاج مراجعة';
     m.body = e.ok ? (en ? 'Open your invitation to see what happens next.' : 'افتح دعوتك تشوف الخطوة الجاية.') : `${names}: ${e.note || ''}`; m.url = at('ov'); m.tag = 's-' + inv.id;
+  } else if (e.kind === 'fam') {
+    // «أسامي من أهلكم»: the names this relative sent that are still waiting, one alert per link that updates itself
+    const n = Math.max(1, Number(e.n) || 1);
+    m.title = en ? `${who} sent ${n === 1 ? 'a name' : n + ' names'} for your guest list` : `وصلكم ${namesAr(n)} من ${who} لضيوفكم`;
+    m.body = en ? 'Review them in Guests and add them with one tap.' : 'راجعوهم في «الضيوف» وضيفوهم بدوسة.';
+    m.url = at('gs'); m.tag = 'f-' + inv.id + '-' + str(e.h, 12);
   } else if (e.kind === 'work') {
     m.title = WORK_DONE[e.k][en ? 1 : 0];
     m.body = str(e.note, 200) || (en ? 'Open your invitation to see the details.' : 'افتح دعوتك تشوف التفاصيل.');
@@ -1661,7 +1672,7 @@ async function hostsHear(inv, e, raw) {
     const want = list.filter(([, d]) => d && d.sub && (d.al || !['wish', 'photo', 'voice'].includes(e.kind)));
     if (!want.length) return;
     let total = 0;
-    let quiet = false;
+    let quiet = !!e.quiet;
     if (e.kind === 'rsvp') {
       for (const v of Object.values(asObj(await db(['HGETALL', K.rsvp(inv.id)])))) { const x = jparse(v, {}) || {}; if (x.s === 'yes') total += Number(x.c) || 1; }
       // right after the invitations go out replies pour in: the first one rings, the ones on its heels arrive silently
@@ -1739,7 +1750,167 @@ A.hman = async (req, q, b, res) => {
   return undefined;
 };
 
-const WRITE = new Set(['news', 'hpushq', 'hpush', 'hpushdel', 'hpushtest', 'pushsub', 'pushdel', 'pushtest','submit', 'more', 'mdecide', 'work', 'rsvp', 'gift', 'giftoff', 'giftrel', 'media', 'save', 'mdel', 'checkin', 'decide', 'setconfig', 'songput', 'wasend', 'setup', 'login', 'logout', 'passwd', 'useradd', 'userdel', 'partnerput', 'partnerdel', 'payout', 'hit', 'aedit', 'adel', 'dzput', 'dzdel', 'gput', 'gdel', 'signup', 'ssave', 'sphoto', 'sphdel', 'spay', 'smsg', 'sdecide']);
+// ------------------------------------------------------------------ «أسامي من أهلكم»: relatives add their own guests by link
+// Each side of the family brings its own guests. The hosts make a link for one person (the groom's mother, an aunt…):
+// inv.helpers = [{ id, name, group, max, th, at, off }], up to 10. th is the sha256 of the link's secret; the secret itself
+// goes back to the hosts once and lives only in the link, after the # (never in a server log or a referrer), and the
+// relative's page sends it in POST bodies. The names they add wait in t:hx:<id>: entry id -> { h: link id, n, p (+ and
+// digits), c (people, 0 = like other guests), at, st: new | in (added to the guest list) | no (the hosts passed) }.
+// A relative sees the invitation's names, occasion and date and their own entries, nothing else.
+const FAM_LINKS = 10;
+const FAM_PER_LINK = 400;
+const FAM_MAX = 1500;
+// the same number written differently (+20 10…, 010…, 0020 10…) is one number, like the dashboard's own guest list
+const famPhoneKey = (p) => { const d = String(p || '').replace(/\D/g, ''); return d.length > 9 ? d.slice(-9) : d; };
+// the link's secret: 24 characters from the CSPRNG, without modulo bias (56 letters and digits, no look-alikes)
+function famSecret(n = 24) {
+  let s = '';
+  while (s.length < n) for (const x of crypto.randomBytes(n * 2)) if (x < 224 && s.length < n) s += ABC62[x % 56];
+  return s;
+}
+const famRows = (raw) => Object.entries(asObj(raw)).map(([id, v]) => ({ id, ...(jparse(v, {}) || {}) })).filter((x) => x.h && x.n);
+const famPub = (l) => ({ id: l.id, name: l.name, group: l.group || '', max: l.max || 0, at: l.at || 0, off: l.off || 0 });
+// what the hosts see: each link (never its hash) with how many names it sent and how many wait, and the waiting names
+function famHost(inv, raw) {
+  const rows = famRows(raw);
+  const links = (inv.helpers || []).map((l) => {
+    const mine = rows.filter((x) => x.h === l.id);
+    return { ...famPub(l), sent: mine.length, wait: mine.filter((x) => x.st === 'new').length, added: mine.filter((x) => x.st === 'in').length };
+  });
+  const ids = new Set(links.map((l) => l.id));
+  const wait = rows.filter((x) => x.st === 'new' && ids.has(x.h)).sort((a, b) => a.at - b.at).map((x) => ({ id: x.id, h: x.h, n: x.n, p: x.p || '', c: x.c || 0, at: x.at || 0 }));
+  return { links, wait };
+}
+// what the relative sees of their own names: waiting («وصل», and they can take it back) or on the guest list («اتضاف»).
+// A name the hosts passed on still reads as received.
+const famMine = (raw, hid) => famRows(raw).filter((x) => x.h === hid).sort((a, b) => a.at - b.at)
+  .map((x) => ({ id: x.id, n: x.n, p: x.p || '', c: x.c || 0, st: x.st === 'in' ? 'in' : 'new', rm: x.st === 'new' }));
+// the invitation as the relative's page shows it: names (the bride's left out when the hosts hide it), occasion and date
+function famInv(inv) {
+  const d = inv.data || {};
+  const two = ['wedding', 'engage', 'katb'].includes(d.occ) && !!d.n2;
+  const hide = !!(d.hideBride && d.n2);
+  const k = inv.news ? inv.news.k : '';
+  return { occ: OCCS.includes(d.occ) ? d.occ : 'wedding', n1: str(hide ? d.n2 : d.n1, 60), n2: two && !hide ? str(d.n2, 60) : '', date: k === 'wait' || k === 'off' ? '' : str(d.date, 10), lang: d.lang === 'en' ? 'en' : 'ar', design: str(d.design, 30) };
+}
+const famClosed = (inv) => eventOver(inv) || !!(inv.news && inv.news.k === 'off');
+// a relative's link: the invitation, the link, and its secret checked by hash in constant time. Unknown, wrong or stopped: 403
+async function famLink(req, b, lim) {
+  await limit(req, lim, lim === 'famr' ? 90 : 60);
+  let inv;
+  try { inv = await loadInv(str(b.id, 16)); } catch (e) { fail(403, 'closed'); }
+  const l = (inv.helpers || []).find((x) => x.id === str(b.h, 12));
+  const tok = str(b.t, 80);
+  const want = Buffer.from(String((l && l.th) || ''), 'hex');
+  const got = Buffer.from(sha(tok), 'hex');
+  if (!l || !tok || want.length !== got.length || !crypto.timingSafeEqual(want, got) || l.off) fail(403, 'closed');
+  return { inv, l };
+}
+A.famget = async (req, q, b) => {
+  const { inv, l } = await famLink(req, b, 'famr');
+  const raw = await db(['HGETALL', K.fam(inv.id)]);
+  return { inv: famInv(inv), name: l.name, max: l.max || 0, over: eventOver(inv), off: !!(inv.news && inv.news.k === 'off'), mine: famMine(raw, l.id) };
+};
+A.famadd = async (req, q, b) => {
+  const { inv, l } = await famLink(req, b, 'famw');
+  if (famClosed(inv)) fail(409, 'over');
+  const rows = famRows(await db(['HGETALL', K.fam(inv.id)]));
+  const mine = rows.filter((x) => x.h === l.id);
+  // a number they already sent, or a name they already sent without a number, isn't added twice
+  const phones = new Set(mine.map((x) => famPhoneKey(x.p)).filter(Boolean));
+  const names = new Set(mine.map((x) => x.n));
+  let room = Math.min(FAM_PER_LINK - mine.length, FAM_MAX - rows.length);
+  const now = Date.now();
+  const flat = [];
+  let added = 0; let dup = 0; let full = 0;
+  for (const x of Array.isArray(b.list) ? b.list.slice(0, FAM_PER_LINK) : []) {
+    const p = telOf(x && x.p);
+    const n = line1(x && x.n, 60) || p;
+    if (!n) continue;
+    const k = famPhoneKey(p);
+    if (k ? phones.has(k) : names.has(n)) { dup++; continue; }
+    if (room <= 0) { full++; continue; }
+    if (k) phones.add(k);
+    names.add(n);
+    flat.push(rid(10), JSON.stringify({ h: l.id, n, p, c: pint(x.c, 0, 20), at: now + added, st: 'new' }));
+    added++; room--;
+  }
+  if (flat.length) {
+    await dbp([['HSET', K.fam(inv.id), ...flat], ['EXPIRE', K.fam(inv.id), 400 * DAY]]);
+    // the hosts' phones: how many of this relative's names wait now; the first rings, the next ten minutes update it quietly
+    const quiet = !(await db(['SET', 't:hpq:' + inv.id + ':f' + l.id, '1', 'EX', 600, 'NX']));
+    await hostsHear(inv, { kind: 'fam', who: l.name, h: l.id, n: mine.filter((x) => x.st === 'new').length + added, quiet });
+  }
+  const raw = await db(['HGETALL', K.fam(inv.id)]);
+  return { added, dup, full, mine: famMine(raw, l.id) };
+};
+// a relative takes back a name that is still waiting (their own only)
+A.famdel = async (req, q, b) => {
+  const { inv, l } = await famLink(req, b, 'famw');
+  if (famClosed(inv)) fail(409, 'over');
+  const eid = str(b.e, 16);
+  const cur = jparse(await db(['HGET', K.fam(inv.id), eid]));
+  if (cur && cur.h === l.id) {
+    if (cur.st !== 'new') fail(409, 'added');
+    await db(['HDEL', K.fam(inv.id), eid]);
+  }
+  return { mine: famMine(await db(['HGETALL', K.fam(inv.id)]), l.id) };
+};
+// the hosts make a link for one person: their name as the hosts call them, the group their names go into, and how many
+// people each of their guests may bring (0 = like other guests). The secret comes back this once.
+A.famnew = async (req, q, b) => {
+  await limit(req, 'famh', 30);
+  const inv = await hostInv(b);
+  if (famClosed(inv)) fail(409, 'over');
+  const name = line1(b.name, 40);
+  if (!name) fail(400, 'name');
+  let list = inv.helpers || [];
+  if (list.filter((x) => !x.off).length >= FAM_LINKS) fail(409, 'max links');
+  let rows = null;
+  if (list.length >= FAM_LINKS) {
+    // a stopped link with nothing left to review makes room (its names go with it)
+    rows = famRows(await db(['HGETALL', K.fam(inv.id)]));
+    const drop = list.filter((x) => x.off && !rows.some((r) => r.h === x.id && r.st === 'new')).sort((a2, b2) => a2.off - b2.off).slice(0, list.length - FAM_LINKS + 1);
+    if (list.length - drop.length >= FAM_LINKS) fail(409, 'max links');
+    const gone = new Set(drop.map((x) => x.id));
+    list = list.filter((x) => !gone.has(x.id));
+    const dead = rows.filter((r) => gone.has(r.h)).map((r) => r.id);
+    if (dead.length) await db(['HDEL', K.fam(inv.id), ...dead]);
+  }
+  let id = '';
+  while (!id || list.some((x) => x.id === id)) id = rid(6);
+  const tok = famSecret(24);
+  const l = { id, name, group: line1(b.group, 40), max: pint(b.max, 0, 20), th: sha(tok), at: Date.now(), off: 0 };
+  inv.helpers = [...list, l];
+  await saveInv(inv);
+  return { link: famPub(l), t: tok, fam: famHost(inv, await db(['HGETALL', K.fam(inv.id)])) };
+};
+// the hosts stop a link: it takes no more names and its page shows a polite closed message
+A.famoff = async (req, q, b) => {
+  await limit(req, 'famh', 30);
+  const inv = await hostInv(b);
+  const l = (inv.helpers || []).find((x) => x.id === str(b.h, 12));
+  if (!l) fail(404, 'link');
+  if (!l.off) { l.off = Date.now(); await saveInv(inv); }
+  return { fam: famHost(inv, await db(['HGETALL', K.fam(inv.id)])) };
+};
+// the hosts reviewed the names: the ones they added to their guest list (in) and the ones they passed on (no)
+A.famset = async (req, q, b) => {
+  await limit(req, 'famh', 30);
+  const inv = await hostInv(b);
+  const raw = asObj(await db(['HGETALL', K.fam(inv.id)]));
+  const flat = [];
+  for (const [st, ids] of [['in', b.in], ['no', b.no]]) {
+    for (const eid of new Set((Array.isArray(ids) ? ids.slice(0, FAM_MAX) : []).map((x) => str(x, 16)))) {
+      const cur = Object.prototype.hasOwnProperty.call(raw, eid) ? jparse(raw[eid]) : null;
+      if (cur && cur.st === 'new') { cur.st = st; flat.push(eid, JSON.stringify(cur)); raw[eid] = flat[flat.length - 1]; }
+    }
+  }
+  if (flat.length) await db(['HSET', K.fam(inv.id), ...flat]);
+  return { fam: famHost(inv, raw) };
+};
+
+const WRITE = new Set(['famnew', 'famoff', 'famset', 'famget', 'famadd', 'famdel', 'news', 'hpushq', 'hpush', 'hpushdel', 'hpushtest', 'pushsub', 'pushdel', 'pushtest','submit', 'more', 'mdecide', 'work', 'rsvp', 'gift', 'giftoff', 'giftrel', 'media', 'save', 'mdel', 'checkin', 'decide', 'setconfig', 'songput', 'wasend', 'setup', 'login', 'logout', 'passwd', 'useradd', 'userdel', 'partnerput', 'partnerdel', 'payout', 'hit', 'aedit', 'adel', 'dzput', 'dzdel', 'gput', 'gdel', 'signup', 'ssave', 'sphoto', 'sphdel', 'spay', 'smsg', 'sdecide']);
 
 module.exports = async function handler(req, res) {
   const q = req.query || {};

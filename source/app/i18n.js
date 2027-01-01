@@ -16,7 +16,8 @@ export const GULF = ['SA', 'AE', 'KW', 'QA', 'OM', 'BH'];
 const BOT = /bot|crawl|spider|slurp|facebookexternalhit|whatsapp|telegram|preview|lighthouse|headless/i;
 const hasDoc = typeof document !== 'undefined';
 const ENTRY = hasDoc && document.body ? document.body.dataset.entry || '' : '';
-const FIXED = ENTRY === 'invite' || ENTRY === 'admin' || ENTRY === 'partner' || ENTRY === 'site';
+// the relative's page for «أسامي من أهلكم» (add) speaks its invitation's own voice, like the guest page
+const FIXED = ENTRY === 'invite' || ENTRY === 'admin' || ENTRY === 'partner' || ENTRY === 'site' || ENTRY === 'add';
 
 export function tzCountry() {
   try { return TZ[Intl.DateTimeFormat().resolvedOptions().timeZone] || ''; } catch (e) { return ''; }

@@ -6,5 +6,6 @@ Disallow: /admin
 Disallow: /door
 Disallow: /w/
 Disallow: /q/
+Disallow: /add
 Disallow: /api/
 Sitemap: https://talla-ochre.vercel.app/sitemap.xml

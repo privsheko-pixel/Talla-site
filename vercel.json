@@ -18,6 +18,10 @@
       "destination": "/door.html"
     },
     {
+      "source": "/add/:id",
+      "destination": "/add.html"
+    },
+    {
       "source": "/health",
       "destination": "/api/t?a=health"
     }
