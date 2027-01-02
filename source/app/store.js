@@ -1,7 +1,8 @@
 // Data layer. Drafts live in this browser; once submitted, invitations live on the server
 // (id = sid) and this browser keeps the host key that unlocks them.
 import { api } from './api.js';
-import { musicFor, musicForDesign, DESIGNS } from './designs.js';
+import { musicFor, musicForDesign, DESIGNS, styleOf, homeStyle } from './designs.js';
+import { LINES, MESSAGES } from './wording.js';
 import { EN } from './i18n.js';
 import { cleanAsks } from './asks.js';
 import { cleanColors } from './partycolors.js';
@@ -274,9 +275,66 @@ const DEMO_EN = (design, occ, music, two) => {
     stream: 'https://www.youtube.com/live', cash: '', album: true, demo: true
   };
 };
-export function demoContent(design = 'velvet', occ = 'wedding', music, lang) {
+/* the Gulf demo: for a Gulf design, for a Gulf visitor on a classic design, or with ?v=gulf (?v=eg keeps it Egyptian).
+   Names common in the design's country (a pan-Gulf or classic design takes the visitor's, else Saudi), a made-up hall in a
+   real district, and the program, story, questions and gifts of a Gulf celebration. */
+const GULF_ST = ['sa', 'kw', 'ae', 'gulf'];
+const GULF_NAMES = {
+  sa: { wedding: ['لمى', 'فارس'], engage: ['جود', 'ريان'], katb: ['نورة', 'بدر'], henna: ['دانة', ''], sebou: ['مالك', ''], bday: ['لين', ''], grad: ['مهند', ''], gather: ['جمعة العائلة', ''] },
+  kw: { wedding: ['دانة', 'يوسف'], engage: ['نوف', 'طلال'], katb: ['شيخة', 'يعقوب'], henna: ['دلال', ''], sebou: ['بدر', ''], bday: ['لولوة', ''], grad: ['عبدالوهاب', ''], gather: ['جمعة العائلة', ''] },
+  ae: { wedding: ['ميثاء', 'سيف'], engage: ['عفراء', 'مطر'], katb: ['ميرة', 'سعيد'], henna: ['شمسة', ''], sebou: ['حارب', ''], bday: ['حصة', ''], grad: ['عبيد', ''], gather: ['جمعة العائلة', ''] }
+};
+const GULF_PLACE = {
+  sa: { venue: 'قاعة ليالي الخزامى', address: 'حي الملقا، الرياض', en: ['Lavender Nights Hall', 'Al Malqa, Riyadh'], hosts: 'عائلتي الصالح والعمر', sea: 'على بحر جدة' },
+  kw: { venue: 'قاعة نسيم الخليج', address: 'منطقة الروضة، الكويت', en: ['Gulf Breeze Hall', 'Al Rawda, Kuwait City'], hosts: 'عائلتي النجار والخليل', sea: 'على بحر الخيران' },
+  ae: { venue: 'قاعة لؤلؤة الخور', address: 'البرشاء، دبي', en: ['Creek Pearl Hall', 'Al Barsha, Dubai'], hosts: 'عائلتي الحداد والخياط', sea: 'على بحر الفجيرة' }
+};
+// Gulf celebrations start late: the guests arrive, then the zaffa, then dinner near midnight
+const GULF_PROGRAM = {
+  wedding: [['20:30', 'الاستقبال'], ['22:00', 'الزفّة'], ['23:00', 'العشاء']],
+  engage: [['20:30', 'الاستقبال'], ['21:30', 'تلبيس الشبكة'], ['22:30', 'العشاء']],
+  katb: [['20:00', 'عقد القران'], ['20:30', 'القهوة والضيافة'], ['22:00', 'العشاء']],
+  henna: [['20:00', 'الاستقبال'], ['21:00', 'نقش الحنّاء'], ['22:30', 'العشاء']],
+  sebou: [['20:00', 'الاستقبال'], ['20:30', 'القهوة والحلا'], ['21:30', 'العشاء']],
+  bday: [['20:00', 'الاستقبال'], ['21:00', 'قص الكيكة'], ['21:30', 'العشاء']],
+  grad: [['20:00', 'الاستقبال'], ['21:00', 'تكريم الخرّيج'], ['22:00', 'العشاء']],
+  gather: [['20:00', 'القهوة والتمر'], ['21:00', 'السوالف'], ['22:00', 'العشاء']]
+};
+// the first Gulf line or message for the occasion, never a Ramadan-only one, nor «جنة الأطفال منازلهم» (the demo welcomes children)
+const gulfPick = (list) => ((list || []).find(([k, a]) => k === 'gulf' && !/رمضان|غبقة|سحور|العام الجديد|الأطفال/.test(a)) || [])[1] || '';
+// the voice of a demo: 'gulf' or 'eg', and for Gulf the country whose names and city it uses
+export function demoVoice(design, v = '') {
+  const st = styleOf(DESIGNS.find((x) => x.id === design) || {});
+  const home = homeStyle();
+  const by = ['sa', 'kw', 'ae'].includes(v) ? v : ['sa', 'kw', 'ae'].includes(home) ? home : 'sa';
+  const gulf = v === 'eg' ? false : ['gulf', 'sa', 'kw', 'ae'].includes(v) || GULF_ST.includes(st) || (st === 'intl' && GULF_ST.includes(home));
+  return gulf ? { voice: 'gulf', country: ['sa', 'kw', 'ae'].includes(st) ? st : by } : { voice: 'eg', country: 'eg' };
+}
+function demoGulf(design, occ, music, two, country) {
+  const P = GULF_PLACE[country];
+  const names = GULF_NAMES[country][occ] || GULF_NAMES[country].wedding;
+  const program = (GULF_PROGRAM[occ] || GULF_PROGRAM.wedding).map(([time, title]) => ({ time, title }));
+  return {
+    occ, n1: names[0], n2: two ? names[1] : '', design, opener: '', music: music || musicForDesign(DESIGNS.find((x) => x.id === design), occ), date: '2027-05-13', time: program[0].time,
+    venue: P.venue, address: P.address, lang: 'both', dress: 'رسمي', line: gulfPick(LINES[occ]), voice: 'gulf',
+    hosts: two ? P.hosts : '', message: gulfPick(MESSAGES[occ]) || 'يسعدنا ويشرفنا حضوركم، فحضوركم يكمّل فرحتنا.',
+    program,
+    story: two ? [{ year: '2019', text: 'كان أول لقاء بين العائلتين' }, { year: '2024', text: 'تمّت الخطوبة ' + P.sea }, { year: '2027', text: 'وليلة العمر قرّبت' }] : [],
+    faq: [{ q: 'وش الدريس كود؟', a: 'رسمي، والألوان الفاتحة تليق بالحفل.' }, { q: 'فيه مواقف للسيارات؟', a: 'إيه، فيه مواقف مجانية جنب القاعة، وخدمة صف السيارات عند المدخل.' }, { q: 'أقدر أجيب الأطفال؟', a: 'حيّاهم الله، وفيه ركن خاص لهم.' }],
+    asks: [two ? { id: 'a1', q: 'تحتاجون مواصلات للقاعة؟', o: ['نعم', 'لا، بنجي بسيارتنا'] } : { id: 'a1', q: 'بيكون معكم أطفال؟', o: ['نعم', 'لا'] }],
+    gifts: [{ id: 'g1', name: 'طقم دلّة وفناجين', link: '' }, { id: 'g2', name: 'مبخرة كهربائية', link: '' }, { id: 'g3', name: 'سجادة للمجلس', link: '' }],
+    stream: 'https://www.youtube.com/live', cash: '', album: true, demo: true
+  };
+}
+export function demoContent(design = 'velvet', occ = 'wedding', music, lang, v) {
   const two = ['wedding', 'engage', 'katb'].includes(occ);
-  if (lang === 'en' || (lang === undefined && EN)) return DEMO_EN(design, occ, music, two);
+  const gv = demoVoice(design, v);
+  if (lang === 'en' || (lang === undefined && EN)) {
+    const en = DEMO_EN(design, occ, music, two);
+    // an English demo of a Gulf design keeps its words, in a Gulf city
+    return gv.voice === 'gulf' ? { ...en, venue: GULF_PLACE[gv.country].en[0], address: GULF_PLACE[gv.country].en[1] } : en;
+  }
+  if (gv.voice === 'gulf') return demoGulf(design, occ, music, two, gv.country);
   const names = { wedding: ['سلمى', 'آدم'], engage: ['مريم', 'يوسف'], katb: ['نور', 'عمر'], henna: ['سلمى', ''], sebou: ['يونس', ''], bday: ['ملك', ''], grad: ['زياد', ''], gather: ['لمّة العيلة', ''] }[occ] || ['سلمى', 'آدم'];
   return {
     occ, n1: names[0], n2: two ? names[1] : '', design, opener: '', music: music || musicForDesign(DESIGNS.find((x) => x.id === design), occ), date: '2027-05-13', time: '20:00',
@@ -287,16 +345,21 @@ export function demoContent(design = 'velvet', occ = 'wedding', music, lang) {
     faq: [{ q: 'الدريس كود إيه؟', a: 'سواريه، والألوان الفاتحة منورة.' }, { q: 'فيه مكان للعربيات؟', a: 'أيوه، فيه جراج قدام القاعة ببلاش.' }, { q: 'ينفع أجيب الأطفال؟', a: 'الأطفال منورين، وفيه ركن ليهم.' }],
     asks: [two ? { id: 'a1', q: 'محتاجين أوتوبيس للقاعة؟', o: ['أيوه', 'لأ، هنيجي لوحدنا'] } : { id: 'a1', q: 'معاكم أطفال؟', o: ['أيوه', 'لأ'] }],
     gifts: [{ id: 'g1', name: 'طقم فناجين قهوة', link: '' }, { id: 'g2', name: 'خلاط كهربائي', link: '' }, { id: 'g3', name: 'سجادة للصالة', link: '' }],
-    stream: 'https://www.youtube.com/live', cash: '', album: true, demo: true
+    stream: 'https://www.youtube.com/live', cash: '', album: true, demo: true, ...(v === 'eg' ? { voice: 'eg' } : null)
   };
 }
 
 const DEMO_NAMES_EN = ['Aunt Mona', 'Amr Wahba', 'Dina and her husband', 'Uncle Salah', 'Marwa, Salma\'s friend', 'Karim and his wife', 'Grandma Fatma', 'Hend', 'Mahmoud Abdallah', 'Sara', 'Ahmed Samir', 'Reem', 'The Shafei family', 'Noha', 'Bassem', 'Laila', 'Youssef', 'Third-floor neighbors', 'Sherine', 'Hossam'];
 const DEMO_NAMES = ['خالتو منى', 'عمرو وهبة', 'دينا وجوزها', 'عم صلاح', 'مروة صاحبة سلمى', 'كريم ومراته', 'تيتا فاطمة', 'هند', 'محمود عبد الله', 'سارة', 'أحمد سمير', 'ريم', 'عائلة الشافعي', 'نهى', 'باسم', 'ليلى', 'يوسف', 'جيران الدور التالت', 'شيرين', 'حسام'];
+const DEMO_NAMES_GULF = ['أم محمد', 'عبدالله وأهله', 'خالتي نورة', 'أبو سعد', 'ريم صديقة العروس', 'ناصر وزوجته', 'جدتي حصة', 'هيا', 'عبدالرحمن الصالح', 'سارة', 'أحمد العلي', 'مها', 'عائلة العمر', 'العنود', 'بدر', 'الجوهرة', 'يوسف', 'جيران الحي', 'منيرة', 'حمد'];
+// a Gulf visitor's sample is a wedding on a design of their country, with Gulf guests
+const GULF_SAMPLE = { sa: 'najdi', kw: 'pearl_sea', ae: 'talli', gulf: 'girih' };
 export function demoInvite() {
   const st = ['yes', 'yes', 'yes', 'maybe', 'yes', 'opened', 'yes', 'no', 'sent', 'yes', 'yes', 'pending', 'yes', 'opened', 'yes', 'maybe', 'yes', 'sent', 'yes', 'yes'];
+  const gulf = !EN && GULF_ST.includes(homeStyle());
+  const design = gulf ? GULF_SAMPLE[homeStyle()] : 'velvet';
   return {
-    ...blankInvite('wedding'), ...demoContent('velvet', 'wedding'), id: 'demo', opener: 'curtain', status: 'live', demo: true,
-    guests: (EN ? DEMO_NAMES_EN : DEMO_NAMES).map((n, i) => ({ id: 'g' + i, name: n, phone: '', group: EN ? (i < 7 ? 'Family' : i < 14 ? 'Friends' : 'Neighbors') : i < 7 ? 'العيلة' : i < 14 ? 'الصحاب' : 'الجيران', table: String(1 + (i % 6)), max: 0, status: st[i], count: st[i] === 'yes' ? 1 + (i % 4) : 0, checkedIn: i % 5 === 0 && st[i] === 'yes' }))
+    ...blankInvite('wedding'), ...demoContent(design, 'wedding'), id: 'demo', opener: 'curtain', status: 'live', demo: true,
+    guests: (EN ? DEMO_NAMES_EN : gulf ? DEMO_NAMES_GULF : DEMO_NAMES).map((n, i) => ({ id: 'g' + i, name: n, phone: '', group: EN ? (i < 7 ? 'Family' : i < 14 ? 'Friends' : 'Neighbors') : gulf ? (i < 7 ? 'الأهل' : i < 14 ? 'الأصدقاء' : 'الجيران') : i < 7 ? 'العيلة' : i < 14 ? 'الصحاب' : 'الجيران', table: String(1 + (i % 6)), max: 0, status: st[i], count: st[i] === 'yes' ? 1 + (i % 4) : 0, checkedIn: i % 5 === 0 && st[i] === 'yes' }))
   };
 }

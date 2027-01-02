@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Page, Invitation, Opener, PhoneScreen, Icon, useNow, reduceMotion, ADDONS, INCLUDED, PRICES, money, useCur, useToast, saleOn, FULL, ColorChips } from './components.jsx';
 import { track } from './api.js';
-import { OCCASIONS, DESIGNS, designsFor, stylesFor, colorsFor, occById, arNum, loadDesigns } from './designs.js';
+import { OCCASIONS, DESIGNS, designsFor, stylesFor, colorsFor, occById, arNum, loadDesigns, homeStyle, styleOf } from './designs.js';
 import { qrPath } from './qr.js';
 import { EN, LANG, t, tr, tzCountry, GULF } from './i18n.js';
 
@@ -147,9 +147,12 @@ function Designs() {
   );
 }
 
+// the guest page can't see the market page it was opened from: a classic design's sample there speaks Gulf, with the
+// names and city of that country
+const gulfDemo = (d) => { const h = homeStyle(); return ['sa', 'kw', 'ae', 'gulf'].includes(h) && styleOf(d) === 'intl' ? '&v=' + h : ''; };
 function Example({ d, occ, a, b, href, onClose }) {
   useEffect(() => { const k = (e) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); document.body.style.overflow = 'hidden'; return () => { window.removeEventListener('keydown', k); document.body.style.overflow = ''; }; }, []);
-  const src = `/i?demo=${d.id}&occ=${occ}${a ? '&n1=' + encodeURIComponent(a) : ''}${b ? '&n2=' + encodeURIComponent(b) : ''}${EN ? '&lang=en' : ''}`;
+  const src = `/i?demo=${d.id}&occ=${occ}${a ? '&n1=' + encodeURIComponent(a) : ''}${b ? '&n2=' + encodeURIComponent(b) : ''}${EN ? '&lang=en' : ''}${gulfDemo(d)}`;
   return (
     <div className="cr-fullpv" role="dialog" aria-modal="true" aria-label={'دعوة بتصميم ' + d.ar}>
       <div className="cr-fullpv__frame"><iframe src={src} title={'دعوة بتصميم ' + d.ar} allow="autoplay" /></div>
@@ -185,6 +188,8 @@ function Openers() {
 }
 
 /* ---------- live demo of the guest page ---------- */
+// a Gulf visitor (a Gulf market page, or a Gulf time zone) tries a wedding on a design of their own country
+const LIVE_DEMO = { sa: 'najdi', kw: 'pearl_sea', ae: 'talli', gulf: 'girih' };
 function LiveDemo() {
   const ref = useRef();
   const vis = useInView(ref, '200px');
@@ -198,7 +203,7 @@ function LiveDemo() {
           <ul className="hm-feats">{feats.map(([ic, t, s]) => <li key={t}><Icon n={ic} size={24} color="var(--gold)" sw={1.8} /><span><b>{t}</b>{s}</span></li>)}</ul>
           <a className="btn btn--ghost" href="/i" target="_blank" rel="noopener" style={{ marginTop: 26 }}><Icon n="eye" size={18} />افتحها في صفحة لوحدها</a>
         </div>
-        <div className="hm-demo"><div className="phone"><div className="phone__scr">{vis ? <iframe title="دعوة تقدروا تجربوها" src={'/i?demo=velvet' + (EN ? '&lang=en' : '')} loading="lazy" allow="autoplay" /> : null}</div></div></div>
+        <div className="hm-demo"><div className="phone"><div className="phone__scr">{vis ? <iframe title="دعوة تقدروا تجربوها" src={`/i?demo=${LIVE_DEMO[homeStyle()] || 'velvet'}${EN ? '&lang=en' : ''}`} loading="lazy" allow="autoplay" /> : null}</div></div></div>
       </div>
     </section>
   );

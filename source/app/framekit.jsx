@@ -10,10 +10,12 @@ import { Icon } from './components.jsx';
 import { designById, occById, fmtDate, artOf } from './designs.js';
 import { PIC_FORMATS, COPY, isGulfDesign, drawCard, fontsReady, loadImg, rrect, spacing, blurredBackdrop, foilCanvas, FOIL_FALLBACK, credit } from './storykit.jsx';
 import { shrinkImage, errText } from './api.js';
+import { gulfDate } from './when.js';
 import { enOf } from './i18n.js';
 
 const OCC_AR = { wedding: 'الفرح', engage: 'الخطوبة', katb: 'كتب الكتاب', henna: 'الحنّة', sebou: 'السبوع', bday: 'عيد الميلاد', grad: 'التخرّج', gather: 'اللمّة' };
-export const frameTitle = (occ, lang) => (lang === 'en' ? 'Photo frame' : `كادر ${OCC_AR[occ] || 'الصور'}`);
+const OCC_GULF = { wedding: 'العرس', engage: 'الخطوبة', katb: 'الملكة', henna: 'الحنّاء', bday: 'عيد الميلاد', grad: 'التخرّج' };
+export const frameTitle = (occ, lang, voice) => (lang === 'en' ? 'Photo frame' : voice === 'gulf' ? `إطار ${OCC_GULF[occ] || 'الحفل'}` : `كادر ${OCC_AR[occ] || 'الصور'}`);
 
 const WORDS = {
   ar: {
@@ -24,6 +26,16 @@ const WORDS = {
     yourName: 'اسمك', needName: 'اكتب اسمك الأول، عشان أصحاب الدعوة يعرفوا الصورة من مين.', uploading: 'بتترفع…',
     uploaded: 'اتحطّت في الألبوم، شكرًا!', saved: 'اتنزّلت الصورة.', demoOnly: 'الرفع على الألبوم شغال في الدعوة الحقيقية. التنزيل والمشاركة شغالين دلوقتي.',
     close: 'اقفل', making: 'بنجهّز الكادر…', here: 'صورتك هنا', bad: 'مقدرناش نفتح الصورة دي. جرّب صورة تانية.', fail: 'مقدرناش نعمل الصورة. جرّب تاني.', preview: 'شكل الصورة'
+  },
+  // the Gulf voice, for the page of a Gulf invitation
+  gulf: {
+    intro: 'صوّر أو اختر صورة، وبتطلع في إطار فيه الأسماء والتاريخ بتصميم الدعوة. نزّلها ستوري أو حالة، أو حطّها في الألبوم.',
+    drag: 'اسحب الصورة بإصبعك حتى تضبط مكانها.', camera: 'افتح الكاميرا', pick: 'اختر من صورك', another: 'صورة ثانية',
+    lang: 'لغة الصورة', kind: 'الشكل', story: 'ستوري وحالة', post: 'بوست', layout: 'الإطار', frame: 'برواز', card: 'بطاقة الدعوة', zoom: 'كبّر',
+    brand: 'اسم طلّة صغير تحت', save: 'نزّل الصورة', share: 'شاركها', upload: 'حطّها في الألبوم', added: 'انحطّت في الألبوم',
+    yourName: 'اسمك', needName: 'اكتب اسمك أول، حتى يعرف أصحاب الدعوة الصورة من مين.', uploading: 'جاري الرفع…',
+    uploaded: 'انحطّت في الألبوم، شكرًا!', saved: 'انحفظت الصورة.', demoOnly: 'الرفع على الألبوم يشتغل في الدعوة الحقيقية. التنزيل والمشاركة شغّالين الحين.',
+    close: 'سكّر', making: 'قاعدين نجهّز الإطار…', here: 'صورتك هنا', bad: 'ما قدرنا نفتح هالصورة. جرّب صورة ثانية.', fail: 'ما قدرنا نسوّي الصورة. جرّب مرة ثانية.', preview: 'شكل الصورة'
   },
   en: {
     intro: 'Take or choose a photo and it goes into a frame with the names and the date, in the invitation\'s design. Save it for your story or status, or add it to the album.',
@@ -37,6 +49,7 @@ const WORDS = {
 };
 
 /* ---------- drawing ---------- */
+const gulfOf = (inv, d) => (inv.voice ? inv.voice === 'gulf' : isGulfDesign(d));
 // where the photo sits in each frame
 export function windowOf(kind, layout) {
   const F = PIC_FORMATS.find((x) => x.id === kind) || PIC_FORMATS[0];
@@ -124,10 +137,10 @@ async function frameOverlay(inv, d, F, lang, brand) {
   g.fillStyle = T.gold; g.fillRect(cx - 44, ry, 88, 3);
   if (inv.date) {
     g.font = `400 ${story ? 42 : 36}px ${en ? 'Cormorant' : 'Amiri'}`; g.fillStyle = T.dim;
-    g.fillText(fmtDate(inv.date, en ? 'en' : 'ar'), cx, ry + (story ? 52 : 42));
+    g.fillText(en ? fmtDate(inv.date, 'en') : gulfOf(inv, d) ? gulfDate(inv.date) : fmtDate(inv.date, 'ar'), cx, ry + (story ? 52 : 42));
   }
   g.textBaseline = 'alphabetic';
-  if (brand) credit(g, (en ? COPY.en : isGulfDesign(d) ? COPY.gulf : COPY.eg).made, cx, story ? 1720 : F.h - 34, T, en);
+  if (brand) credit(g, (en ? COPY.en : gulfOf(inv, d) ? COPY.gulf : COPY.eg).made, cx, story ? 1720 : F.h - 34, T, en);
   return cv;
 }
 
@@ -158,7 +171,7 @@ async function cardOverlay(inv, d, F, lang, brand) {
   g.restore();
   if (brand) {
     const free = en ? [ccx + card.width / 2 + 20, F.w] : [0, ccx - card.width / 2 - 20];
-    credit(g, (en ? COPY.en : isGulfDesign(d) ? COPY.gulf : COPY.eg).made, (free[0] + free[1]) / 2, story ? F.h - 176 : F.h - 40, { text: '#FFFFFF', gold: '#E2BE73', hole: '#1A1410' }, en);
+    credit(g, (en ? COPY.en : gulfOf(inv, d) ? COPY.gulf : COPY.eg).made, (free[0] + free[1]) / 2, story ? F.h - 176 : F.h - 40, { text: '#FFFFFF', gold: '#E2BE73', hole: '#1A1410' }, en);
   }
   return cv;
 }
@@ -216,9 +229,9 @@ const CENTER = { z: 1, px: 0.5, py: 0.5 };
    inv: the invitation (design, occ, n1, n2, date, font, hideBride, line, lineEn, sid). lang: the words around it;
    picLang: the words on the picture. upload: async ({ mime, data, by }) => void, or null where the album can't take
    photos yet (the demo). name: who is uploading, when it is already known. */
-export function PhotoFrame({ inv, lang = 'ar', picLang, onClose, upload, name: knownName = '' }) {
+export function PhotoFrame({ inv, lang = 'ar', voice = '', picLang, onClose, upload, name: knownName = '' }) {
   const en = lang === 'en';
-  const w = WORDS[en ? 'en' : 'ar'];
+  const w = WORDS[en ? 'en' : voice === 'gulf' ? 'gulf' : 'ar'];
   const d = designById(inv.design);
   const [kind, setKind] = useState('story');
   const [pl, setPl] = useState(picLang || lang);
@@ -320,7 +333,7 @@ export function PhotoFrame({ inv, lang = 'ar', picLang, onClose, upload, name: k
   const chips = (label, opts, val, set_) => (
     <div className="fk__opt"><span className="fk__lbl">{label}</span><div className="fk__chips" role="group" aria-label={label}>{opts.map(([k, l]) => <button key={k} type="button" className="fk__chip" aria-pressed={val === k} onClick={() => set_(k)}>{l}</button>)}</div></div>
   );
-  const title = frameTitle(inv.occ, lang);
+  const title = frameTitle(inv.occ, lang, voice);
   // on the body itself: a card with a backdrop blur round the button would otherwise hold the fixed window inside it
   return createPortal(
     <div className="fk" role="dialog" aria-modal="true" aria-label={title} dir={en ? 'ltr' : 'rtl'} lang={lang} onClick={onClose}>

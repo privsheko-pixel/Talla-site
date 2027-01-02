@@ -18,7 +18,8 @@ export function gulfTime(t) {
   const h12 = ((h + 11) % 12) + 1;
   return `الساعة ${arNum(h12)}${mi ? ':' + arNum(String(mi).padStart(2, '0')) : ''} ${h < 12 ? 'صباحًا' : h < 15 ? 'ظهرًا' : h < 18 ? 'عصرًا' : 'مساءً'}`;
 }
-export const gulfDate = (iso) => { if (!iso) return ''; const [y, m, d] = iso.split('-').map(Number); return fmtDate(iso, 'ar').replace(/^\S+/, DAYS_GULF[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]); };
+export const gulfDay = (iso) => { if (!iso) return ''; const [y, m, d] = iso.split('-').map(Number); return DAYS_GULF[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]; };
+export const gulfDate = (iso) => (iso ? fmtDate(iso, 'ar').replace(/^\S+/, gulfDay(iso)) : '');
 export function whenOf(p, lang, gulf, now) {
   if (!p.date) return '';
   const [y, m, d] = p.date.split('-').map(Number);

@@ -25,6 +25,7 @@ ORDER = ['white', 'beige', 'pink', 'red', 'blue', 'green', 'purple', 'dark', 'mu
 
 # hand fixes: id -> the families a customer would see in it (checked on contact sheets of every family)
 OVERRIDES = {
+    'hadaya': ['white', 'pink'],                   # ivory backdrop going blush, rose and blush gifts (the pastels measure white)
     'siwa': ['blue', 'white', 'pink'],             # powder-blue sky and turquoise lake, white salt, a peach-pink glow (the salt measures lilac)
     'nile': ['purple', 'pink'],                     # a purple and pink sunset
     'marble_black': ['dark', 'beige'],              # black and gold

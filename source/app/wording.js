@@ -88,6 +88,10 @@ export const LINES = {
   ]
 };
 
+// the line a Gulf design's card shows when the hosts haven't picked one: the occasion's first Gulf line that suits any
+// time of year (not a Ramadan ghabga or suhoor, not the new year)
+export const gulfLine = (occ) => ((LINES[occ] || []).find(([k, a]) => k === 'gulf' && !/رمضان|غبقة|سحور|العام الجديد/.test(a)) || [])[1] || '';
+
 export const MESSAGES = {
   wedding: [
     ['eg', 'بكل الحب، بندعوكم تشاركونا فرحتنا. وجودكم هو أحلى هدية.', 'With all our love, we invite you to share our joy. Your presence is the best gift.'],

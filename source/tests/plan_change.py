@@ -271,7 +271,7 @@ with sync_playwright() as p:
     pg.goto(f'{B}/i/{sp}?g=b1#news', wait_until='networkidle')
     pg.wait_for_timeout(700)
     t_b = pg.locator('#news').inner_text()
-    check("two parties: the guest sees their own party's change", 'الساعة اتغيّرت' in t_m and '٧' in t_m, t_m)
+    check("two parties: the guest sees their own party's change (a Kuwaiti design: Gulf words)", 'تغيّر الوقت' in t_m and '٧' in t_m and 'مساءً' in t_m, t_m)
     check('two parties: invited to both, the one that moved is named', 'حفل الرجال' in t_b and 'حفل النساء' not in t_b, t_b)
 
     # postponed

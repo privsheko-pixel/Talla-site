@@ -1,19 +1,22 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Invitation, Opener, Icon, useNow, Mark, copyText } from './components.jsx';
-import { designById, occById, fmtDate, fmtTime, arNum, musicUrl, artOf, loadDesigns, eventOver } from './designs.js';
+import { designById, occById, fmtDate, fmtTime, arNum, musicUrl, artOf, loadDesigns, eventOver, styleOf } from './designs.js';
+import { gulfDate, gulfTime } from './when.js';
 import { api, initPixels, track, shrinkImage, blobToB64, errText } from './api.js';
 import { getMyRsvp, saveMyRsvp, getPreview, demoContent, ls, streamOk, platformOf, farOf, telOf, waMobile } from './store.js';
 import { qrPath } from './qr.js';
 import { VotePage } from './vote.jsx';
 import { asksOf, unanswered } from './asks.js';
 import { newsOf, onHold, movesOf, newsHead, dateOf, placeOf } from './news.js';
-import { cleanColors, colorName, voiceOf, COLOR_WORDS } from './partycolors.js';
+import { cleanColors, colorName, COLOR_WORDS } from './partycolors.js';
 
 // «صوّر بكادر الفرح»: the occasion's word for the photo frame button
 const FRAME_OCC = { wedding: 'الفرح', engage: 'الخطوبة', katb: 'كتب الكتاب', henna: 'الحنّة', sebou: 'السبوع', bday: 'عيد الميلاد', grad: 'التخرّج', gather: 'اللمّة' };
-// 2 فردين، 3 to 10 أفراد، and فرد after that
-const folks = (n) => (n === 2 ? 'فردين' : `${arNum(n)} ${n % 100 >= 3 && n % 100 <= 10 ? 'أفراد' : 'فرد'}`);
+// «صوّر بإطار العرس»: the same in Gulf words
+const FRAME_OCC_GULF = { wedding: 'العرس', engage: 'الخطوبة', katb: 'الملكة', henna: 'الحنّاء', bday: 'عيد الميلاد', grad: 'التخرّج' };
+// 2 فردين، 3 to 10 أفراد، and فرد after that (Gulf: شخصين، أشخاص، شخص)
+const folks = (n, gulf) => (n === 2 ? (gulf ? 'شخصين' : 'فردين') : `${arNum(n)} ${n % 100 >= 3 && n % 100 <= 10 ? (gulf ? 'أشخاص' : 'أفراد') : gulf ? 'شخص' : 'فرد'}`);
 const T = {
   ar: {
     days: 'يوم', hours: 'ساعة', mins: 'دقيقة', secs: 'ثانية', until: 'فاضل على اليوم الكبير', story: 'حكايتنا', program: 'برنامج اليوم', place: 'المكان',
@@ -37,7 +40,38 @@ const T = {
     newsCal: 'ضيف الميعاد الجديد للتقويم', newsWait: 'هنبلّغكم بالميعاد الجديد أول ما يتحدد. اللينك ده هيفضل شغال، وهتلاقوا فيه كل جديد.', newsSoon: 'الميعاد الجديد هيتبلّغ قريب', newsOff: 'بنعتذرلكم، اضطرينا نلغي المناسبة. شكرًا على محبتكم ووقوفكم جنبنا.',
     newsReload: 'حصل تغيير في المناسبة. بنحدّث الصفحة…', newsTalk: 'كلّمنا على واتساب', newsOld: 'رديت قبل التغيير',
     farH: 'جايين من بعيد؟', farStay: 'أماكن للإقامة', farRide: 'المواصلات', farMap: 'الخريطة', farBook: 'احجز', farWeb: 'شوف المكان', farCall: 'اتصل', farWa: 'واتساب',
-    farAskStay: 'أصحاب الدعوة مرشّحين الأماكن دي للإقامة:', farAskRide: 'المواصلات:', farSee: 'شوف الأرقام واللينكات'
+    farAskStay: 'أصحاب الدعوة مرشّحين الأماكن دي للإقامة:', farAskRide: 'المواصلات:', farSee: 'شوف الأرقام واللينكات',
+    v: 'ar', date: (x) => fmtDate(x, 'ar'), time: (x) => fmtTime(x, 'ar'), seeYou: (n) => (n > 1 ? `مستنيينكم، ${folks(n)}!` : 'مستنيينك!'), maybeT: 'عرّفهم أول ما تتأكد.', noT: 'شكرًا إنك عرّفتهم.',
+    seeIt: 'شوفها', takenNow: 'حد حجزها قبلك بثواني.', wishSent: 'وصلت تهنئتك 🤍', noRec: 'المتصفح ده مش بيدعم التسجيل.', mic: 'اسمح بالمايك عشان تسجّل.', fewer: 'أقل', more1: 'أكتر',
+    samples: [{ mid: 's1', by: 'خالتو منى', text: 'ألف مبروك يا حبايبي، ربنا يتمم بخير ويسعدكم.' }, { mid: 's2', by: 'عمرو', text: 'مبروك يا أبطال! أحلى ليلة إن شاء الله.' }]
+  },
+  // the Gulf voice, for Arabic pages of Gulf designs: the words Gulf invitations use (white Gulf, neither Egyptian nor stiff)
+  gulf: {
+    days: 'يوم', hours: 'ساعة', mins: 'دقيقة', secs: 'ثانية', until: 'باقي على اليوم الكبير', story: 'حكايتنا', program: 'برنامج الحفل', place: 'المكان',
+    map: 'الاتجاهات', cal: 'أضفها للتقويم', gcal: 'تقويم جوجل', rsvp: 'تشرّفونا؟', name: 'اسمك', yes: 'حاضرين بإذن الله', maybe: 'للحين ما ندري', no: 'نعتذر، ألف مبروك',
+    with: 'كم عددكم؟', note: 'كلمة لأصحاب الحفل (اختياري)', send: 'أرسل ردّي', sending: 'جاري الإرسال…', thanks: 'انحفظ ردّك، شكرًا!', change: 'غيّر ردّك', made: 'صُممت بحب على طلّة',
+    demo: 'هذي دعوة تجريبية. سوّ دعوتك', preview: 'هذي معاينة دعوتك قبل النشر', hosts: 'بدعوة من', rsvpNote: 'ردّك يوصل لأصحاب الدعوة مباشرة.', rsvpBy: 'نتمنى ردّك قبل',
+    dress: 'الدريس كود', welcome: 'حيّاكم الله', table: 'طاولتك رقم', seats: 'محجوز لكم', seatsN: (n) => folks(n, true), pass: 'رمز الدخول',
+    passNote: 'اعرضه عند الباب يوم الحفل. خذ صورة للشاشة وخلّها معك.', gifts: 'قائمة الهدايا', giftsNote: 'إذا حاب تجيب هدية، اختر وحدة واحجزها حتى ما تتكرر.', reserve: 'أحجزها',
+    reserved: 'محجوزة', yours: 'حجزتها أنت', giftUndo: 'غيّرت رأيي', giftUndoQ: (g) => `تلغي حجزك لـ«${g}»؟ بترجع متاحة لباقي الضيوف.`, giftUndone: 'انلغى الحجز، ورجعت الهدية متاحة.', cash: 'هدية نقدية', copy: 'انسخ', copied: 'تم النسخ', ask: 'عندك سؤال؟', askPh: 'اكتب سؤالك…', askBtn: 'اسأل',
+    noAns: 'ما عندنا رد جاهز على هالسؤال.', askHost: 'اسأل أصحاب الحفل على الواتساب', wishes: 'دفتر التهاني', wishPh: 'اكتب تهنئتك…', wishBtn: 'أرسل التهنئة',
+    std: 'احفظوا الموعد', stdNote: 'الدعوة الكاملة بتوصلكم قريب، بكل التفاصيل.', gallery: 'صورنا', album: 'ألبوم الحفل', albumNote: 'شاركونا صوركم ورسايلكم الصوتية من الحفل، وكل الصور تنجمع هنا.', addPhotos: 'ارفع صور', record: 'سجّل رسالة صوتية', stop: 'وقّف وأرسل',
+    uploading: 'جاري الرفع…', uploaded: 'انرفعت، شكرًا!', needName: 'اكتب اسمك أول', yourName: 'اسمك', demoOnly: 'الرفع يشتغل في الدعوة الحقيقية بعد النشر.',
+    frameBtn: (o) => `صوّر بإطار ${FRAME_OCC_GULF[o] || 'الحفل'}`, frameNote: 'صورتكم في إطار فيه أسماءنا وتاريخ الحفل، تنزّلونها ستوري أو تحطّونها هنا.',
+    music: 'الموسيقى', playMusic: 'شغّل الموسيقى', replay: 'افتحها مرة ثانية', more: 'انزل تحت', pendingT: 'الدعوة قاعدة تتجهّز', pendingS: 'أصحاب الدعوة للحين يجهّزونها. جرّب تفتح الرابط بعد شوي.',
+    missingT: 'هالرابط ما يشتغل', missingS: 'تأكد إن الرابط كامل، أو اطلب رابط جديد من صاحب الدعوة.', hijri: 'هجري',
+    afterK: 'شكرًا على حضوركم 🤍', afterH: 'فرحتنا كملت فيكم', afterP: 'صور الحفل ورسايلكم كلها في الألبوم تحت، وإذا عندكم صور شاركونا فيها.', afterP2: 'كان يوم حلو، وزاد حلاوة بوجودكم.', afterBtn: 'شوف الصور',
+    liveK: 'ما تقدر تحضر؟', liveH: 'تابعونا بث مباشر', liveSoon: 'البث يبدأ', liveNow: 'مباشر الحين', liveNowH: 'البث شغّال الحين', liveWatch: 'شوف البث', liveOn: (p) => `شوف البث على ${p}`,
+    liveAfterK: 'فاتك الحفل؟', liveAfterH: 'تسجيل البث', liveAfterBtn: 'شوف التسجيل', liveDemo: 'رابط البث يشتغل في الدعوة الحقيقية.', liveNo: 'تقدر تتابعنا بث مباشر',
+    askLeft: (n) => (n === 1 ? 'باقي سؤال من أصحاب الدعوة' : 'باقي أسئلة من أصحاب الدعوة'), askGo: 'جاوب الحين', askPh2: 'اكتب إجابتك…',
+    newsK: 'تغيير مهم', newsAsk: 'ردّك كان قبل التغيير. للحين بتشرّفونا؟', newsYes: 'إيه، حاضرين بإذن الله', newsNo: 'ما نقدر', newsEdit: 'غيّر ردّي', newsWasNo: 'إذا التغيير يناسبك، تقدر تغيّر ردّك.', newsOk: 'انحفظ ردّك على الموعد الجديد، شكرًا!', newsOkP: 'انحفظ ردّك بعد التغيير، شكرًا!',
+    newsCal: 'أضف الموعد الجديد للتقويم', newsWait: 'بنبلّغكم بالموعد الجديد أول ما يتحدد. هالرابط بيظل شغّال، وبتلقون فيه كل جديد.', newsSoon: 'الموعد الجديد قريبًا', newsOff: 'نعتذر منكم، اضطرينا نلغي المناسبة. شكرًا على محبتكم ووقفتكم معنا.',
+    newsReload: 'صار تغيير في المناسبة. قاعدين نحدّث الصفحة…', newsTalk: 'كلّمنا على الواتساب', newsOld: 'رديت قبل التغيير',
+    farH: 'جايين من بعيد؟', farStay: 'أماكن للإقامة', farRide: 'المواصلات', farMap: 'الخريطة', farBook: 'احجز', farWeb: 'شوف المكان', farCall: 'اتصل', farWa: 'واتساب',
+    farAskStay: 'أصحاب الدعوة يرشّحون هالأماكن للإقامة:', farAskRide: 'المواصلات:', farSee: 'شوف الأرقام والروابط',
+    v: 'gulf', date: gulfDate, time: gulfTime, seeYou: (n) => (n > 1 ? `ننتظركم، ${folks(n, true)}!` : 'ننتظرك!'), maybeT: 'علّمهم أول ما تتأكد.', noT: 'شكرًا إنك علّمتهم.',
+    seeIt: 'شوفها', takenNow: 'أحد حجزها قبلك بثواني.', wishSent: 'وصلت تهنئتك 🤍', noRec: 'هالمتصفح ما يدعم التسجيل.', mic: 'اسمح باستخدام المايك حتى تقدر تسجّل.', fewer: 'أقل', more1: 'أكثر',
+    samples: [{ mid: 's1', by: 'خالتي نورة', text: 'ألف مبروك يا الغالين، الله يتمم لكم على خير ويسعدكم.' }, { mid: 's2', by: 'عبدالله', text: 'مبروك! الله يديم الأفراح، وليلة حلوة إن شاء الله.' }]
   },
   en: {
     days: 'Days', hours: 'Hours', mins: 'Minutes', secs: 'Seconds', until: 'Until the big day', story: 'Our story', program: 'Schedule', place: 'Venue',
@@ -61,11 +95,18 @@ const T = {
     newsCal: 'Add the new date to your calendar', newsWait: 'We\'ll share the new date as soon as it\'s set. This link stays the same and will always have the latest.', newsSoon: 'New date coming soon', newsOff: 'We\'re sorry, we had to cancel. Thank you for your love and understanding.',
     newsReload: 'The plan has just changed. Refreshing the page…', newsTalk: 'Message us on WhatsApp', newsOld: 'You replied before the change',
     farH: 'Coming from out of town?', farStay: 'Places to stay', farRide: 'Getting there', farMap: 'Map', farBook: 'Book', farWeb: 'See the place', farCall: 'Call', farWa: 'WhatsApp',
-    farAskStay: 'The hosts suggest these places to stay:', farAskRide: 'Getting there:', farSee: 'See the numbers and links'
+    farAskStay: 'The hosts suggest these places to stay:', farAskRide: 'Getting there:', farSee: 'See the numbers and links',
+    v: 'en', date: (x) => fmtDate(x, 'en'), time: (x) => fmtTime(x, 'en'), seeYou: (n) => `See you there${n > 1 ? `, party of ${n}` : ''}!`, maybeT: 'Let them know when you decide.', noT: 'Thank you for letting them know.',
+    seeIt: 'see it', takenNow: 'Someone reserved it just now.', wishSent: 'Your wishes were sent 🤍', noRec: 'Recording is not supported on this browser.', mic: 'Allow the microphone to record.', fewer: 'أقل', more1: 'أكتر',
+    samples: [{ mid: 's1', by: 'خالتو منى', text: 'ألف مبروك يا حبايبي، ربنا يتمم بخير ويسعدكم.' }, { mid: 's2', by: 'عمرو', text: 'مبروك يا أبطال! أحلى ليلة إن شاء الله.' }]
   }
 };
-
-const titleOf = (d, lang = 'ar') => { const o = occById(d.occ); const a = d.n1 || o.d1; const b = d.n2 || o.d2; return lang === 'en' ? `${o.en} · ${a}${o.two && !d.hideBride ? ' & ' + b : ''}` : `${o.ar} ${d.hideBride && o.two ? b : a}${o.two && !d.hideBride ? ' و' + b : ''}`; };
+// the page's words: English, Gulf (an Arabic page of a Gulf design, or content that says so, like a Gulf demo) or Egyptian
+const GULF_ST = ['sa', 'kw', 'ae', 'gulf'];
+const pageVoice = (d, lang) => (lang === 'en' ? 'en' : d.voice === 'gulf' ? 'gulf' : d.voice === 'eg' ? 'ar' : GULF_ST.includes(styleOf(designById(d.design))) ? 'gulf' : 'ar');
+// a Gulf title says the occasion the Gulf way («زواج لمى وفارس»، «ملكة نورة وبدر»); a gathering is its own name
+const OCC_GULF = { wedding: 'زواج', engage: 'خطوبة', katb: 'ملكة', henna: 'حنّاء', sebou: 'قدوم', bday: 'عيد ميلاد', grad: 'تخرّج', gather: '' };
+const titleOf = (d, lang = 'ar') => { const o = occById(d.occ); const a = d.n1 || o.d1; const b = d.n2 || o.d2; if (lang === 'gulf') return `${OCC_GULF[o.id] ? OCC_GULF[o.id] + ' ' : ''}${d.hideBride && o.two ? b : a}${o.two && !d.hideBride ? ' و' + b : ''}`; return lang === 'en' ? `${o.en} · ${a}${o.two && !d.hideBride ? ' & ' + b : ''}` : `${o.ar} ${d.hideBride && o.two ? b : a}${o.two && !d.hideBride ? ' و' + b : ''}`; };
 const num = (v, lang) => (lang === 'en' ? String(v) : arNum(v));
 function Gallery({ ids, t }) {
   const [big, setBig] = useState(null);
@@ -91,19 +132,20 @@ function hijriOf(iso, lang) {
     return new Intl.DateTimeFormat(lang === 'en' ? 'en-u-ca-islamic-umalqura' : 'ar-SA-u-ca-islamic-umalqura-nu-arab', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d, 12)));
   } catch (e) { return ''; }
 }
-function icsUrl(d, id) {
+// v: the page's voice; the calendar entry is named in Arabic (Gulf words on a Gulf page)
+function icsUrl(d, id, v) {
   const day = (d.date || '').replace(/-/g, '');
   const t = (d.time || '20:00').replace(':', '') + '00';
   const body = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Talla//AR', 'BEGIN:VEVENT', `UID:${id || 'talla'}@talla`, `SEQUENCE:${(d.news && d.news.n) || 0}`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`,
-    `DTSTART:${day}T${t}`, 'DURATION:PT4H', `SUMMARY:${titleOf(d)}`, `LOCATION:${[d.venue, d.address].filter(Boolean).join('، ')}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    `DTSTART:${day}T${t}`, 'DURATION:PT4H', `SUMMARY:${titleOf(d, v === 'gulf' ? 'gulf' : 'ar')}`, `LOCATION:${[d.venue, d.address].filter(Boolean).join('، ')}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
   return URL.createObjectURL(new Blob([body], { type: 'text/calendar' }));
 }
-function gcalUrl(d) {
+function gcalUrl(d, v) {
   const day = (d.date || '').replace(/-/g, '');
   const [h, mi] = (d.time || '20:00').split(':').map(Number);
   const pad = (n) => String(n).padStart(2, '0');
   const end = `${pad(Math.min(23, h + 4))}${pad(mi)}00`;
-  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(titleOf(d))}&dates=${day}T${pad(h)}${pad(mi)}00/${day}T${end}&location=${encodeURIComponent([d.venue, d.address].filter(Boolean).join('، '))}`;
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(titleOf(d, v === 'gulf' ? 'gulf' : 'ar'))}&dates=${day}T${pad(h)}${pad(mi)}00/${day}T${end}&location=${encodeURIComponent([d.venue, d.address].filter(Boolean).join('، '))}`;
 }
 const waNum = (p) => { let x = (p || '').replace(/[^\d+]/g, ''); if (x.startsWith('+')) x = x.slice(1); if (x.startsWith('00')) x = x.slice(2); if (x.startsWith('0')) x = '20' + x.slice(1); return x; };
 
@@ -117,7 +159,7 @@ function Countdown({ d, t, lang }) {
     <section className="ig-card" aria-label={t.until}>
       <p className="ig-kicker">{t.until}</p>
       <div className="ig-count">{parts.map((v, i) => <div key={i}><b>{num(String(v).padStart(i ? 2 : 1, '0'), lang)}</b><span>{labels[i]}</span></div>)}</div>
-      <p className="ig-when" style={{ marginBottom: 0 }}>{fmtDate(d.date, lang)}{d.hijri !== false && hijriOf(d.date, lang) ? <><br /><span className="ig-dim">{hijriOf(d.date, lang)}</span></> : null}</p>
+      <p className="ig-when" style={{ marginBottom: 0 }}>{t.date(d.date)}{d.hijri !== false && hijriOf(d.date, lang) ? <><br /><span className="ig-dim">{hijriOf(d.date, lang)}</span></> : null}</p>
     </section>
   );
 }
@@ -149,7 +191,7 @@ function LiveStream({ d, t, lang, demo }) {
     <section className={'ig-card ig-live' + (phase === 'now' ? ' is-on' : '')} id="live" aria-label={t.liveH}>
       {phase === 'now' ? <p className="ig-kicker ig-live__on"><span className="ig-live__dot" aria-hidden="true" />{t.liveNow}</p> : <p className="ig-kicker">{phase === 'after' ? t.liveAfterK : t.liveK}</p>}
       <h3 className="ig-h">{phase === 'now' ? t.liveNowH : phase === 'after' ? t.liveAfterH : t.liveH}</h3>
-      {phase === 'soon' && d.date && <p className="ig-dim">{t.liveSoon} {fmtDate(d.date, lang)}{d.time ? (lang === 'en' ? ' at ' : '، ') + fmtTime(d.time, lang) : ''}</p>}
+      {phase === 'soon' && d.date && <p className="ig-dim">{t.liveSoon} {t.date(d.date)}{d.time ? (lang === 'en' ? ' at ' : '، ') + t.time(d.time) : ''}</p>}
       <a className={'ig-btn' + (phase === 'soon' ? ' ig-btn--ghost' : '')} href={demo ? '#live' : d.stream} target={demo ? undefined : '_blank'} rel="noopener noreferrer" onClick={demo ? (e) => { e.preventDefault(); setNote(true); } : undefined}><Icon n="video" size={18} />{label}</a>
       {note && <p className="ig-small" role="status">{t.liveDemo}</p>}
     </section>
@@ -268,13 +310,13 @@ function NewsCard({ ctx, t, lang }) {
   const [ok, setOk] = useState(false);
   if (!n || n.k === 'off' || over) return null;
   const who = guest ? { party: guest.p } : null;
-  const head = newsHead(raw, who, lang);
+  const head = newsHead(raw, who, t.v);
   if (n.k === 'wait') {
     return (
       <section className="ig-card ig-news" id="news" aria-label={head}>
         <p className="ig-kicker">{t.newsK}</p>
         <h3 className="ig-h">{head}</h3>
-        {n.was && n.was.date && <p className="ig-news__r"><Icon n="cal" size={18} /><span><s>{fmtDate(n.was.date, lang)}</s></span></p>}
+        {n.was && n.was.date && <p className="ig-news__r"><Icon n="cal" size={18} /><span><s>{t.date(n.was.date)}</s></span></p>}
         {n.note && <p className="ig-quote">{n.note}</p>}
         <p className="ig-dim">{t.newsWait}</p>
       </section>
@@ -296,7 +338,7 @@ function NewsCard({ ctx, t, lang }) {
       {moves.map((m, i) => (
         <div className="ig-news__m" key={i}>
           {m.label && <b className="ig-news__l">{m.label}</b>}
-          {(m.day || m.hour || m.set) && <p className="ig-news__r"><Icon n="cal" size={18} /><span>{(m.day || m.hour) && m.was.date && <s>{dateOf(m.was, lang)}</s>}<b>{dateOf(m.now, lang)}</b></span></p>}
+          {(m.day || m.hour || m.set) && <p className="ig-news__r"><Icon n="cal" size={18} /><span>{(m.day || m.hour) && m.was.date && <s>{dateOf(m.was, lang, t.v === 'gulf')}</s>}<b>{dateOf(m.now, lang, t.v === 'gulf')}</b></span></p>}
           {m.place && <p className="ig-news__r"><Icon n="pin" size={18} /><span>{placeOf(m.was, lang) && <s>{placeOf(m.was, lang)}</s>}<b>{placeOf(m.now, lang)}</b></span></p>}
         </div>
       ))}
@@ -314,7 +356,7 @@ function NewsCard({ ctx, t, lang }) {
       {old && reply.status === 'no' && <div className="ig-news__q"><p>{t.newsWasNo}</p><button type="button" className="ig-btn ig-btn--sm" onClick={toForm}>{t.newsEdit}</button></div>}
       {ok && !old && <p className="ig-news__ok" role="status"><Icon n="check" size={18} sw={2.6} />{timed ? t.newsOk : t.newsOkP}</p>}
       {msg && <p className="ig-err" role="alert">{msg}</p>}
-      {timed && <a className="ig-btn ig-btn--ghost ig-btn--sm ig-news__cal" href={gcalUrl(d)} target="_blank" rel="noopener"><Icon n="cal" size={16} />{t.newsCal}</a>}
+      {timed && <a className="ig-btn ig-btn--ghost ig-btn--sm ig-news__cal" href={gcalUrl(d, t.v)} target="_blank" rel="noopener"><Icon n="cal" size={16} />{t.newsCal}</a>}
     </section>
   );
 }
@@ -330,9 +372,9 @@ function Cancelled({ ctx, t, lang, setLang }) {
       {d.lang === 'both' && <div className="ig-tools"><button type="button" className="ig-pill" onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}>{lang === 'ar' ? 'English' : 'عربي'}</button></div>}
       <div className="ig-offp__in">
         <section className="ig-card" id="news">
-          <p className="ig-kicker">{titleOf(d, lang)}</p>
-          <h1 className="ig-h">{newsHead(ctx.raw, null, lang)}</h1>
-          {n.was && n.was.date && <p className="ig-news__r"><Icon n="cal" size={18} /><span><s>{fmtDate(n.was.date, lang)}</s></span></p>}
+          <p className="ig-kicker">{titleOf(d, t.v)}</p>
+          <h1 className="ig-h">{newsHead(ctx.raw, null, t.v)}</h1>
+          {n.was && n.was.date && <p className="ig-news__r"><Icon n="cal" size={18} /><span><s>{t.date(n.was.date)}</s></span></p>}
           <p className="ig-offp__t">{t.newsOff}</p>
           {n.note && <p className="ig-quote">{n.note}</p>}
           {d.contact && <a className="ig-btn ig-btn--ghost" href={`https://wa.me/${waNum(d.contact)}`} target="_blank" rel="noopener"><Icon n="chat" size={18} />{t.newsTalk}</a>}
@@ -379,7 +421,7 @@ function Rsvp({ ctx, t, lang }) {
         <section className="ig-card ig-thanks" role="status" id="rsvp-done">
           <span className="ig-check"><Icon n="check" size={30} sw={2.6} /></span>
           <h3>{beforeNews(saved, d) ? t.newsOld : t.thanks}</h3>
-          <p>{saved.status === 'yes' ? (lang === 'en' ? `See you there${saved.count > 1 ? `, party of ${saved.count}` : ''}!` : saved.count > 1 ? `مستنيينكم، ${folks(saved.count)}!` : 'مستنيينك!') : saved.status === 'maybe' ? (lang === 'en' ? 'Let them know when you decide.' : 'عرّفهم أول ما تتأكد.') : (lang === 'en' ? 'Thank you for letting them know.' : 'شكرًا إنك عرّفتهم.')}</p>
+          <p>{saved.status === 'yes' ? t.seeYou(saved.count) : saved.status === 'maybe' ? t.maybeT : t.noT}</p>
           {asks.some((a) => (saved.ans || {})[a.id]) && <ul className="ig-hask__said">{asks.filter((a) => (saved.ans || {})[a.id]).map((a) => <li key={a.id}><span>{a.q}</span> <b>{saved.ans[a.id]}</b></li>)}</ul>}
           {left.length > 0 && <div className="ig-hask__left"><p>{t.askLeft(left.length)}</p><button type="button" className="ig-btn ig-btn--sm" onClick={() => setSaved(null)}>{t.askGo}</button></div>}
           {saved.status === 'no' && streamOk(d.stream) && <a className="ig-btn ig-btn--ghost ig-live__go" href="#live" onClick={(e) => { const el = document.getElementById('live'); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }}><Icon n="video" size={18} />{t.liveNo}</a>}
@@ -392,7 +434,7 @@ function Rsvp({ ctx, t, lang }) {
   return (
     <form className="ig-card ig-form" onSubmit={submit} id="rsvp">
       <h3 className="ig-h">{t.rsvp}</h3>
-      {d.rsvpBy && <p className="ig-dim" style={{ marginTop: -6 }}>{t.rsvpBy} {fmtDate(d.rsvpBy, lang)}</p>}
+      {d.rsvpBy && <p className="ig-dim" style={{ marginTop: -6 }}>{t.rsvpBy} {t.date(d.rsvpBy)}</p>}
       {!guest && <label className="ig-field">{t.name}<input required value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></label>}
       <div className="ig-opts" role="radiogroup" aria-label={t.rsvp}>
         {[['yes', t.yes], ['maybe', t.maybe], ['no', t.no]].map(([k, l]) => (
@@ -403,7 +445,7 @@ function Rsvp({ ctx, t, lang }) {
       </div>
       {st === 'yes' && max > 1 && (
         <div className="ig-step"><span>{t.with}</span>
-          <div><button type="button" aria-label="أقل" onClick={() => setCount(Math.max(1, count - 1))}>−</button><b>{num(count, lang)}</b><button type="button" aria-label="أكتر" onClick={() => setCount(Math.min(max, count + 1))}>+</button></div>
+          <div><button type="button" aria-label={t.fewer} onClick={() => setCount(Math.max(1, count - 1))}>−</button><b>{num(count, lang)}</b><button type="button" aria-label={t.more1} onClick={() => setCount(Math.min(max, count + 1))}>+</button></div>
         </div>
       )}
       {st !== 'no' && asks.length > 0 && <HostAsks asks={asks} ans={ans} setAns={setAns} t={t} />}
@@ -432,7 +474,7 @@ function Gifts({ ctx, t, lang }) {
     setBusy(g.id); setMsg('');
     try {
       let k = 'demo';
-      if (mode === 'live') { const r = await api('gift', { body: { id: sid, gift: g.id, name, gid: guest ? guest.gid : '' } }); if (r.taken) { setTaken({ ...taken, [g.id]: true }); setMsg(lang === 'en' ? 'Someone reserved it just now.' : 'حد حجزها قبلك بثواني.'); setBusy(''); return; } k = r.k || ''; }
+      if (mode === 'live') { const r = await api('gift', { body: { id: sid, gift: g.id, name, gid: guest ? guest.gid : '' } }); if (r.taken) { setTaken({ ...taken, [g.id]: true }); setMsg(t.takenNow); setBusy(''); return; } k = r.k || ''; }
       keep([...mineG, g.id], k ? { ...keys, [g.id]: k } : keys); setTaken({ ...taken, [g.id]: true });
     } catch (e) { setMsg(errText(e)); }
     setBusy('');
@@ -458,7 +500,7 @@ function Gifts({ ctx, t, lang }) {
           const mine = mineG.includes(g.id); const tk = taken[g.id];
           return (
             <li key={g.id}>
-              <span><Icon n="gift" size={20} /><b>{g.name}</b>{g.link && <a href={g.link} target="_blank" rel="noopener nofollow" className="ig-link">{lang === 'en' ? 'see it' : 'شوفها'}</a>}</span>
+              <span><Icon n="gift" size={20} /><b>{g.name}</b>{g.link && <a href={g.link} target="_blank" rel="noopener nofollow" className="ig-link">{t.seeIt}</a>}</span>
               {mine ? <span className="ig-gift__mine"><em className="ig-tag ig-tag--mine">{t.yours}</em>{keys[g.id] && <button type="button" className="ig-link" disabled={busy === g.id} onClick={() => undo(g)}>{t.giftUndo}</button>}</span> : tk ? <em className="ig-tag">{t.reserved}</em> : <button type="button" className="ig-btn ig-btn--sm" disabled={busy === g.id} onClick={() => reserve(g)}>{t.reserve}</button>}
             </li>
           );
@@ -481,7 +523,8 @@ function CashGift({ text, t }) {
 }
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[أإآا]/g, 'ا').replace(/[ىي]/g, 'ي').replace(/ة/g, 'ه').replace(/[؟?!.,،]/g, ' ');
-const SYN = [['ركن', 'نركن', 'اركن', 'باركنج', 'باركينج', 'جراج', 'عربيه', 'عربيات', 'العربيات', 'parking', 'car'], ['اطفال', 'الاطفال', 'ولاد', 'عيال', 'kids', 'children'], ['لبس', 'البس', 'دريس', 'سواريه', 'كود', 'dress'], ['ساعه', 'امتي', 'ميعاد', 'الدخول', 'بيبدا', 'time'], ['فين', 'مكان', 'عنوان', 'اوصل', 'لوكيشن', 'خريطه', 'where', 'location'], ['هديه', 'هدايا', 'gift']];
+// each group ends with the Gulf words for it («فيه مواقف؟»، «البزران معزومين؟»، «متى يبدأ؟»، «وين القاعة؟»)
+const SYN = [['ركن', 'نركن', 'اركن', 'باركنج', 'باركينج', 'جراج', 'عربيه', 'عربيات', 'العربيات', 'parking', 'car', 'مواقف', 'موقف', 'سياره', 'سيارات', 'سيارتي', 'valet'], ['اطفال', 'الاطفال', 'ولاد', 'عيال', 'kids', 'children', 'بزران', 'يهال', 'ورعان', 'صغار'], ['لبس', 'البس', 'دريس', 'سواريه', 'كود', 'dress', 'الزي', 'رسمي', 'ثوب', 'بشت', 'عبايه'], ['ساعه', 'امتي', 'ميعاد', 'الدخول', 'بيبدا', 'time', 'متي', 'موعد', 'وقت', 'يبدا'], ['فين', 'مكان', 'عنوان', 'اوصل', 'لوكيشن', 'خريطه', 'where', 'location', 'وين', 'موقع'], ['هديه', 'هدايا', 'gift']];
 const expand = (w) => { const g = SYN.find((x) => x.some((y) => w.includes(y) || y.includes(w))); return g ? g : [w]; };
 // two more groups for guests from out of town: where to stay, and getting there. Stricter than SYN: a word counts once it
 // loses a leading و ف ب ل ك ه or ال / لل (هنبات، بالفندق، للمطار); a stem ending in $ is the whole word (نبات, not نباتي;
@@ -500,7 +543,7 @@ const hits = (w, stems) => stems.some((s) => {
 });
 const topicOf = (w) => (hits(w, STAY_W) ? 'stay' : hits(w, RIDE_W) ? 'ride' : '');
 // what to wear, and which colour: the dress code's own words, and colour words (a colour named in the invitation too)
-const DRESS_W = ['لبس', 'نلبس', 'يلبس', 'تلبس', 'البس', 'دريس', 'سواريه', 'فستان', 'فساتين', 'هدوم', 'ملابس', 'dress', 'wear', 'outfit', 'attire'];
+const DRESS_W = ['لبس', 'نلبس', 'يلبس', 'تلبس', 'البس', 'دريس', 'سواريه', 'فستان', 'فساتين', 'هدوم', 'ملابس', 'dress', 'wear', 'outfit', 'attire', 'الزي', 'ثوب', 'بشت', 'عبايه'];
 const COLOR_W = ['لون', 'الوان', 'الالوان', 'ابيض$', 'اسود$', 'colour', 'color', 'white$', 'black$'];
 const aboutDress = (f) => norm(f.q + ' ' + f.a).split(/\s+/).some((w) => hits(w, DRESS_W) || hits(w, COLOR_W));
 function Faq({ d, t, far, farShown, cols, voice }) {
@@ -582,10 +625,10 @@ function Wishes({ ctx, t, items, reload }) {
     if (!text.trim() || !name.trim()) { setMsg(t.needName); return; }
     if (mode !== 'live') { setMsg(t.demoOnly); return; }
     setBusy(true); setMsg('');
-    try { await api('media', { body: { id: sid, kind: 'w', text: text.trim(), by: name.trim() } }); setText(''); setMsg(ctx.lang === 'en' ? 'Your wishes were sent 🤍' : 'وصلت تهنئتك 🤍'); reload(); } catch (e2) { setMsg(errText(e2)); }
+    try { await api('media', { body: { id: sid, kind: 'w', text: text.trim(), by: name.trim() } }); setText(''); setMsg(t.wishSent); reload(); } catch (e2) { setMsg(errText(e2)); }
     setBusy(false);
   };
-  const sample = mode !== 'live' ? [{ mid: 's1', by: 'خالتو منى', text: 'ألف مبروك يا حبايبي، ربنا يتمم بخير ويسعدكم.' }, { mid: 's2', by: 'عمرو', text: 'مبروك يا أبطال! أحلى ليلة إن شاء الله.' }] : [];
+  const sample = mode !== 'live' ? t.samples : [];
   return (
     <section className="ig-card" aria-label={t.wishes}>
       <h3 className="ig-h">{t.wishes}</h3>
@@ -627,7 +670,7 @@ function Album({ ctx, t, items, setItems, reload }) {
   };
   const startRec = async () => {
     if (!ready()) return;
-    if (!navigator.mediaDevices || !window.MediaRecorder) { setMsg(ctx.lang === 'en' ? 'Recording is not supported on this browser.' : 'المتصفح ده مش بيدعم التسجيل.'); return; }
+    if (!navigator.mediaDevices || !window.MediaRecorder) { setMsg(t.noRec); return; }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find((m) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
@@ -644,7 +687,7 @@ function Album({ ctx, t, items, setItems, reload }) {
       mr.start(); setSecs(0);
       mr._iv = setInterval(() => { const s = Math.round((Date.now() - started) / 1000); setSecs(s); if (s >= 45) mr.stop(); }, 500);
       setRec(mr);
-    } catch (e) { setMsg(ctx.lang === 'en' ? 'Allow the microphone to record.' : 'اسمح بالمايك عشان تسجّل.'); }
+    } catch (e) { setMsg(t.mic); }
   };
   return (
     <section className="ig-card" aria-label={t.album} id="album">
@@ -658,7 +701,7 @@ function Album({ ctx, t, items, setItems, reload }) {
         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { upload(e.target.files); e.target.value = ''; }} />
       </div>
       <button type="button" className="ig-frame" onClick={openFrame}><Icon n="camera" size={20} /><span><b>{t.frameBtn(ctx.d.occ)}</b><small>{t.frameNote}</small></span></button>
-      {Frame && <Frame inv={{ ...ctx.d, sid }} lang={ctx.lang} onClose={() => setFrame(null)} upload={sendFramed} name={guest ? guest.n : ''} />}
+      {Frame && <Frame inv={{ ...ctx.d, sid }} lang={ctx.lang} voice={t.v} onClose={() => setFrame(null)} upload={sendFramed} name={guest ? guest.n : ''} />}
       {msg && <p className="ig-small" role="status">{msg}</p>}
       {photos.length > 0 && <div className="ig-grid">{photos.slice(0, 60).map((p) => <button type="button" key={p.mid} onClick={() => setBig(p)} aria-label={p.by}><img src={`/api/t?a=m&mid=${p.mid}`} alt={p.by} loading="lazy" /></button>)}</div>}
       {voices.length > 0 && <ul className="ig-voices">{voices.slice(0, 30).map((v) => <li key={v.mid}><b>{v.by}</b><audio controls preload="none" src={`/api/t?a=m&mid=${v.mid}`} /></li>)}</ul>}
@@ -710,9 +753,9 @@ function App() {
         } catch (e) { setStatus({ kind: e.status === 404 ? 'missing' : 'pending' }); return; }
       } else if (q.get('preview')) {
         const p = getPreview();
-        c = p ? { mode: 'preview', d: { ...p, lang: p.lang || 'ar' } } : { mode: 'demo', d: demoContent(undefined, undefined, undefined, q.get('lang') === 'en' ? 'en' : 'ar') };
+        c = p ? { mode: 'preview', d: { ...p, lang: p.lang || 'ar' } } : { mode: 'demo', d: demoContent(undefined, undefined, undefined, q.get('lang') === 'en' ? 'en' : 'ar', q.get('v') || undefined) };
       } else {
-        c = { mode: 'demo', d: demoContent(q.get('demo') || 'velvet', q.get('occ') || 'wedding', q.get('music') || undefined, q.get('lang') === 'en' ? 'en' : 'ar') };
+        c = { mode: 'demo', d: demoContent(q.get('demo') || 'velvet', q.get('occ') || 'wedding', q.get('music') || undefined, q.get('lang') === 'en' ? 'en' : 'ar', q.get('v') || undefined) };
         if (q.get('lang')) c.d.lang = q.get('lang');
         if (q.get('as')) c.guest = { n: q.get('as').slice(0, 40), gid: 'demo' };
         if (q.get('n1')) c.d.n1 = q.get('n1').slice(0, 28);
@@ -720,7 +763,7 @@ function App() {
       }
       const L = c.d.lang === 'en' ? 'en' : 'ar';
       setLang(q.get('lang') === 'en' && c.d.lang === 'both' ? 'en' : L);
-      document.title = `${titleOf(c.d)} | طلّة`;
+      document.title = `${titleOf(c.d, pageVoice(c.d, 'ar'))} | طلّة`;
       if (c.mode === 'live' && ls.read('talla.opened.' + c.sid, false)) setOpened(true);
       if (c.d.opener === 'none') setOpened(true);                   // nothing to tap: the details are there from the start
       if (['#album', '#pass', '#rsvp', '#news'].includes(location.hash)) setOpened(true);
@@ -757,10 +800,10 @@ function App() {
     return () => clearTimeout(tm);
   }, [opened, !!ctx]);
 
-  if (status) return <Status kind={status.kind} design={status.design} t={T.ar} />;
+  if (status) return <Status kind={status.kind} design={status.design} t={status.design && GULF_ST.includes(styleOf(designById(status.design))) ? T.gulf : T.ar} />;
   if (!ctx) return <div className="ig-load"><Mark size={46} /></div>;
   const { d, mode, guest, sid } = ctx;
-  const t = T[lang];
+  const t = T[pageVoice(d, lang)];
   const design = designById(d.design);
   const news = newsOf(d);
   const hold = onHold(d);
@@ -771,11 +814,11 @@ function App() {
         <div className="ig-backdrop" style={{ backgroundImage: `url(${artOf(design, true)})` }} aria-hidden="true" />
         <div className="ig-std__in">
           <p className="ig-std__k">{t.std}</p>
-          <div className="ig-std__card"><Invitation design={design} occ={d.occ} n1={d.n1} n2={d.n2} date={d.date} time="" lang={lang} font={d.font} hideBride={d.hideBride} line={(lang === 'en' ? d.lineEn : d.line) || undefined} /></div>
+          <div className="ig-std__card"><Invitation design={design} occ={d.occ} n1={d.n1} n2={d.n2} date={d.date} time="" lang={lang} voice={t.v} font={d.font} hideBride={d.hideBride} line={(lang === 'en' ? d.lineEn : d.line) || undefined} /></div>
           <p className="ig-std__note">{t.stdNote}</p>
           <div className="ig-row" style={{ justifyContent: 'center' }}>
-            <a className="ig-btn" href={gcalUrl(d)} target="_blank" rel="noopener"><Icon n="cal" size={18} />{t.gcal}</a>
-            {sid && <a className="ig-btn ig-btn--ghost" href={icsUrl(d, sid)} download="save-the-date.ics"><Icon n="cal" size={18} />{t.cal}</a>}
+            <a className="ig-btn" href={gcalUrl(d, t.v)} target="_blank" rel="noopener"><Icon n="cal" size={18} />{t.gcal}</a>
+            {sid && <a className="ig-btn ig-btn--ghost" href={icsUrl(d, sid, t.v)} download="save-the-date.ics"><Icon n="cal" size={18} />{t.cal}</a>}
           </div>
           <p className="ig-made"><a href="/">{t.made}</a></p>
         </div>
@@ -794,7 +837,7 @@ function App() {
   const farShown = !!far && !hold && !over;
   // «ألوان الحفلة»: under the dress code, in the invitation's voice
   const cols = cleanColors(d.colors);
-  const voice = voiceOf(design, lang);
+  const voice = t.v === 'en' ? 'en' : t.v === 'gulf' ? 'gulf' : 'eg';
   const ctxL = { ...ctx, lang, over, setReply: (reply) => setCtx((c) => ({ ...c, reply, formN: 0 })), formN: ctx.formN || 0, openForm: () => setCtx((c) => ({ ...c, formN: (c.formN || 0) + 1 })) };
   const onOpen = () => {
     startMusic();
@@ -814,9 +857,9 @@ function App() {
       </div>
       <div className="ig-col">
         <div className="ig-cover">
-          <Invitation design={design} occ={d.occ} n1={d.n1} n2={d.n2} date={d.date} time={d.time} venue={hold ? t.newsSoon : d.venue} lang={lang} font={d.font} still={d.still} hideBride={d.hideBride} line={(lang === 'en' ? d.lineEn : d.line) || undefined} />
-          {!opened && <Opener fixed kind={d.opener || design.opener} seal={design.seal} guest={guest ? guest.n : ''} lang={lang} mono={mono} onOpen={onOpen} />}
-          {opened && <a className={'ig-more' + (news && !over ? ' ig-more--news' : '')} href="#details"><span>{news && !over ? newsHead(ctx.raw, guest ? { party: guest.p } : null, lang) : t.more}</span><Icon n="arrow" size={16} style={{ transform: 'rotate(-90deg)' }} /></a>}
+          <Invitation design={design} occ={d.occ} n1={d.n1} n2={d.n2} date={d.date} time={d.time} venue={hold ? t.newsSoon : d.venue} lang={lang} voice={t.v} font={d.font} still={d.still} hideBride={d.hideBride} line={(lang === 'en' ? d.lineEn : d.line) || undefined} />
+          {!opened && <Opener fixed kind={d.opener || design.opener} seal={design.seal} guest={guest ? guest.n : ''} lang={lang} voice={t.v} mono={mono} onOpen={onOpen} />}
+          {opened && <a className={'ig-more' + (news && !over ? ' ig-more--news' : '')} href="#details"><span>{news && !over ? newsHead(ctx.raw, guest ? { party: guest.p } : null, t.v) : t.more}</span><Icon n="arrow" size={16} style={{ transform: 'rotate(-90deg)' }} /></a>}
         </div>
         {opened && (
           <div className="ig-body" id="details">
@@ -834,18 +877,18 @@ function App() {
             {!hold && streamOk(d.stream) && <LiveStream d={d} t={t} lang={lang} demo={mode === 'demo'} />}
             {!hold && d.program && d.program.length > 0 && (
               <section className="ig-card"><h3 className="ig-h">{t.program}</h3>
-                <ul className="ig-prog">{d.program.map((p, i) => <li key={i}><span>{p.title}</span><b>{fmtTime(p.time, lang).replace('الساعة ', '')}</b></li>)}</ul>
+                <ul className="ig-prog">{d.program.map((p, i) => <li key={i}><span>{p.title}</span><b>{t.time(p.time).replace('الساعة ', '')}</b></li>)}</ul>
               </section>
             )}
             {!hold && (d.venue || d.address) && (
               <section className="ig-card"><h3 className="ig-h">{d.party || (d.split && d.split.l1) || t.place}</h3>
                 <p className="ig-venue"><Icon n="pin" size={22} /><span><b>{d.venue}</b>{d.address && <><br />{d.address}</>}</span></p>
-                <p className="ig-when">{fmtDate(d.date, lang)}، {fmtTime(d.time, lang)}</p>
+                <p className="ig-when">{t.date(d.date)}، {t.time(d.time)}</p>
                 {mapQuery && <iframe className="ig-map" title={t.place} loading="lazy" referrerPolicy="no-referrer-when-downgrade" src={`https://maps.google.com/maps?q=${encodeURIComponent(mapQuery)}&z=15&output=embed`} />}
                 <div className="ig-row">
                   {mapUrl && <a className="ig-btn" href={mapUrl} target="_blank" rel="noopener"><Icon n="pin" size={18} />{t.map}</a>}
-                  {!over && <a className="ig-btn ig-btn--ghost" href={gcalUrl(d)} target="_blank" rel="noopener"><Icon n="cal" size={18} />{t.gcal}</a>}
-                  {!over && <a className="ig-btn ig-btn--ghost" href={icsUrl(d, sid)} download="invitation.ics"><Icon n="cal" size={18} />{t.cal}</a>}
+                  {!over && <a className="ig-btn ig-btn--ghost" href={gcalUrl(d, t.v)} target="_blank" rel="noopener"><Icon n="cal" size={18} />{t.gcal}</a>}
+                  {!over && <a className="ig-btn ig-btn--ghost" href={icsUrl(d, sid, t.v)} download="invitation.ics"><Icon n="cal" size={18} />{t.cal}</a>}
                 </div>
                 {d.dress && <p className="ig-dress"><b>{t.dress}:</b> {d.dress}</p>}
                 {cols && <Colors cols={cols} voice={voice} />}
@@ -860,10 +903,10 @@ function App() {
             {!hold && d.split && !d.party && (d.split.venue || d.split.address) && (
               <section className="ig-card"><h3 className="ig-h">{d.split.l2}</h3>
                 <p className="ig-venue"><Icon n="pin" size={22} /><span><b>{d.split.venue}</b>{d.split.address && <><br />{d.split.address}</>}</span></p>
-                <p className="ig-when">{fmtDate(d.split.date || d.date, lang)}، {fmtTime(d.split.time || d.time, lang)}</p>
+                <p className="ig-when">{t.date(d.split.date || d.date)}، {t.time(d.split.time || d.time)}</p>
                 <div className="ig-row">
                   <a className="ig-btn" href={d.split.map || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([d.split.venue, d.split.address].filter(Boolean).join(' '))} target="_blank" rel="noopener"><Icon n="pin" size={18} />{t.map}</a>
-                  {!over && <a className="ig-btn ig-btn--ghost" href={gcalUrl({ ...d, ...d.split })} target="_blank" rel="noopener"><Icon n="cal" size={18} />{t.gcal}</a>}
+                  {!over && <a className="ig-btn ig-btn--ghost" href={gcalUrl({ ...d, ...d.split }, t.v)} target="_blank" rel="noopener"><Icon n="cal" size={18} />{t.gcal}</a>}
                 </div>
               </section>
             )}

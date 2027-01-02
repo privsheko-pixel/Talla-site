@@ -130,5 +130,8 @@ export const PALETTE = {
   "dhikra": ["white", "beige"],
   "siwa": ["white", "pink", "blue"],
   "raml": ["beige"],
-  "bahr": ["blue", "dark"]
+  "bahr": ["blue", "dark"],
+  "ghiya": ["white", "beige"],
+  "sharar": ["beige", "blue", "dark"],
+  "hadaya": ["white", "pink"]
 };

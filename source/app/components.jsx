@@ -1,7 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { designById, occById, fmtDate, fmtTime, artOf, dateParts } from './designs.js';
+import { designById, occById, fmtDate, fmtTime, artOf, dateParts, styleOf } from './designs.js';
 import { initPixels, track, captureRef, hit } from './api.js';
 import { EN, t, tr, enOf, setLang } from './i18n.js';
+import { gulfDate, gulfTime, gulfDay } from './when.js';
+import { gulfLine } from './wording.js';
+
+const GULF_ST = ['sa', 'kw', 'ae', 'gulf'];
 
 if (typeof location !== 'undefined') captureRef();
 
@@ -193,7 +197,9 @@ function seeded(n, seed) {
 }
 const nameSize = (t) => { const L = (t || '').length; return L <= 4 ? 16 : L <= 6 ? 14 : L <= 9 ? 11.5 : L <= 13 ? 9 : 7.5; };
 
-export function Invitation({ design, occ = 'wedding', n1, n2, date = '2027-05-13', time = '20:00', venue, lang = 'ar', small = false, line, style, className = '', font = '', still = false, hideBride = false }) {
+// voice: 'gulf' or 'ar' when the page has decided (the guest page); otherwise an Arabic card speaks Gulf on a Gulf design:
+// the Gulf line above the names when none was picked, and the day and time said the Gulf way («الأربعاء»، «الساعة ٨ مساءً»)
+export function Invitation({ design, occ = 'wedding', n1, n2, date = '2027-05-13', time = '20:00', venue, lang = 'ar', small = false, line, style, className = '', font = '', still = false, hideBride = false, voice = '' }) {
   const d = typeof design === 'string' ? designById(design) : design;
   const o = occById(occ);
   const hide = hideBride && o.two;
@@ -205,10 +211,13 @@ export function Invitation({ design, occ = 'wedding', n1, n2, date = '2027-05-13
   if (hide && !line) line = lang === 'en' ? 'invite you to celebrate the wedding of' : 'يتشرّفون بدعوتكم لحفل زفاف';
   const dust = useMemo(() => seeded(d.fx === 'snow' ? 46 : d.fx === 'rain' ? 34 : 14, d.id.length * 7 + 3), [d.id]);
   const en = lang === 'en';
+  const gulf = !en && (voice ? voice === 'gulf' : GULF_ST.includes(styleOf(d)));
+  if (gulf && !line) line = gulfLine(occ) || undefined;
   const nameCls = 'inv__name foil foil--' + d.foil + (en ? ' inv__en' : '');
   const f = font || d.font || '';
   const look = d.look || 'classic';
   const parts = look === 'bigdate' && date ? dateParts(date, lang) : null;
+  if (parts && gulf) parts.wd = gulfDay(date);
   return (
     <div className={`inv inv--${d.tone} inv--look-${look}${f ? ' inv--f-' + f : ''}${still ? ' inv--still' : ''} ${className}`} style={{ '--ink': d.ink, '--soft': d.soft, '--base': d.base, ...style }} dir={en ? 'ltr' : 'rtl'} lang={en ? 'en' : 'ar'}>
       <img className="inv__bg" src={artOf(d, small)} alt="" loading={small ? 'lazy' : 'eager'} decoding="async" />
@@ -219,8 +228,8 @@ export function Invitation({ design, occ = 'wedding', n1, n2, date = '2027-05-13
         <p className="inv__line" style={d.bal ? { textWrap: 'balance' } : undefined}>{line || (en ? o.lineEn : o.line)}</p>
         <p className={nameCls} style={{ '--nsize': nameSize(a) + 'cqw' }}>{a}</p>
         {two && b && <><p className={'inv__amp foil foil--' + d.foil + (en ? ' inv__en' : '')}>{en ? '&' : 'و'}</p><p className={nameCls} style={{ '--nsize': nameSize(b) + 'cqw' }}>{b}</p></>}
-        {parts ? <div className="inv__big"><span className="inv__bigwd">{parts.wd}</span><b className="inv__bigday">{parts.day}</b><span className="inv__bigmy">{parts.my}</span></div> : date && <p className="inv__date">{fmtDate(date, lang)}</p>}
-        {time && <p className="inv__time">{fmtTime(time, lang)}</p>}
+        {parts ? <div className="inv__big"><span className="inv__bigwd">{parts.wd}</span><b className="inv__bigday">{parts.day}</b><span className="inv__bigmy">{parts.my}</span></div> : date && <p className="inv__date">{gulf ? gulfDate(date) : fmtDate(date, lang)}</p>}
+        {time && <p className="inv__time">{gulf ? gulfTime(time) : fmtTime(time, lang)}</p>}
         {venue && <p className="inv__venue">{venue}</p>}
       </div>
     </div>
@@ -240,7 +249,7 @@ export function PhoneScreen({ design, children, overlay }) {
 }
 
 /* ---------- opener ---------- */
-export function Opener({ kind = 'curtain', seal = 'wine', guest, title, onOpen, autoOpenMs, fixed = false, mono = '', lang = 'ar' }) {
+export function Opener({ kind = 'curtain', seal = 'wine', guest, title, onOpen, autoOpenMs, fixed = false, mono = '', lang = 'ar', voice = '' }) {
   const [state, setState] = useState(0); // 0 closed, 1 opening, 2 done
   const open = () => {
     if (state) return;
@@ -275,7 +284,7 @@ export function Opener({ kind = 'curtain', seal = 'wine', guest, title, onOpen, 
       </>}
       <span className="op__hint">
         <span className="op__card">{guest ? <><small>{lang === 'en' ? 'A special invitation for' : 'دعوة خاصة لـ'}</small><b>{guest}</b></> : <b>{title || (lang === 'en' ? 'Open your invitation' : 'افتح دعوتك')}</b>}</span>
-        <span className="op__touch"><span className="op__tap" />{lang === 'en' ? 'Tap to open' : 'المس عشان تفتح'}</span>
+        <span className="op__touch"><span className="op__tap" />{lang === 'en' ? 'Tap to open' : voice === 'gulf' ? 'المس لفتح الدعوة' : 'المس عشان تفتح'}</span>
       </span>
     </button>
   );

@@ -10,7 +10,8 @@ export const onHold = (d) => { const n = newsOf(d); return !!n && n.k !== 'moved
 
 const spot = (p) => [(p.venue || '').trim(), (p.address || '').trim()];
 export const placeOf = (p, lang) => spot(p).filter(Boolean).join(lang === 'en' ? ', ' : '، ');
-export const dateOf = (p, lang) => (p.date ? fmtDate(p.date, lang) + (p.time ? (lang === 'en' ? ' at ' : '، ') + fmtTime(p.time, lang) : '') : '');
+// gulf: the day and time said the Gulf way, on a Gulf invitation's page
+export const dateOf = (p, lang, gulf) => (p.date ? (gulf && lang !== 'en' ? gulfDate(p.date) : fmtDate(p.date, lang)) + (p.time ? (lang === 'en' ? ' at ' : '، ') + (gulf && lang !== 'en' ? gulfTime(p.time) : fmtTime(p.time, lang)) : '') : '');
 
 /* what moved for this guest (or for everyone): one entry per party they're invited to, with the old plan and the new one.
    day: the date is another day; hour: only the time is different; place: somewhere else. A date set after a postponement
@@ -32,11 +33,13 @@ export function movesOf(d, g) {
 
 const HEAD = {
   ar: { set: 'اتحدد الميعاد', both: 'الميعاد والمكان اتغيّروا', day: 'الميعاد اتغيّر', hour: 'الساعة اتغيّرت', place: 'المكان اتغيّر', wait: 'الميعاد اتأجل', off: 'المناسبة اتلغت' },
+  gulf: { set: 'تحدّد الموعد', both: 'تغيّر الموعد والمكان', day: 'تغيّر الموعد', hour: 'تغيّر الوقت', place: 'تغيّر المكان', wait: 'تأجّل الموعد', off: 'تم إلغاء المناسبة' },
   en: { set: 'We have a date', both: 'New date and place', day: 'New date', hour: 'New time', place: 'New place', wait: 'The date is postponed', off: 'The event is cancelled' }
 };
+// lang: 'en', 'gulf' (a Gulf invitation's page) or Arabic
 export function newsHead(d, g, lang) {
   const n = newsOf(d);
-  const T = HEAD[lang === 'en' ? 'en' : 'ar'];
+  const T = HEAD[lang === 'en' ? 'en' : lang === 'gulf' ? 'gulf' : 'ar'];
   if (!n) return '';
   if (n.k !== 'moved') return T[n.k];
   if (n.from) return T.set;
